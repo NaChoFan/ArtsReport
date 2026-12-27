@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="Advanced Line Caps">
+  <ReportPage Name="Page1" PaperWidth="210" PaperHeight="297">
+    <DataBand Name="Data1" Width="718.2" Height="170.1">
+      <LineObject Name="ArrowDash" Left="37.8" Top="18.9" Width="226.8" Height="56.7" Border.Color="#cf222e" Border.Width="2" Diagonal="true" DashPattern="6, 3, 2, 3" StartCap.Style="Circle" StartCap.Width="6" StartCap.Height="6" EndCap.Style="Arrow" EndCap.Width="8" EndCap.Height="10" />
+      <LineObject Name="DiamondLine" Left="302.4" Top="18.9" Width="226.8" Height="56.7" Border.Color="#0969da" Border.Width="1.5" Diagonal="true" StartCap.Style="Diamond" StartCap.Width="8" StartCap.Height="8" EndCap.Style="Square" EndCap.Width="7" EndCap.Height="7" />
+      <LineObject Name="HorizontalLine" Left="37.8" Top="103.95" Width="226.8" Height="18.9" Border.Color="#2da44e" Border.Width="2" Diagonal="false" DashPattern="4, 2" />
+      <LineObject Name="VerticalLine" Left="585.9" Top="18.9" Width="18.9" Height="113.4" Border.Color="#8250df" Border.Width="2" Diagonal="false" EndCap.Style="Arrow" EndCap.Width="7" EndCap.Height="9" />
+    </DataBand>
+  </ReportPage>
+</Report>

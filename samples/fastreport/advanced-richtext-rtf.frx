@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="RTF 富文本兼容样本">
+  <ReportPage Name="Page1" PaperWidth="210" PaperHeight="297">
+    <DataBand Name="Data1" Height="75.5904" RowCount="1">
+      <RichObject Name="RichRtf" Left="0" Top="0" Width="264.5664" Height="56.6928" Text="{\rtf1\ansi\deff0{\fonttbl{\f0 Arial;}{\f1 Courier New;}}{\colortbl;\red9\green105\blue218;}\uc1\f0\fs24\cf1 \u23500?\u25991?\u26412?\par \f1 Second\f0  \b bold\b0  \i italic\i0  \ul under\ulnone\tab 42}" />
+    </DataBand>
+  </ReportPage>
+</Report>

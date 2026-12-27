@@ -1,0 +1,61 @@
+@inject DesignerState State
+
+<label>@Label
+    <input type="number" step="any" data-component-geometry disabled="@Target.IsLocked" aria-invalid="@(_error is not null ? "true" : "false")"
+           title="@Hint" @bind:get="DisplayText" @bind:set="Edit" @bind:event="oninput"
+           @onblur="Finish" @onkeydown="HandleKey" />
+    @if (_error is not null)
+    {
+        <small role="alert">@_error</small>
+    }
+</label>
+
+@code {
+    private string? _draft;
+    private string? _error;
+
+    /// <summary>位置或大小的中文字段名称，兼作输入控件的无障碍标签。</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+
+    /// <summary>当前编辑对象。父级切换对象时使用对象引用作为键，销毁旧草稿。</summary>
+    [Parameter, EditorRequired] public ReportComponent Target { get; set; } = default!;
+
+    /// <summary>目标属性最后一次提交的毫米数，取消输入或校验失败时恢复该值。</summary>
+    [Parameter, EditorRequired] public double Value { get; set; }
+
+    /// <summary>接收完整数值文本并提交一次，返回空表示成功，非空为本字段的错误提示。</summary>
+    [Parameter, EditorRequired] public Func<ChangeEventArgs, string?> Commit { get; set; } = default!;
+
+    /// <summary>保留输入中的小数和空字符串，尚未编辑时去除浮点尾数噪声并以浏览器数值格式显示。</summary>
+    private string DisplayText => _draft ?? DesignerState.FormatMillimeters(Value);
+
+    /// <summary>说明键盘操作和表格高度编辑对行结构的影响。</summary>
+    private string Hint => Target is TableObject && Label == "高"
+        ? "按原行高比例分配，最小 4 mm。回车确认，Esc 取消。"
+        : "单位为毫米。回车确认，Esc 取消。";
+
+    /// <summary>输入只更新临时文本，避免每个数字都触发报表序列化和撤销记录。</summary>
+    /// <param name="text">浏览器当前输入文本，清空时记为空字符串。</param>
+    private void Edit(string? text)
+    {
+        _draft = text ?? string.Empty;
+        _error = null;
+    }
+
+    /// <summary>回车提交当前草稿，Esc 丢弃未提交内容，其他按键沿用浏览器编辑行为。</summary>
+    /// <param name="args">当前输入框收到的按键。</param>
+    private void HandleKey(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter") Finish();
+        else if (args.Key == "Escape") _draft = _error = null;
+    }
+
+    /// <summary>失焦或回车时消费一次草稿，忽略迟到的旧选择事件及已锁定的对象。</summary>
+    private void Finish()
+    {
+        string? text = _draft;
+        _draft = null;
+        if (text is null || Target.IsLocked || !ReferenceEquals(Target, State.SelectedCellObject ?? State.SelectedComponent)) return;
+        _error = Commit(new ChangeEventArgs { Value = text });
+    }
+}

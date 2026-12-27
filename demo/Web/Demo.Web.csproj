@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <PackageReference Include="ArtsReport.Integration" Version="$(ArtsReportPackageVersion)" />
+    <PackageReference Include="ArtsReport.Viewer.Web" Version="$(ArtsReportPackageVersion)" />
+    <PackageReference Include="ArtsReport.Designer.Assets" Version="$(ArtsReportPackageVersion)" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 演示台和独立设计会话共用 URL 映射逻辑，设计器文件由 NuGet 包部署。 -->
+    <Compile Include="../WebSupport/Hosting/DemoDesignerAssets.cs" Link="WebSupport/Hosting/DemoDesignerAssets.cs" />
+    <Content Update="wwwroot/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../templates/*" Link="templates/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Services/WebReportExamples.cs" LogicalName="WebReportExamples.Source.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,65 @@
+@using ArtsReport.Layout.Maps
+
+@if (_preview is null)
+{
+    <small>@_message</small>
+}
+else
+{
+    <svg width="100%" height="100%" viewBox="@FormattableString.Invariant($"0 0 {Map.Width} {Map.Height}")" preserveAspectRatio="none" role="img" aria-label="地图预览">
+        @foreach (var shape in _preview.Components.OfType<ShapeObject>())
+        {
+            var bounds = new LayoutRectangle(shape.Left, shape.Top, shape.Width, shape.Height);
+            @switch (shape.Kind)
+            {
+                case ShapeKind.Polygon:
+                    <polygon points="@ShapeGeometry.ToSvgPoints(shape.Points, bounds)" stroke="@shape.StrokeColor" stroke-width=".15" fill="@shape.FillColor" />
+                    break;
+                case ShapeKind.Polyline:
+                    <polyline points="@ShapeGeometry.ToSvgPoints(shape.Points, bounds)" stroke="@shape.StrokeColor" stroke-width=".4" fill="none" />
+                    break;
+                case ShapeKind.Ellipse:
+                    <circle cx="@N(shape.Left + shape.Width / 2)" cy="@N(shape.Top + shape.Height / 2)" r="@N(shape.Width / 2)" fill="@shape.FillColor" stroke="@shape.StrokeColor" stroke-width=".15" />
+                    break;
+                default:
+                    <rect x="@N(shape.Left)" y="@N(shape.Top)" width="@N(shape.Width)" height="@N(shape.Height)" fill="@shape.FillColor" />
+                    break;
+            }
+        }
+        @foreach (var label in _preview.Components.OfType<TextObject>())
+        {
+            <g><text x="@N(label.Left + label.Width / 2)" y="@N(label.Top + 3.4)" text-anchor="middle" fill="@label.Foreground" font-size="@N((label.FontSize ?? 8) * .35)">@label.Text</text></g>
+        }
+    </svg>
+}
+
+@code {
+    /// <summary>设计画布只读取内嵌数据；绑定分析数据的地图由完整预览负责取数。</summary>
+    [Parameter, EditorRequired] public MapObject Map { get; set; } = default!;
+
+    private ContainerObject? _preview;
+    private string? _message;
+    private (string Data, string Column, string Label, string Value, double Width, double Height, bool Mercator,
+        bool Labels, bool Values, bool Legend, string Low, string High)? _cache;
+
+    /// <summary>移动和改变选区时复用几何。数据或样式变化后才重新投影。</summary>
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrWhiteSpace(Map.DataSourceName) || Map.GeoJson is null or { Length: > 200000 })
+        {
+            _preview = null;
+            _cache = null;
+            _message = "地图 · 按 F5 查看数据";
+            return;
+        }
+        var key = (Map.GeoJson, Map.SpatialColumn, Map.LabelColumn, Map.ValueField, Map.Width, Map.Height,
+            Map.Mercator, Map.ShowLabels, Map.ShowValues, Map.ShowLegend, Map.LowColor, Map.HighColor);
+        if (_cache == key) return;
+        _cache = key;
+        try { _preview = MapGeometry.Create(Map); }
+        catch (ReportLayoutException error) { _preview = null; _message = error.Message; }
+    }
+
+    /// <summary>使用固定小数点格式写入 SVG 尺寸。</summary>
+    private static string N(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
+}

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="DataBand 横向分栏样本">
+  <ReportPage Name="Page1" PaperWidth="100" PaperHeight="100" LeftMargin="0" RightMargin="0" TopMargin="0" BottomMargin="0">
+    <DataBand Name="LabelBand" Height="18.9" RowCount="5" Columns.Count="2" Columns.Width="188.976" Columns.Layout="AcrossThenDown">
+      <TextObject Name="Label" Left="0" Top="0" Width="75.6" Height="18.9" Text="标签" />
+    </DataBand>
+  </ReportPage>
+</Report>

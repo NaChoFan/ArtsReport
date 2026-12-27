@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="富文本安全跨页拆分样本">
+  <ReportPage Name="Page1" PaperWidth="100" PaperHeight="40" LeftMargin="5" RightMargin="5" TopMargin="5" BottomMargin="5">
+    <PageHeaderBand Name="PageHeader1" Height="7.55904">
+      <TextObject Name="PageText" Left="0" Top="0" Width="170.0784" Height="7.55904" Text="页 [Page#]" />
+    </PageHeaderBand>
+    <ReportTitleBand Name="Filler" Height="37.7952">
+      <TextObject Name="FillerText" Left="0" Top="0" Width="170.0784" Height="37.7952" Text="前置内容" />
+    </ReportTitleBand>
+    <DataBand Name="RichBreakData" Height="75.5904" RowCount="1" CanBreak="true">
+      <RichObject Name="RichBody" Left="0" Top="0" Width="170.0784" Height="75.5904" CanBreak="true" Text="&lt;p&gt;第一段&lt;/p&gt;&lt;p&gt;第二段&lt;/p&gt;&lt;p&gt;第三段&lt;/p&gt;&lt;p&gt;第四段&lt;/p&gt;" />
+    </DataBand>
+    <PageFooterBand Name="PageFooter1" Height="11.33856">
+      <TextObject Name="FooterText" Left="0" Top="0" Width="170.0784" Height="11.33856" Text="页脚" />
+    </PageFooterBand>
+  </ReportPage>
+</Report>

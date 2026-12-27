@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ArtsReport.Rendering/ArtsReport.Rendering.csproj" />
+    <ProjectReference Include="../ArtsReport.Designer.Abstractions/ArtsReport.Designer.Abstractions.csproj" />
+    <ProjectReference Include="../ArtsReport.Compatibility.FastReport/ArtsReport.Compatibility.FastReport.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,11 @@
+{
+  "name": "artsreport-native",
+  "version": "0.1.0",
+  "description": "ArtsReport Native C ABI Node.js SDK",
+  "main": "index.js",
+  "license": "MIT",
+  "dependencies": {
+    "ffi-napi": "^4.0.3",
+    "ref-napi": "^3.0.3"
+  }
+}

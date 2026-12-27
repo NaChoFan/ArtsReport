@@ -1,0 +1,24 @@
+@* 以原生像素确定端点、线宽和虚线长度，再等比映射到当前毫米尺。零轴只扩展视口，不改变线段。 *@
+@{
+    var prepared = ReportPrimitiveContentFactory.CreateLineLayout(Line, 0);
+    var bounds = prepared.Bounds;
+    var content = (LineLayoutContent)prepared.Content!;
+    content.Color = DesignerComponentVisualBuilder.NormalizeColor(content.Color, "#000000");
+    var box = DesignerLineGeometry.Bounds(Line);
+    double width = LayoutUnitConverter.MillimetersToPixels(bounds.Width);
+    double height = LayoutUnitConverter.MillimetersToPixels(bounds.Height);
+    double x = LayoutUnitConverter.MillimetersToPixels(bounds.Left - box.Left);
+    double y = LayoutUnitConverter.MillimetersToPixels(bounds.Top - box.Top);
+    string transform = FormattableString.Invariant($"scale({PixelScale / LayoutUnitConverter.MillimetersToPixels(1):R})");
+}
+<svg class="designer-line-preview" aria-hidden="true" width="1" height="1">
+    <g transform="@transform">@((MarkupString)LineSvgMarkup.Build(content, x, y, width, height))</g>
+</svg>
+
+@code {
+    /// <summary>只读模板起点、位移和笔画设置，绘制时不改写原始线帽。</summary>
+    [Parameter, EditorRequired] public LineObject Line { get; set; } = default!;
+
+    /// <summary>当前画布每毫米所占 CSS 像素数，已含视口缩放。</summary>
+    [Parameter, EditorRequired] public double PixelScale { get; set; }
+}

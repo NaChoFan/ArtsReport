@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ScriptLanguage="CSharp">
+  <ReportPage Name="Codes" PaperWidth="210" PaperHeight="297">
+    <ReportTitleBand Name="Examples" Width="718.2" Height="625">
+      <BarcodeObject Name="QrL" Barcode="QR Code" Barcode.ErrorCorrection="L" Text="a" Width="120" Height="120" ShowText="false" />
+      <BarcodeObject Name="QrM" Barcode="QR Code" Barcode.ErrorCorrection="M" Text="b" Left="150" Width="120" Height="120" ShowText="false" />
+      <BarcodeObject Name="QrQ" Barcode="QR Code" Barcode.ErrorCorrection="Q" Text="c" Left="300" Width="120" Height="120" ShowText="false" />
+      <BarcodeObject Name="QrH" Barcode="QR Code" Barcode.ErrorCorrection="H" Text="条码示例" Left="450" Width="120" Height="120" ShowText="false" />
+      <BarcodeObject Name="Compact0" Barcode="UPC-E0" Text="123455" Top="150" Width="160" Height="75" />
+      <BarcodeObject Name="Issue" Barcode="Supplement 2" Text="05" Top="150" Left="195" Width="62.75" Height="75" />
+      <BarcodeObject Name="Compact1" Barcode="UPC-E1" Text="123455" Top="245" Width="160" Height="75" />
+      <BarcodeObject Name="Price" Barcode="Supplement 5" Text="52495" Top="245" Left="195" Width="147.45" Height="75" />
+      <BarcodeObject Name="Shipping" Barcode="ITF-14" Text="10012345000017" Top="340" Width="400" Height="75" />
+      <BarcodeObject Name="Package" Barcode="Pharmacode" Text="12345" Top="435" Width="200" Height="75" />
+      <BarcodeObject Name="Trace" Barcode="GS1-128 (UCC/EAN-128)" Text="(01)09506000134352(10)LOT7(21)SN1" Top="530" Width="600" Height="75" />
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

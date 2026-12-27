@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="TextObject 重复值回归">
+  <Dictionary>
+    <BusinessObjectDataSource Name="Rows" ReferenceName="Rows" Enabled="true">
+      <Column Name="Value" DataType="System.String" />
+    </BusinessObjectDataSource>
+  </Dictionary>
+  <ReportPage Name="Page1" PaperWidth="210" PaperHeight="100" LeftMargin="5" RightMargin="5" TopMargin="5" BottomMargin="5">
+    <DataBand Name="Data1" Height="37.8" DataSource="Rows">
+      <TextObject Name="ShowText" Left="0" Top="0" Width="132.3" Height="37.8" Text="[Rows.Value]" Duplicates="Show" Fill="Solid #E0F2FE" Border.Lines="All" />
+      <TextObject Name="ClearText" Left="141.75" Top="0" Width="132.3" Height="37.8" Text="[Rows.Value]" Duplicates="Clear" Fill="Solid #DCFCE7" Border.Lines="All" />
+      <TextObject Name="HideText" Left="283.5" Top="0" Width="132.3" Height="37.8" Text="[Rows.Value]" Duplicates="Hide" Fill="Solid #FEF3C7" Border.Lines="All" />
+      <TextObject Name="MergeText" Left="425.25" Top="0" Width="132.3" Height="37.8" Text="[Rows.Value]" Duplicates="Merge" Fill="Solid #FCE7F3" Border.Lines="All" VertAlign="Center" />
+    </DataBand>
+  </ReportPage>
+</Report>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="ContainerObject 布局事件回归" ScriptLanguage="CSharp">
+  <ScriptText>using System;
+
+namespace FastReport
+{
+  public class ReportScript
+  {
+    private void Card_BeforeLayout(object sender, EventArgs e) { }
+    private void Card_AfterLayout(object sender, EventArgs e) { }
+  }
+}</ScriptText>
+  <Dictionary />
+  <ReportPage Name="Page1" PaperWidth="120" PaperHeight="80" LeftMargin="5" RightMargin="5" TopMargin="5" BottomMargin="5">
+    <DataBand Name="Data1" Height="75.6">
+      <ContainerObject Name="Card" Left="18.9" Top="9.45" Width="226.8" Height="47.25" BeforeLayoutEvent="Card_BeforeLayout" AfterLayoutEvent="Card_AfterLayout" Border.Lines="All">
+        <TextObject Name="Caption" Left="7.56" Top="7.56" Width="151.2" Height="18.9" Text="布局事件容器" />
+      </ContainerObject>
+    </DataBand>
+  </ReportPage>
+</Report>

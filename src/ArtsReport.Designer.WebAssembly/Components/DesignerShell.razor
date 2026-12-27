@@ -1,0 +1,734 @@
+@implements IAsyncDisposable
+@inject DesignerState State
+@inject IJSRuntime JavaScript
+@using Microsoft.AspNetCore.Components.Forms
+
+<div class="designer-root classic-designer" data-report-title="@State.Report.Name" data-report-dirty="@(State.HasUnsavedChanges ? "true" : "false")" inert="@_fileOperationBusy" aria-busy="@(_fileOperationBusy || State.IsBusy)" data-busy="@(State.IsBusy ? "true" : "false")">
+    <div hidden>
+        <InputFile @key="_openInputVersion" data-designer-command="open" OnChange="OpenLocalFileAsync" accept=".json,.xml,.frx" disabled="@State.IsBusy" />
+        <button type="button" data-designer-command="save-as" @onclick="() => SaveFileAsync(true)">另存为</button>
+    </div>
+    <header class="designer-toolbar">
+        <div class="designer-titlebar">
+            <div class="brand"><strong>ArtsReport</strong><span>报表设计器</span></div>
+            <span class="document-title" title="@DocumentTitle">@DocumentTitle@(State.HasUnsavedChanges ? " *" : string.Empty)</span>
+            @if (HasLibrary)
+            {
+                <button type="button" class="template-library-entry" aria-label="模板库" aria-haspopup="dialog" title="打开服务端模板库" disabled="@State.IsBusy" @onclick="OpenLibraryAsync"><DesignerIcon Name="folder" />模板库</button>
+            }
+            <small class="designer-build-badge" title="用于核对当前设计器版本">@DesignerBuildInfo.Version</small>
+        </div>
+        <div class="ribbon-navigation">
+            <nav class="ribbon-tabs" aria-label="设计器功能区">
+                @foreach (RibbonTab tab in Enum.GetValues<RibbonTab>())
+                {
+                    <button type="button" class="@(tab == _activeRibbonTab ? "active" : string.Empty)" aria-selected="@(tab == _activeRibbonTab)" @onclick="() => SelectRibbonTab(tab)">@GetRibbonTabText(tab)</button>
+                }
+            </nav>
+            <div class="quick-access" aria-label="常用操作">
+                <button type="button" class="shortcut-help" aria-label="快捷键" aria-haspopup="dialog" title="查看快捷键" @onclick='() => JavaScript.InvokeVoidAsync("artsReportFiles.showDialog", _shortcutDialog).AsTask()'><DesignerIcon Name="keyboard" /><span>快捷键</span></button>
+                <button type="button" title="撤销 Ctrl+Z" aria-label="撤销" data-designer-command="undo" disabled="@(!State.CanUndo || State.IsBusy)" @onclick="UndoAsync"><DesignerIcon Name="undo" /></button>
+                <button type="button" title="重做 Ctrl+Y" aria-label="重做" data-designer-command="redo" disabled="@(!State.CanRedo || State.IsBusy)" @onclick="RedoAsync"><DesignerIcon Name="redo" /></button>
+                <button type="button" disabled="@State.IsBusy" data-designer-command="validate" aria-label="校验" title="校验模板" @onclick="ValidateTemplate"><DesignerIcon Name="check" /><span>校验</span></button>
+                <button type="button" disabled="@State.IsBusy" data-designer-command="preview" aria-label="预览" aria-keyshortcuts="F5" title="预览 (F5)" @onclick="PreviewHtmlAsync"><DesignerIcon Name="preview" /><span>预览</span></button>
+                <button type="button" disabled="@State.IsBusy" data-designer-command="preview-data" aria-label="预览数据设置" aria-haspopup="dialog" title="预览数据设置" @onclick="OpenPreviewDataAsync"><DesignerIcon Name="preview-data" /><span>预览数据</span></button>
+                <button type="button" disabled="@State.IsBusy" data-designer-command="save" aria-label="保存" aria-keyshortcuts="Control+S" title="@(SaveToLibrary ? "保存到服务端草稿 (Ctrl+S)" : _hostSavingEnabled ? "保存到模板文件 (Ctrl+S)，新模板位于 ReportTemp" : "保存模板文件 (Ctrl+S)")" @onclick="() => SaveFileAsync(false)"><DesignerIcon Name="save" /><span>保存</span></button>
+                <button type="button" class="ribbon-toggle" aria-expanded="@(!_ribbonCollapsed)" aria-controls="ribbon-actions" title="@(_ribbonCollapsed ? "展开功能区" : "收起功能区")" @onclick="() => _ribbonCollapsed = !_ribbonCollapsed"><DesignerIcon Name="collapse" /></button>
+            </div>
+        </div>
+        <div class="toolbar-actions" id="ribbon-actions" hidden="@_ribbonCollapsed">
+            @if (_activeRibbonTab == RibbonTab.Home)
+            {
+            <section class="ribbon-group clipboard-group"><div class="ribbon-buttons clipboard-buttons">
+                <button type="button" class="ribbon-large" disabled="@(!State.CanPasteSelection)" @onclick="State.PasteSelection"><DesignerIcon Name="paste" /><span>粘贴</span></button>
+                <button type="button" disabled="@(!State.CanCutSelection)" @onclick="State.CutSelection"><DesignerIcon Name="cut" />剪切</button>
+                <button type="button" disabled="@(!State.CanCopySelection)" @onclick="State.CopySelection"><DesignerIcon Name="copy" />复制</button>
+                <button type="button" disabled="@(!State.CanDeleteSelection)" title="@DeleteSelectionTitle" @onclick="State.DeleteSelection"><DesignerIcon Name="delete" />@(State.SelectedTableCell is null || State.SelectedCellObject is not null ? "删除" : "清空")</button>
+            </div><small>剪贴板</small></section>
+            }
+            @if (_activeRibbonTab == RibbonTab.File)
+            {
+                <section class="ribbon-group"><div class="ribbon-buttons">
+                    <button type="button" class="ribbon-large" disabled="@State.IsBusy" @onclick="NewReportAsync"><DesignerIcon Name="page" />新建</button>
+                    <label class="ribbon-large open-template-command" title="打开 JSON、XML 或 FRX 模板">
+                        <DesignerIcon Name="folder" />打开
+                        <InputFile @key="_openInputVersion" OnChange="OpenLocalFileAsync" aria-label="打开模板文件" title="打开 (Ctrl+O)" aria-keyshortcuts="Control+O" accept=".json,.xml,.frx" disabled="@State.IsBusy" />
+                    </label>
+                    <button type="button" class="ribbon-large" disabled="@State.IsBusy" @onclick="() => SaveFileAsync(false)"><DesignerIcon Name="save" />保存</button>
+                    <button type="button" class="ribbon-large" disabled="@State.IsBusy" aria-keyshortcuts="Control+Shift+S" title="@(SaveToLibrary ? "另存到服务端模板库 (Ctrl+Shift+S)" : _hostSavingEnabled ? "另存本地副本 (Ctrl+Shift+S)" : "选择新文件 (Ctrl+Shift+S)")" @onclick="() => SaveFileAsync(true)"><DesignerIcon Name="save-as" />另存为</button>
+                </div><small>模板文件</small></section>
+                <section class="ribbon-group"><div class="ribbon-buttons compact">
+                    <button type="button" aria-haspopup="dialog" disabled="@State.IsBusy" @onclick="() => _wizard!.OpenAsync()">报表向导</button>
+                    <button type="button" aria-haspopup="dialog" disabled="@State.IsBusy" @onclick="() => OpenFileDialogAsync(_moreFileToolsDialog)">更多文件工具…</button>
+                    @if (!_hostSavingEnabled)
+                    {
+                        <label class="open-template-command" title="将 DOCX 正文和表格转换为新的可编辑报表">导入 Word
+                            <InputFile @key="_openInputVersion" OnChange="OpenLocalFileAsync" aria-label="导入 Word 文档" accept=".docx" disabled="@State.IsBusy" />
+                        </label>
+                        @if (HasLibrary)
+                        {
+                            <button type="button" aria-haspopup="dialog" disabled="@State.IsBusy" @onclick="OpenLibraryAsync">服务端模板库</button>
+                        }
+                    }
+                </div><small>辅助工具</small></section>
+            }
+            @if (_activeRibbonTab == RibbonTab.Report)
+            {
+            <section class="ribbon-group"><div class="ribbon-buttons compact report-page-ribbon">
+                <button type="button" title="新建报表页面" @onclick="State.AddPage"><DesignerIcon Name="plus" />新建页面</button>
+                <button type="button" disabled="@(!State.CanDeleteSelectedPage)" title="删除当前页面" @onclick="() => State.DeleteSelectedPage()"><DesignerIcon Name="delete" />删除页面</button>
+                <button type="button" disabled="@(!State.CanMoveSelectedPageBackward)" title="将当前页面前移" @onclick="() => State.MoveSelectedPage(-1)"><DesignerIcon Name="arrow-left" />页面前移</button>
+                <button type="button" disabled="@(!State.CanMoveSelectedPageForward)" title="将当前页面后移" @onclick="() => State.MoveSelectedPage(1)"><DesignerIcon Name="arrow-right" />页面后移</button>
+            </div><small>页面</small></section>
+            <section class="ribbon-group"><div class="ribbon-buttons compact report-band-ribbon">
+                <select class="band-kind-select" aria-label="待添加报表带类型" @bind="_bandKindToAdd">@foreach (ReportBandKind kind in Enum.GetValues<ReportBandKind>()) { <option value="@kind">@DesignerState.GetBandKindText(kind)</option> }</select>
+                <button type="button" disabled="@(State.SelectedPage is null)" title="向当前页面添加所选类型的报表带" @onclick="() => State.AddBand(_bandKindToAdd)"><DesignerIcon Name="band" />添加报表带</button>
+                <button type="button" disabled="@(State.SelectedBand is null)" title="删除当前选中的报表带" @onclick="() => State.DeleteSelectedBand()"><DesignerIcon Name="delete" />删除报表带</button>
+                <button type="button" disabled="@(!State.CanMoveSelectedBandUp)" title="上移当前报表带" @onclick="() => State.MoveSelectedBand(-1)"><DesignerIcon Name="arrow-up" />报表带上移</button>
+                <button type="button" disabled="@(!State.CanMoveSelectedBandDown)" title="下移当前报表带" @onclick="() => State.MoveSelectedBand(1)"><DesignerIcon Name="arrow-down" />报表带下移</button>
+            </div><small>报表带</small></section>
+            <section class="ribbon-group"><div class="ribbon-buttons">
+                <button type="button" class="ribbon-large" aria-haspopup="dialog" title="打开报表设置（基本信息、运行、数据与样式）" @onclick="() => OpenSettingsAsync(false)"><DesignerIcon Name="report" />报表设置</button>
+                <button type="button" class="ribbon-large" disabled="@(State.Report.Pages.Count == 0)" @onclick="() => OpenSettingsAsync(true)"><DesignerIcon Name="page" />页面设置</button>
+            </div><small>报表工具</small></section>
+            }
+            @if (_activeRibbonTab == RibbonTab.Components)
+            {
+            <section class="ribbon-group"><div class="ribbon-buttons compact insert-component-ribbon">
+                <button type="button" title="插入文本组件" @onclick="State.AddText"><DesignerIcon Name="text" />文本</button>
+                <button type="button" title="插入逐字符分格文本" @onclick="State.AddCellularText"><DesignerIcon Name="cellulartext" />分格文本</button>
+                <button type="button" title="插入富文本组件" @onclick="State.AddRichText"><DesignerIcon Name="richtext" />富文本</button>
+                <button type="button" title="插入复选框组件" @onclick="State.AddCheckBox"><DesignerIcon Name="checkbox" />复选框</button>
+                <button type="button" title="插入邮政编码组件" @onclick="State.AddZipCode"><DesignerIcon Name="zipcode" />邮编</button>
+            </div><small>文字与表单</small></section>
+            <section class="ribbon-group"><div class="ribbon-buttons compact insert-component-ribbon">
+                <button type="button" title="插入表格组件" @onclick="State.AddTable"><DesignerIcon Name="table" />表格</button>
+                <button type="button" title="插入交叉表组件" @onclick="State.AddMatrix"><DesignerIcon Name="matrix" />交叉表</button>
+                <button type="button" title="插入图表组件" @onclick="State.AddChart"><DesignerIcon Name="chart" />图表</button>
+                <button type="button" title="插入仪表组件" @onclick="State.AddGauge"><DesignerIcon Name="gauge" />仪表</button>
+                <button type="button" title="插入离线地图组件" @onclick="State.AddMap"><DesignerIcon Name="map" />地图</button>
+            </div><small>表格与数据</small></section>
+            <section class="ribbon-group"><div class="ribbon-buttons compact insert-component-ribbon">
+                <button type="button" title="插入图片组件" @onclick="State.AddPicture"><DesignerIcon Name="picture" />图片</button>
+                <button type="button" title="插入一维/二维条码" @onclick="State.AddBarcode"><DesignerIcon Name="barcode" />条码</button>
+                <button type="button" title="插入 RFID 标签" @onclick="State.AddRfid"><DesignerIcon Name="rfid" />RFID 标签</button>
+                <button type="button" title="插入形状组件" @onclick="State.AddShape"><DesignerIcon Name="shape" />形状</button>
+                <button type="button" title="插入直线组件" @onclick="State.AddLine"><DesignerIcon Name="line" />直线</button>
+            </div><small>图形与条码</small></section>
+            <section class="ribbon-group"><div class="ribbon-buttons compact insert-component-ribbon">
+                <button type="button" title="插入容器组件" @onclick="State.AddContainer"><DesignerIcon Name="container" />容器</button>
+                <button type="button" title="插入子报表组件" @onclick="State.AddSubreport"><DesignerIcon Name="report" />子报表</button>
+                <button type="button" title="插入 PDF 待签名域" @onclick="State.AddDigitalSignature"><DesignerIcon Name="digitalsignature" />签名域</button>
+            </div><small>结构与签名</small></section>
+            }
+            @if (_activeRibbonTab is RibbonTab.Home or RibbonTab.Layout)
+            {
+            <section class="ribbon-group font-group"><div class="ribbon-buttons format-ribbon">
+                <select class="font-family-input" aria-label="字体" value="@State.SelectedFontFamily" disabled="@(!State.CanFormatSelection)" @onchange="UpdateRibbonFontFamily">
+                    <option value="">@State.InheritedFontLabel</option>
+                    @if (!string.IsNullOrWhiteSpace(State.SelectedFontFamily) && !RibbonFontFamilies.Contains(State.SelectedFontFamily, StringComparer.Ordinal))
+                    {
+                        <option value="@State.SelectedFontFamily">@State.SelectedFontFamily</option>
+                    }
+                    @foreach (string fontFamily in RibbonFontFamilies) { <option value="@fontFamily">@fontFamily</option> }
+                </select>
+                <input class="font-size-input" aria-label="字号" type="number" min="1" max="200" step="any" value="@(State.SelectedFontSize?.ToString(System.Globalization.CultureInfo.InvariantCulture))" disabled="@(!State.CanFormatSelection)" @onchange="UpdateRibbonFontSize" placeholder="@State.InheritedFontSizeLabel" />
+                <button type="button" class="format-button @(State.SelectedBold ? "active" : string.Empty)" disabled="@(!State.CanFormatSelection)" title="粗体" aria-label="粗体" aria-pressed="@(State.SelectedBold ? "true" : "false")" @onclick="State.ToggleSelectedBold"><strong>B</strong></button>
+                <button type="button" class="format-button @(State.SelectedItalic ? "active" : string.Empty)" disabled="@(!State.CanFormatSelection)" title="斜体" aria-label="斜体" aria-pressed="@(State.SelectedItalic ? "true" : "false")" @onclick="State.ToggleSelectedItalic"><em>I</em></button>
+                <button type="button" class="format-button @(State.SelectedUnderline ? "active" : string.Empty)" disabled="@(!State.CanUnderlineSelection)" aria-label="下划线" aria-pressed="@(State.SelectedUnderline ? "true" : "false")" title="普通文本下划线" @onclick="State.ToggleSelectedUnderline"><u>U</u></button>
+                <label class="color-command" title="前景色">字<input aria-label="前景色" type="color" value="@(State.SelectedForeground ?? "#000000")" disabled="@(!State.CanFormatSelection)" @onchange="UpdateRibbonForeground" /></label>
+            </div><small>字体</small></section>
+            <section class="ribbon-group"><div class="ribbon-buttons text-alignment-ribbon">
+                <button type="button" class="format-button @(State.SelectedTextHorizontalAlignment == TextHorizontalAlignment.Left ? "active" : string.Empty)" disabled="@(State.SelectedTextObjectCount == 0)" title="文本左对齐" aria-label="文本左对齐" aria-pressed="@(State.SelectedTextHorizontalAlignment == TextHorizontalAlignment.Left ? "true" : "false")" @onclick="() => State.SetSelectedTextHorizontalAlignment(TextHorizontalAlignment.Left)"><DesignerIcon Name="align-left" /></button>
+                <button type="button" class="format-button @(State.SelectedTextHorizontalAlignment == TextHorizontalAlignment.Center ? "active" : string.Empty)" disabled="@(State.SelectedTextObjectCount == 0)" title="文本水平居中" aria-label="文本水平居中" aria-pressed="@(State.SelectedTextHorizontalAlignment == TextHorizontalAlignment.Center ? "true" : "false")" @onclick="() => State.SetSelectedTextHorizontalAlignment(TextHorizontalAlignment.Center)"><DesignerIcon Name="align-center" /></button>
+                <button type="button" class="format-button @(State.SelectedTextHorizontalAlignment == TextHorizontalAlignment.Right ? "active" : string.Empty)" disabled="@(State.SelectedTextObjectCount == 0)" title="文本右对齐" aria-label="文本右对齐" aria-pressed="@(State.SelectedTextHorizontalAlignment == TextHorizontalAlignment.Right ? "true" : "false")" @onclick="() => State.SetSelectedTextHorizontalAlignment(TextHorizontalAlignment.Right)"><DesignerIcon Name="align-right" /></button>
+                <button type="button" class="format-button @(State.SelectedTextVerticalAlignment == TextVerticalAlignment.Top ? "active" : string.Empty)" disabled="@(State.SelectedTextObjectCount == 0)" title="文本顶部对齐" aria-label="文本顶部对齐" aria-pressed="@(State.SelectedTextVerticalAlignment == TextVerticalAlignment.Top ? "true" : "false")" @onclick="() => State.SetSelectedTextVerticalAlignment(TextVerticalAlignment.Top)"><DesignerIcon Name="valign-top" /></button>
+                <button type="button" class="format-button @(State.SelectedTextVerticalAlignment == TextVerticalAlignment.Center ? "active" : string.Empty)" disabled="@(State.SelectedTextObjectCount == 0)" title="文本垂直居中" aria-label="文本垂直居中" aria-pressed="@(State.SelectedTextVerticalAlignment == TextVerticalAlignment.Center ? "true" : "false")" @onclick="() => State.SetSelectedTextVerticalAlignment(TextVerticalAlignment.Center)"><DesignerIcon Name="valign-middle" /></button>
+                <button type="button" class="format-button @(State.SelectedTextVerticalAlignment == TextVerticalAlignment.Bottom ? "active" : string.Empty)" disabled="@(State.SelectedTextObjectCount == 0)" title="文本底部对齐" aria-label="文本底部对齐" aria-pressed="@(State.SelectedTextVerticalAlignment == TextVerticalAlignment.Bottom ? "true" : "false")" @onclick="() => State.SetSelectedTextVerticalAlignment(TextVerticalAlignment.Bottom)"><DesignerIcon Name="valign-bottom" /></button>
+            </div><small>文本对齐</small></section>
+            <section class="ribbon-group"><div class="ribbon-buttons border-ribbon">
+                <select aria-label="边框" disabled="@(!State.CanFormatSelection || State.SelectedComponent is LineObject)" value="@(State.SelectedCellObject?.BorderLines ?? State.SelectedTableCell?.BorderLines ?? State.SelectedComponent?.BorderLines ?? ReportBorderLines.None)" @onchange="UpdateRibbonBorder">
+                    <option value="None">无边框</option><option value="All">全部边框</option><option value="Bottom">下边框</option>
+                </select>
+                <label class="color-command" title="背景色">填充<input aria-label="背景色" type="color" value="@(State.SelectedBackground ?? "#ffffff")" disabled="@(!State.CanFormatSelection)" @onchange="UpdateRibbonBackground" /></label>
+                <label class="color-command" title="边框颜色">边线<input aria-label="边框颜色" type="color" value="@(State.SelectedCellObject?.BorderColor ?? State.SelectedTableCell?.BorderColor ?? (State.SelectedComponent as LineObject)?.Color ?? State.SelectedComponent?.BorderColor ?? "#000000")" disabled="@(!State.CanFormatSelection)" @onchange="UpdateRibbonBorderColor" /></label>
+            </div><small>边框与填充</small></section>
+            }
+            @if (_activeRibbonTab == RibbonTab.Layout)
+            {
+            <section class="ribbon-group"><div class="ribbon-buttons compact">
+                <button type="button" disabled="@(State.SelectedComponents.Count < 2)" @onclick="() => State.AlignSelectedComponents(ComponentAlignment.Left)">左对齐</button><button type="button" disabled="@(State.SelectedComponents.Count < 2)" @onclick="() => State.AlignSelectedComponents(ComponentAlignment.HorizontalCenter)">水平居中</button><button type="button" disabled="@(State.SelectedComponents.Count < 2)" @onclick="() => State.AlignSelectedComponents(ComponentAlignment.Right)">右对齐</button>
+                <button type="button" disabled="@(State.SelectedComponents.Count < 2)" @onclick="() => State.AlignSelectedComponents(ComponentAlignment.Top)">上对齐</button><button type="button" disabled="@(State.SelectedComponents.Count < 2)" @onclick="() => State.AlignSelectedComponents(ComponentAlignment.VerticalCenter)">垂直居中</button><button type="button" disabled="@(State.SelectedComponents.Count < 2)" @onclick="() => State.AlignSelectedComponents(ComponentAlignment.Bottom)">下对齐</button>
+                <button type="button" disabled="@(State.SelectedComponents.Count < 3)" @onclick="() => State.DistributeSelectedComponents(ComponentDistribution.Horizontal)">水平等距</button><button type="button" disabled="@(State.SelectedComponents.Count < 3)" @onclick="() => State.DistributeSelectedComponents(ComponentDistribution.Vertical)">垂直等距</button>
+                <button type="button" disabled="@(State.SelectedComponents.Count < 2)" @onclick="() => State.MatchSelectedComponentSize(ComponentSizeMatch.Width)">等宽</button><button type="button" disabled="@(State.SelectedComponents.Count < 2)" @onclick="() => State.MatchSelectedComponentSize(ComponentSizeMatch.Height)">等高</button><button type="button" disabled="@(State.SelectedComponents.Count < 2)" @onclick="() => State.MatchSelectedComponentSize(ComponentSizeMatch.Both)">等尺寸</button>
+            </div><small>排列</small></section>
+            <section class="ribbon-group"><div class="ribbon-buttons compact">
+                <button type="button" disabled="@(State.SelectedComponent is null)" @onclick="() => State.ChangeSelectedComponentLayer(ComponentLayerOperation.BringToFront)"><DesignerIcon Name="forward" />置顶</button>
+                <button type="button" disabled="@(State.SelectedComponent is null)" @onclick="() => State.ChangeSelectedComponentLayer(ComponentLayerOperation.BringForward)"><DesignerIcon Name="arrow-up" />上移</button>
+                <button type="button" disabled="@(State.SelectedComponent is null)" @onclick="() => State.ChangeSelectedComponentLayer(ComponentLayerOperation.SendBackward)"><DesignerIcon Name="arrow-down" />下移</button>
+                <button type="button" disabled="@(State.SelectedComponent is null)" @onclick="() => State.ChangeSelectedComponentLayer(ComponentLayerOperation.SendToBack)"><DesignerIcon Name="backward" />置底</button>
+            </div><small>层级</small></section>
+            }
+            @if (_activeRibbonTab == RibbonTab.View)
+            {
+            <section class="ribbon-group"><div class="ribbon-buttons compact">
+                <label class="grid-toggle"><input type="checkbox" @bind="State.IsGridSnapEnabled" />网格吸附</label>
+                <select aria-label="工作区布局预设" value="@_layout.Preset" @onchange="ApplyWorkspacePresetAsync"><option value="Default">默认布局</option><option value="CanvasFocused">画布优先</option><option value="InspectorFocused">属性优先</option><option value="Custom" disabled>自定义</option></select>
+                <button type="button" title="交换工具箱和属性面板" @onclick="SwapDockPanelsAsync"><DesignerIcon Name="swap" />左右交换</button>
+            </div><small>工作区与网格</small></section>
+            <section class="ribbon-group"><div class="ribbon-buttons">
+                <button type="button" disabled="@(State.Viewport.ZoomPercent <= 25)" title="缩小画布" @onclick="() => State.Viewport.ZoomBy(-10)"><DesignerIcon Name="zoom-out" />缩小</button>
+                <select class="zoom-select" aria-label="画布缩放比例" value="@State.Viewport.ZoomPercent" @onchange="UpdateZoom">@foreach (double zoom in new double[] { 25, 50, 75, 100, 125, 150, 200, 300, 400 }) { <option value="@zoom">@zoom%</option> }</select>
+                <button type="button" disabled="@(State.Viewport.ZoomPercent >= 400)" title="放大画布" @onclick="() => State.Viewport.ZoomBy(10)"><DesignerIcon Name="zoom-in" />放大</button>
+            </div><small>画布缩放</small></section>
+            }
+            @if (_activeRibbonTab == RibbonTab.Home)
+            {
+                <section class="ribbon-group"><div class="ribbon-buttons compact">
+                    <button type="button" disabled="@(State.SelectedComponent is null)" @onclick="() => State.ChangeSelectedComponentLayer(ComponentLayerOperation.BringForward)"><DesignerIcon Name="forward" />上移一层</button>
+                    <button type="button" disabled="@(State.SelectedComponent is null)" @onclick="() => State.ChangeSelectedComponentLayer(ComponentLayerOperation.SendBackward)"><DesignerIcon Name="backward" />下移一层</button>
+                    <button type="button" @onclick="() => _activeRibbonTab = RibbonTab.Layout"><DesignerIcon Name="align" />排列工具</button>
+                    <label class="grid-toggle"><input type="checkbox" @bind="State.IsGridSnapEnabled" />网格吸附</label>
+                </div><small>排列</small></section>
+                <section class="ribbon-group"><div class="ribbon-buttons">
+                    <button type="button" class="ribbon-large" aria-haspopup="dialog" title="打开报表设置（基本信息、运行、数据与样式）" @onclick="() => OpenSettingsAsync(false)"><DesignerIcon Name="report" />报表设置</button>
+                    <button type="button" class="ribbon-large" disabled="@(State.Report.Pages.Count == 0)" @onclick="() => OpenSettingsAsync(true)"><DesignerIcon Name="page" />页面设置</button>
+                </div><small>工具</small></section>
+            }
+        </div>
+    </header>    <main class="designer-workspace @(_layout.PaletteCollapsed ? "palette-collapsed" : string.Empty) @(_layout.InspectorCollapsed ? "inspector-collapsed" : string.Empty) @(_layout.PanelsSwapped ? "panels-swapped" : string.Empty)" @ref="_workspace" @onpointermove="@(_dockResizeSide == DockResizeSide.None ? default(EventCallback<PointerEventArgs>) : EventCallback.Factory.Create<PointerEventArgs>(this, ResizeDockPanel))" @onpointerup="EndDockResizeAsync" @onpointercancel="EndDockResizeAsync">
+        <ComponentPalette IsCollapsed="_layout.PaletteCollapsed" Width="_layout.PaletteWidth" DockedOnRight="_layout.PanelsSwapped" IsCollapsedChanged="SetPaletteCollapsedAsync" ExpandedDataSources="_layout.ExpandedDataSources" DataSourceExpandedChanged="ToggleDataSourceAsync" />
+        @if (!_layout.PaletteCollapsed) { <div class="dock-splitter palette-splitter @(_dockResizeSide == DockResizeSide.Palette ? "active" : string.Empty)" title="拖动调整工具箱宽度" @onpointerdown="eventArgs => BeginDockResizeAsync(DockResizeSide.Palette, eventArgs)"></div> }
+        <div class="designer-center">
+            @if (!string.IsNullOrWhiteSpace(State.ErrorMessage))
+            {
+                <div class="designer-message error">@State.ErrorMessage</div>
+            }
+            else if (State.IsBusy)
+            {
+                <div class="designer-message">正在处理...</div>
+            }
+
+
+            @if (HasPreview)
+            {
+                <section class="preview-panel">
+                    <div class="preview-actions">
+                        @if (State.IsLayoutOnlyPreview)
+                        {
+                            <strong>版式预览</strong>
+                            <span>明细带仅显示一行空白。可在“预览数据”中添加测试记录。</span>
+                        }
+                        else
+                        {
+                            <strong>报表预览</strong>
+                        }
+                        <button type="button" data-designer-command="back" aria-keyshortcuts="Escape" title="返回设计 (Esc)" @onclick="ClosePreview">返回设计</button>
+                    </div>
+                    <iframe title="报表预览" srcdoc="@State.PreviewHtml"></iframe>
+                </section>
+            }
+
+            @if (State.ImportDiagnostics.Count > 0)
+            {
+                <details class="validation-panel import-diagnostics" open>
+                    <summary>FRX 导入诊断（@State.ImportDiagnostics.Count 项）</summary>
+                    <p>部分内容未完整导入。请保留原始 FRX，另存副本；重新保存不会恢复被跳过的内容。此列表不代表所有属性均已完成兼容检查。</p>
+                    @foreach (var issue in State.ImportDiagnostics)
+                    {
+                        <div class="validation-item warning"><code>@issue.Code</code> @issue.Message <small>@issue.Path · 第 @issue.Line 行，第 @issue.Column 列</small></div>
+                    }
+                </details>
+            }
+            @if (State.ValidationIssues.Count > 0)
+            {
+                <section class="validation-panel">
+                    <strong>模板问题</strong>
+                    @foreach (ReportValidationIssue issue in State.ValidationIssues)
+                    {
+                        <button type="button" class="validation-item @issue.Severity.ToString().ToLowerInvariant()" disabled="@string.IsNullOrWhiteSpace(issue.ObjectId)" @onclick="() => State.SelectValidationIssue(issue)"><code>@issue.Code</code> @issue.Message <small>@issue.Path</small></button>
+                    }
+                </section>
+            }
+            <ReportCanvas />
+        </div>
+        @if (!_layout.InspectorCollapsed) { <div class="dock-splitter inspector-splitter @(_dockResizeSide == DockResizeSide.Inspector ? "active" : string.Empty)" title="拖动调整属性面板宽度" @onpointerdown="eventArgs => BeginDockResizeAsync(DockResizeSide.Inspector, eventArgs)"></div> }
+        <PropertyInspector @key="_settingsVersion" IsCollapsed="_layout.InspectorCollapsed" Width="_layout.InspectorWidth" DockedOnRight="@(!_layout.PanelsSwapped)" IsCollapsedChanged="SetInspectorCollapsedAsync" />
+    </main>
+    <dialog class="file-tools-dialog shortcut-dialog" aria-label="设计器快捷键" @ref="_shortcutDialog">
+        <form method="dialog"><strong>设计器快捷键</strong><button autofocus>关闭</button></form>
+        <div class="shortcut-columns">
+            <section>
+                <h3>文件与编辑</h3>
+                <dl>
+                    <dt>打开模板</dt><dd><kbd>Ctrl + O</kbd></dd>
+                    <dt>保存</dt><dd><kbd>Ctrl + S</kbd></dd>
+                    <dt>另存为</dt><dd><kbd>Ctrl + Shift + S</kbd></dd>
+                    <dt>预览</dt><dd><kbd>F5</kbd></dd>
+                    <dt>撤销 / 重做</dt><dd><kbd>Ctrl + Z / Y</kbd></dd>
+                    <dt>剪切 / 复制 / 粘贴</dt><dd><kbd>Ctrl + X / C / V</kbd></dd>
+                </dl>
+            </section>
+            <section>
+                <h3>画布与选区</h3>
+                <dl>
+                    <dt>编辑文字 / 确认</dt><dd><kbd>Enter</kbd></dd>
+                    <dt>取消 / 退出选区</dt><dd><kbd>Esc</kbd></dd>
+                    <dt>切换组件或单元格</dt><dd><kbd>方向键</kbd> / <kbd>Tab</kbd></dd>
+                    <dt>移动 1 毫米</dt><dd><kbd>Ctrl + 方向键</kbd></dd>
+                    <dt>调整大小 / 扩选格子</dt><dd><kbd>Shift + 方向键</kbd></dd>
+                    <dt>复制一份组件</dt><dd><kbd>Ctrl + D</kbd></dd>
+                </dl>
+            </section>
+        </div>
+        <p>选中单元格时，Delete 只清空内容。按 Esc 选中整张表后，Delete 才会删除表格。</p>
+    </dialog>
+    <dialog class="file-tools-dialog preview-data-dialog" aria-label="预览数据设置" @ref="_previewDataDialog">
+        <form method="dialog"><strong>预览数据设置</strong><button autofocus>关闭</button></form>
+        @if (_editingPreviewData)
+        {
+            <PreviewDataEditor @key="State.PreviewDataScope" />
+        }
+    </dialog>
+    <ReportWizard @ref="_wizard" />
+    <dialog @ref="_libraryDialog" aria-label="服务端模板库" class="file-tools-dialog template-library">
+        @if (HasLibrary && _library is { } library)
+        {
+            <form method="dialog">
+                <strong><DesignerIcon Name="folder" /> 服务端模板库</strong>
+                <button disabled="@_fileOperationBusy" aria-label="关闭模板库">关闭</button>
+            </form>
+            <fieldset disabled="@_fileOperationBusy">
+                @if (library.NeedsToken)
+                {
+                    <div class="library-editor">
+                        <strong>连接模板库</strong>
+                        <label>访问令牌<input type="password" aria-label="访问令牌" @bind="library.Token" @bind:event="oninput" autocomplete="off" /></label>
+                        <p>令牌仅在当前页面有效，关闭或刷新页面后需重新输入。</p>
+                        <button type="button" class="library-primary" @onclick="ConnectLibraryAsync">连接</button>
+                    </div>
+                }
+                else if (library.Draft is { } draft)
+                {
+                    <div class="library-editor">
+                        @if (draft.Version > 0)
+                        {
+                            <strong>编辑当前模板信息 · v@(draft.Version)</strong>
+                            <label>模板编码<input aria-label="模板编码" readonly value="@draft.Code" /></label>
+                        }
+                        else
+                        {
+                            <strong>保存为新模板</strong>
+                            <label>模板编码<input aria-label="模板编码" @bind="draft.Code" @bind:event="oninput" placeholder="例如 OP_REGISTER" maxlength="64" /></label>
+                        }
+                        <label>模板名称<input aria-label="模板名称" @bind="draft.Name" @bind:event="oninput" maxlength="128" /></label>
+                        <label>模板分类<input aria-label="模板分类" @bind="draft.Category" @bind:event="oninput" placeholder="可选" maxlength="128" /></label>
+                        <p>@(draft.Version > 0 ? "名称和分类将连同当前画布上未保存的修改一起保存为新草稿。发布后才会用于业务打印。" : "业务系统按编码调用已发布的版本。保存后，将继续编辑新模板。")</p>
+                        <button type="button" class="library-primary" disabled="@(string.IsNullOrWhiteSpace(draft.Code) || string.IsNullOrWhiteSpace(draft.Name))"
+                                @onclick="() => RunLibraryAsync(model => CommitTemplateAsync(model, draft))">保存草稿</button>
+                        <button type="button" @onclick="OpenLibraryAsync">返回模板库</button>
+                    </div>
+                }
+                else
+                {
+                    <div class="library-actions">
+                        @if (library.History is { } history)
+                        {
+                            <button type="button" @onclick="OpenLibraryAsync">返回模板库</button>
+                            <strong>@history.Name · @history.Code</strong>
+                            <span>选择版本恢复到画布，保存后才会生成新草稿。</span>
+                        }
+                        else
+                        {
+                            <input type="search" aria-label="搜索服务端模板" placeholder="搜索名称、编码或分类" @bind="library.Query" @bind:event="oninput" />
+                            <button type="button" @onclick="OpenLibraryAsync">刷新</button>
+                            <button type="button" @onclick="NewLibraryTemplateAsync">新建模板</button>
+                            @if (library.Current is { } editing)
+                            {
+                                <button type="button" title="@($"编辑 {editing.Code} 的名称和分类")" @onclick="library.EditCurrent">编辑当前模板信息</button>
+                            }
+                            <button type="button" class="library-primary" @onclick="() => RequestLibrarySaveAsync(true)">@(library.Current is null ? "将当前报表入库" : "另存为新模板")</button>
+                            @if (library.RequiresToken)
+                            {
+                                <button type="button" @onclick="() => RunLibraryAsync(model => model.SignOutAsync())">退出登录</button>
+                            }
+                        }
+                    </div>
+                    <div class="library-scroll">
+                        <table>
+                            <thead><tr><th>模板名称 / 编码</th><th>分类</th><th>版本</th><th>更新时间</th><th>操作</th></tr></thead>
+                            <tbody>
+                                @foreach (var item in library.Visible)
+                                {
+                                    <tr data-template-code="@item.Code" class="@(library.Current?.Matches(item.Code) == true && library.Current.Version == item.Version ? "active" : null)">
+                                        <td><strong>@item.Name</strong><small>@item.Code</small></td>
+                                        <td>@(string.IsNullOrEmpty(item.Category) ? "未分类" : item.Category)</td>
+                                        <td>v@(item.Version) <small class="@(item.PublishedVersion == item.Version ? "published" : null)">@item.Publication</small></td>
+                                        <td>@item.UpdatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                                        <td>
+                                            @if (library.History is null)
+                                            {
+                                                <button type="button" @onclick="() => RunLibraryAsync(model => LoadServerTemplateAsync(model, item.Code))">打开</button>
+                                                <button type="button" disabled="@(item.PublishedVersion == item.Version)" @onclick="() => PublishTemplateAsync(item)">发布</button>
+                                                <button type="button" @onclick="() => RunLibraryAsync(model => model.ViewHistoryAsync(item))">历史</button>
+                                                <button type="button" class="danger" @onclick="() => DeleteTemplateAsync(item)">删除</button>
+                                            }
+                                            else
+                                            {
+                                                <button type="button" @onclick="() => RunLibraryAsync(model => LoadServerTemplateAsync(model, item.Code, item.Version))">恢复到画布</button>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                        @if (!_fileOperationBusy && !library.Visible.Any())
+                        {
+                            <p class="library-empty">@(library.Query.Trim().Length > 0 ? "未找到匹配的模板，请尝试其他关键词。" : "模板库还没有报表。新建模板，或将当前报表入库。")</p>
+                        }
+                    </div>
+                }
+            </fieldset>
+            @if (library.Error is not null) { <p class="library-error" role="alert">@library.Error</p> }
+            else if (_fileOperationBusy) { <p class="library-note">正在处理请求…</p> }
+            else if (!library.NeedsToken && library.Draft is null && library.History is null)
+            {
+                <p class="library-note">共 @library.Visible.Count() 份模板 · 保存只更新草稿，发布后业务系统才会使用新版本。</p>
+            }
+        }
+    </dialog>
+    <ReportSettingsDialog @ref="_reportSettingsDialog" />
+    <dialog class="file-tools-dialog" aria-label="更多文件工具" @ref="_moreFileToolsDialog">
+        <form method="dialog"><strong>更多文件工具</strong><button autofocus>关闭</button></form>
+        <div class="file-dialog-actions">
+            <button type="button" aria-haspopup="dialog" @onclick="() => OpenFileDialogAsync(_sourceDialog)">模板源码</button>
+            <button type="button" aria-haspopup="dialog" @onclick="() => OpenFileDialogAsync(_draftDialog)">恢复草稿</button>
+            @if (!_hostSavingEnabled)
+            {
+                <button type="button" aria-haspopup="dialog" @onclick="() => OpenFileDialogAsync(_downloadDialog)">下载模板副本</button>
+            }
+        </div>
+        <p><label title="仅影响 FRX 导入，可能改变排版。"><input type="checkbox" @bind="_restoreNativeCellPadding" /> FRX 恢复原生留白</label></p>
+    </dialog>
+    <dialog class="file-tools-dialog" aria-label="恢复草稿" @ref="_draftDialog">
+        <form method="dialog"><strong>恢复草稿</strong><button autofocus>关闭</button></form>
+        <p>草稿只保存在当前页签，包含完整模板。关闭页签前请保存正式文件。</p>
+        <div class="file-dialog-actions">
+            <button type="button" disabled="@State.IsBusy" @onclick="SaveRecoveryDraftAsync">保存草稿</button>
+            <button type="button" disabled="@State.IsBusy" @onclick="RestoreRecoveryDraftAsync">恢复草稿</button>
+            <button type="button" disabled="@State.IsBusy" @onclick="ClearRecoveryDraftAsync">清除草稿</button>
+        </div>
+        <p>@State.StatusMessage</p>
+    </dialog>
+    <dialog class="file-tools-dialog" aria-label="下载模板" @ref="_downloadDialog">
+        <form method="dialog"><strong>下载模板</strong><button>关闭</button></form>
+        <label>文件名 <input autofocus value="@_templateFileName" @oninput="UpdateTemplateFileName" /></label>
+        <p>可选 .json、.xml 或 .frx。下载副本会保留当前编辑状态。</p>
+        <button type="button" disabled="@State.IsBusy" @onclick="RequestTemplateDownloadAsync">下载</button>
+        <p>@State.StatusMessage</p>
+    </dialog>
+    <dialog class="file-tools-dialog template-source-dialog" aria-label="模板源码" @ref="_sourceDialog">
+        <form method="dialog"><strong>模板源码</strong><button>关闭</button></form>
+        <label>文件名 <input value="@_templateFileName" @oninput="UpdateTemplateFileName" /></label>
+        <textarea autofocus aria-label="模板源码内容" value="@_templateContent" @oninput="UpdateTemplateContent" placeholder="粘贴 JSON、XML 或 FRX 模板内容"></textarea>
+        <div class="file-dialog-actions">
+            <button type="button" disabled="@State.IsBusy" @onclick="OpenTemplateAsync">载入源码</button>
+            <button type="button" disabled="@State.IsBusy" @onclick="SaveTemplateAsync">生成源码</button>
+        </div>
+        <p>@(State.ErrorMessage ?? State.StatusMessage)</p>
+    </dialog>
+</div>
+
+@code {
+    private static readonly string[] RibbonFontFamilies = ["宋体", "黑体", "楷体", "仿宋", "微软雅黑", "Microsoft YaHei", "SimSun", "SimHei", "KaiTi", "FangSong", "Microsoft Sans Serif", "Arial", "Calibri", "Times New Roman"];
+    private RibbonTab _activeRibbonTab = RibbonTab.Home;
+    private ReportBandKind _bandKindToAdd = ReportBandKind.Data;
+    private const string WorkspaceStorageKey = "ArtsReport.Designer.Workspace.v1";
+    private DesignerWorkspaceLayout _layout = new();
+    private ElementReference _workspace;
+    private DockResizeSide _dockResizeSide;
+    private long _dockPointerId;
+    private double _dockStartClientX;
+    private double _dockStartWidth;
+    private string _templateFileName = "report.artsreport.json";
+    private string _templateContent = string.Empty;
+    private bool _showPreviewPanel;
+    private ReportSettingsDialog? _reportSettingsDialog;
+    private ElementReference _previewDataDialog;
+    private bool _editingPreviewData;
+    private ElementReference _shortcutDialog;
+    private bool _ribbonCollapsed;
+    private bool? _lastReportedDirty;
+
+    /// <summary>按选区说明删除的实际影响，区分清空内容和移除组件。</summary>
+    private string DeleteSelectionTitle => State.SelectedCellObject is not null ? "删除选中的格内对象 (Del)"
+        : State.SelectedTableCell is null ? "删除未锁定的选中组件 (Del)" : "清空所选单元格内容，保留格式和表格 (Del)";
+
+    /// <summary>点选任一功能页签即可重新展开命令组，不改变画布选区。</summary>
+    /// <param name="tab">要显示的命令页签。</param>
+    private void SelectRibbonTab(RibbonTab tab)
+    {
+        _activeRibbonTab = tab;
+        _ribbonCollapsed = false;
+    }
+
+    private int _settingsVersion;
+    private string? _lastSettingsPageId;
+    /// <summary>仅在本次请求生成了有效的 HTML 后遮盖画布，编辑或撤下数据后立即恢复设计区。</summary>
+    private bool HasPreview => _showPreviewPanel && !string.IsNullOrWhiteSpace(State.PreviewHtml);
+    private bool _restoreNativeCellPadding;
+
+    /// <summary>返回功能区页签的中文名称。</summary>
+    private static string GetRibbonTabText(RibbonTab tab) => tab switch
+    {
+        RibbonTab.File => "文件",
+        RibbonTab.Home => "首页",
+        RibbonTab.Report => "报表",
+        RibbonTab.Layout => "布局",
+        RibbonTab.View => "视图",
+        RibbonTab.Components => "插入",
+        _ => tab.ToString(),
+    };
+
+    /// <summary>定义设计器功能区的一级页签，避免所有命令同时挤占画布宽度。</summary>
+    private enum RibbonTab
+    {
+        File,
+        Home,
+        Components,
+        Layout,
+        Report,
+        View,
+    }
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        State.Changed += OnDocumentChanged;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        State.Changed -= OnDocumentChanged;
+        try { await JavaScript.InvokeVoidAsync("artsReportHost.detach"); }
+        catch (JSException) { /* 页面卸载时不再调用宿主桥。 */ }
+        _hostReference?.Dispose();
+        try { await JavaScript.InvokeVoidAsync("artsReportFiles.setDirty", false); }
+        catch (JSException) { /* 页面或连接关闭时不再访问浏览器。 */ }
+    }
+
+    /// <summary>返回报表带类型的中文显示名称。</summary>
+
+
+    private void UpdateRibbonFontFamily(ChangeEventArgs eventArgs) => State.SetSelectedFontFamily(Convert.ToString(eventArgs.Value));
+
+    /// <summary>将功能区边框选择送入统一外观命令，保持多选和表格选区的单步撤销。</summary>
+    private void UpdateRibbonBorder(ChangeEventArgs eventArgs)
+    {
+        if (Enum.TryParse(Convert.ToString(eventArgs.Value), out ReportBorderLines lines)) State.SetSelectedBorderLines(lines);
+    }
+
+    private void UpdateRibbonBorderColor(ChangeEventArgs eventArgs) => State.SetSelectedBorderColor(Convert.ToString(eventArgs.Value));
+
+    private void UpdateRibbonFontSize(ChangeEventArgs eventArgs)
+    {
+        if (double.TryParse(Convert.ToString(eventArgs.Value), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double size))
+            State.SetSelectedFontSize(size);
+    }
+
+    private void UpdateRibbonForeground(ChangeEventArgs eventArgs) => State.SetSelectedForeground(Convert.ToString(eventArgs.Value));
+
+    private void UpdateRibbonBackground(ChangeEventArgs eventArgs) => State.SetSelectedBackground(Convert.ToString(eventArgs.Value));
+
+    private void UpdateZoom(ChangeEventArgs eventArgs)
+    {
+        if (double.TryParse(Convert.ToString(eventArgs.Value), out double zoom))
+        {
+            State.Viewport.SetZoom(zoom);
+        }
+    }
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // 拖动中的后续帧不改变离开页面的保护状态，避免重复跨越 WASM 边界。
+        if (_lastReportedDirty != State.HasUnsavedChanges)
+        {
+            bool dirty = State.HasUnsavedChanges;
+            await JavaScript.InvokeVoidAsync("artsReportFiles.setDirty", dirty);
+            _lastReportedDirty = dirty;
+        }
+        if (!firstRender) return;
+        await InitializeHostAsync();
+        DesignerWorkspaceLayout? stored = await JavaScript.InvokeAsync<DesignerWorkspaceLayout?>("artsReportDesigner.loadWorkspaceLayout", WorkspaceStorageKey);
+        if (stored is not null)
+        {
+            stored.Normalize();
+            _layout = stored;
+        }
+        else
+        {
+            foreach (string name in State.Report.DataSources.Select(source => source.Name).Where(name => !string.IsNullOrWhiteSpace(name))) _layout.ExpandedDataSources.Add(name);
+            await SaveWorkspaceLayoutAsync();
+        }
+        StateHasChanged();
+        await DetectLibraryAsync();
+    }
+
+    private async Task SetPaletteCollapsedAsync(bool value)
+    {
+        _layout.PaletteCollapsed = value;
+        _layout.Preset = DesignerWorkspacePreset.Custom;
+        await SaveWorkspaceLayoutAsync();
+    }
+
+    private async Task SetInspectorCollapsedAsync(bool value)
+    {
+        _layout.InspectorCollapsed = value;
+        _layout.Preset = DesignerWorkspacePreset.Custom;
+        await SaveWorkspaceLayoutAsync();
+    }
+
+    private async Task ToggleDataSourceAsync(string name)
+    {
+        _layout.ToggleDataSource(name);
+        await SaveWorkspaceLayoutAsync();
+    }
+
+    private async Task BeginDockResizeAsync(DockResizeSide side, PointerEventArgs eventArgs)
+    {
+        _dockResizeSide = side;
+        _dockPointerId = eventArgs.PointerId;
+        _dockStartClientX = eventArgs.ClientX;
+        _dockStartWidth = side == DockResizeSide.Palette ? _layout.PaletteWidth : _layout.InspectorWidth;
+        await JavaScript.InvokeVoidAsync("artsReportDesigner.capturePointer", _workspace, eventArgs.PointerId);
+    }
+
+    private void ResizeDockPanel(PointerEventArgs eventArgs)
+    {
+        if (_dockResizeSide == DockResizeSide.None || eventArgs.PointerId != _dockPointerId) return;
+        double delta = eventArgs.ClientX - _dockStartClientX;
+        bool panelIsOnLeft = (_dockResizeSide == DockResizeSide.Palette && !_layout.PanelsSwapped) || (_dockResizeSide == DockResizeSide.Inspector && _layout.PanelsSwapped);
+        double widthDelta = panelIsOnLeft ? delta : -delta;
+        if (_dockResizeSide == DockResizeSide.Palette) _layout.PaletteWidth = Math.Clamp(_dockStartWidth + widthDelta, 190, 440);
+        else _layout.InspectorWidth = Math.Clamp(_dockStartWidth + widthDelta, 240, 520);
+        _layout.Preset = DesignerWorkspacePreset.Custom;
+    }
+
+    private async Task EndDockResizeAsync(PointerEventArgs eventArgs)
+    {
+        if (_dockResizeSide == DockResizeSide.None || eventArgs.PointerId != _dockPointerId) return;
+        await JavaScript.InvokeVoidAsync("artsReportDesigner.releasePointer", _workspace, eventArgs.PointerId);
+        _dockResizeSide = DockResizeSide.None;
+        await SaveWorkspaceLayoutAsync();
+    }
+
+    /// <summary>应用用户选择的工作区预设并立即持久化。</summary>
+    private async Task ApplyWorkspacePresetAsync(ChangeEventArgs eventArgs)
+    {
+        if (!Enum.TryParse(Convert.ToString(eventArgs.Value), true, out DesignerWorkspacePreset preset) || preset == DesignerWorkspacePreset.Custom) return;
+        _layout.ApplyPreset(preset);
+        await SaveWorkspaceLayoutAsync();
+    }
+
+    /// <summary>交换左右停靠面板，面板宽度、折叠状态和数据源展开状态保持不变。</summary>
+    private async Task SwapDockPanelsAsync()
+    {
+        _layout.PanelsSwapped = !_layout.PanelsSwapped;
+        _layout.Preset = DesignerWorkspacePreset.Custom;
+        await SaveWorkspaceLayoutAsync();
+    }
+    private ValueTask SaveWorkspaceLayoutAsync() => JavaScript.InvokeVoidAsync("artsReportDesigner.saveWorkspaceLayout", WorkspaceStorageKey, _layout);
+
+    private void UpdateTemplateFileName(ChangeEventArgs eventArgs)
+    {
+        _templateFileName = Convert.ToString(eventArgs.Value) ?? string.Empty;
+    }
+
+    private void UpdateTemplateContent(ChangeEventArgs eventArgs)
+    {
+        _templateContent = Convert.ToString(eventArgs.Value) ?? string.Empty;
+    }
+
+    private async Task OpenTemplateAsync()
+    {
+        if (!await ConfirmReplaceAsync()) return;
+        await State.OpenTemplateAsync(_templateContent, _templateFileName, _restoreNativeCellPadding);
+        if (_hostSavingEnabled && State.ErrorMessage is null) State.MarkHostDraftUnsaved();
+        if (State.ErrorMessage is null)
+        {
+            await ResetSaveTargetAsync();
+            _showPreviewPanel = false;
+            State.ReportFileStatus("已载入模板源码。");
+        }
+    }
+
+    private async Task SaveTemplateAsync()
+    {
+        _templateContent = await State.SaveTemplateAsync(_templateFileName);
+    }
+
+    /// <summary>打开独立「报表设置」模态窗口（保留当前画布选区），或选中页面并在属性面板展示页面设置。</summary>
+    private async Task OpenSettingsAsync(bool pageSettings)
+    {
+        ClosePreview();
+        if (pageSettings)
+        {
+            _settingsVersion++;
+            if (State.IsScriptEditorOpen) State.CloseScriptEditor();
+            ReportPage? page = State.SelectedPage ?? State.Report.Pages.FirstOrDefault(item => item.Id == _lastSettingsPageId)
+                ?? State.Report.Pages.FirstOrDefault();
+            if (page is not null) State.SelectPage(page);
+            if (_layout.InspectorCollapsed) await SetInspectorCollapsedAsync(false);
+            return;
+        }
+        if (State.SelectedPage is not null) _lastSettingsPageId = State.SelectedPage.Id;
+        if (_reportSettingsDialog is not null) await _reportSettingsDialog.OpenAsync();
+    }
+
+    /// <summary>退出预览以显示校验结果，保留画布的选区、缩放和滚动位置。</summary>
+    private void ValidateTemplate()
+    {
+        ClosePreview();
+        State.ValidateReport();
+    }
+
+    /// <summary>关闭预览后保留已加载的临时数据，方便继续调整版式。</summary>
+    private void ClosePreview() => _showPreviewPanel = false;
+
+    /// <summary>预览按钮和 F5 共用整份报表的设计预览。失败时保持画布可操作。</summary>
+    /// <returns>生成并显示当前模板 HTML 的任务。</returns>
+    private async Task PreviewHtmlAsync()
+    {
+        ClosePreview();
+        State.SetContinuation(null);
+        _showPreviewPanel = !string.IsNullOrEmpty(await State.PreviewHtmlAsync());
+    }
+
+    /// <summary>按需挂载数据编辑器，关闭或按 Esc 时一并释放未应用的 JSON 和文件输入。</summary>
+    /// <returns>等待浏览器原生对话框关闭并清理输入的任务。</returns>
+    private async Task OpenPreviewDataAsync()
+    {
+        if (_editingPreviewData || State.IsBusy) return;
+        _editingPreviewData = true;
+        try
+        {
+            await JavaScript.InvokeVoidAsync("artsReportFiles.showDialog", _previewDataDialog, true);
+        }
+        finally
+        {
+            _editingPreviewData = false;
+        }
+    }
+
+    private async Task UndoAsync()
+    {
+        await State.UndoAsync();
+    }
+
+    private async Task RedoAsync()
+    {
+        await State.RedoAsync();
+    }
+    private enum DockResizeSide { None, Palette, Inspector }
+}

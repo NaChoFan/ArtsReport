@@ -1,0 +1,21 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\ArtsReport.Printing.Core\ArtsReport.Printing.Core.csproj" />
+    <ProjectReference Include="..\ArtsReport.Printing.Platform\ArtsReport.Printing.Platform.csproj" />
+    <ProjectReference Include="..\ArtsReport.Application\ArtsReport.Application.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>ArtsReportPrint</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PublishAot>true</PublishAot>
+    <!-- 让 NativeAOT 编译器与运行时使用同一补丁版本，覆盖仓库 SDK 默认的 8.0.28。 -->
+    <RuntimeFrameworkVersion Condition="'$(RuntimeFrameworkVersion)' == ''">8.0.34</RuntimeFrameworkVersion>
+    <NativeLib>Shared</NativeLib>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+</Project>

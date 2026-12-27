@@ -1,0 +1,69 @@
+<div class="table-actions">
+    <strong>行指标 (@Matrix.RowMeasures.Count)</strong>
+    <button type="button" @onclick="() => EditRequested.InvokeAsync(() => DesignerMatrixMeasures.Add(Matrix))">添加指标</button>
+</div>
+@if (Matrix.RowMeasures.Count > 0)
+{
+    <small>每个分组按以下顺序逐行输出。合计排序使用首项。删除全部指标后恢复单指标设置。</small>
+    @foreach (var measure in Matrix.RowMeasures)
+    {
+        <section class="data-source-editor" @key="measure">
+            <label>指标标题<input value="@measure.Title" @onchange="e => EditRequested.InvokeAsync(() => measure.Title = Convert.ToString(e.Value) ?? string.Empty)" /></label>
+            <label>聚合<select value="@measure.AggregateKind" @onchange="e => SetAggregate(measure, e)">
+                <option value="Sum">求和</option>
+                <option value="Count">记录数</option>
+                <option value="Average">平均值</option>
+                <option value="Minimum">最小值</option>
+                <option value="Maximum">最大值</option>
+            </select></label>
+            @if (measure.AggregateKind != MatrixAggregateKind.Count)
+            {
+                <ExpressionEditor Label="指标表达式" Value="@measure.ValueExpression"
+                    DataSourceName="@DataSourceName" ContextDescription="@ContextDescription"
+                    ValueChanged="value => EditRequested.InvokeAsync(() => measure.ValueExpression = value)" />
+            }
+            <label>小数位数<input type="number" min="0" max="99" placeholder="沿用默认格式"
+                value="@measure.NumberFormat?.DecimalDigits" @onchange="e => SetDigits(measure, e)" /></label>
+            <div class="table-actions">
+                <button type="button" disabled="@(Matrix.RowMeasures[0] == measure)" @onclick="() => EditRequested.InvokeAsync(() => DesignerMatrixMeasures.Move(Matrix, measure, -1))">上移</button>
+                <button type="button" disabled="@(Matrix.RowMeasures[^1] == measure)" @onclick="() => EditRequested.InvokeAsync(() => DesignerMatrixMeasures.Move(Matrix, measure, 1))">下移</button>
+                <button type="button" @onclick="() => EditRequested.InvokeAsync(() => Matrix.RowMeasures.Remove(measure))">删除</button>
+            </div>
+        </section>
+    }
+    @if (DesignerMatrixMeasures.Validate(Matrix) is { Length: > 0 } problem) { <p role="alert">@problem</p> }
+}
+
+@code {
+    /// <summary>获取或设置当前编辑的矩阵模板实例。</summary>
+    [Parameter, EditorRequired] public MatrixObject Matrix { get; set; } = null!;
+
+    /// <summary>获取或设置矩阵独立绑定的数据源名称，供表达式字段候选使用。</summary>
+    [Parameter] public string? DataSourceName { get; set; }
+
+    /// <summary>获取或设置来源未指定时的字段上下文说明。</summary>
+    [Parameter] public string? ContextDescription { get; set; }
+
+    /// <summary>获取或设置在父级撤销快照中执行的单次修改。</summary>
+    [Parameter] public EventCallback<Action> EditRequested { get; set; }
+
+    /// <summary>只提交已定义的聚合类型。切换到计数时保留原字段供切回。</summary>
+    /// <param name="measure">对应行指标。</param>
+    /// <param name="args">下拉框的新选项。</param>
+    /// <returns>父编辑器完成单次快照和刷新后的任务。</returns>
+    private Task SetAggregate(MatrixMeasureDefinition measure, ChangeEventArgs args)
+        => Enum.TryParse<MatrixAggregateKind>(Convert.ToString(args.Value), out var kind) && Enum.IsDefined(kind)
+            ? EditRequested.InvokeAsync(() => measure.AggregateKind = kind) : Task.CompletedTask;
+
+    /// <summary>修改当前指标的独立数字精度，清空时恢复默认格式。已导入的币种和区域信息保留。</summary>
+    /// <param name="measure">对应行指标。</param>
+    /// <param name="args">空值或 0 至 99 的整数。</param>
+    /// <returns>父编辑器完成提交后的任务。超出范围则不提交。</returns>
+    private Task SetDigits(MatrixMeasureDefinition measure, ChangeEventArgs args)
+    {
+        string? text = Convert.ToString(args.Value);
+        if (string.IsNullOrWhiteSpace(text)) return EditRequested.InvokeAsync(() => measure.NumberFormat = null);
+        if (!int.TryParse(text, out int digits) || digits is < 0 or > 99) return Task.CompletedTask;
+        return EditRequested.InvokeAsync(() => (measure.NumberFormat ??= new()).DecimalDigits = digits);
+    }
+}

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ReportDocument xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Name>XML原生组件与数据回归</Name>
+  <DataSources><ReportDataSource><Name>Rows</Name><Kind>Json</Kind><Source>[{"Category":"XML维度","Period":"一月","Amount":3.5}]</Source></ReportDataSource></DataSources>
+  <Pages><ReportPage><Name>P</Name><Bands><ReportBand><Name>Title</Name><Kind>ReportTitle</Kind><Height>110</Height><Components>
+    <TextObject xsi:type="CellularTextObject"><Name>Cellular</Name><Width>80</Width><Height>10</Height><Text>逐格XML</Text><Anchor>Left Bottom</Anchor><CellWidth>8</CellWidth><CellHeight>10</CellHeight></TextObject>
+    <ContainerObject><Name>Container</Name><Top>12</Top><Width>100</Width><Height>12</Height><Components><TextObject><Name>Nested</Name><Width>90</Width><Height>10</Height><Text>XML嵌套正文</Text></TextObject></Components></ContainerObject>
+    <TableObject><Name>Table</Name><Top>26</Top><Width>100</Width><Height>10</Height><Rows><TableRow><Height>10</Height><Cells><TableCell><Text>XML表格正文</Text></TableCell></Cells></TableRow></Rows></TableObject>
+    <LineObject><Name>Line</Name><Top>38</Top><Width>100</Width><Height>1</Height><Diagonal>false</Diagonal><DashPattern><double>2</double><double>1</double></DashPattern></LineObject>
+    <MatrixObject><Name>Matrix</Name><Top>42</Top><Width>140</Width><Height>40</Height><DataSourceName>Rows</DataSourceName>
+      <RowDimensions><MatrixDimensionDefinition><Expression>[Fields.Category]</Expression><Title>分类</Title></MatrixDimensionDefinition></RowDimensions>
+      <ColumnDimensions><MatrixDimensionDefinition><Expression>[Fields.Period]</Expression><Title>期间</Title></MatrixDimensionDefinition></ColumnDimensions>
+      <ValueExpression>[Fields.Amount]</ValueExpression><AggregateKind>Sum</AggregateKind>
+    </MatrixObject>
+  </Components></ReportBand></Bands></ReportPage></Pages>
+</ReportDocument>

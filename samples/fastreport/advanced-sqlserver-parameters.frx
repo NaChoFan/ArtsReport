@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="SQL Server 参数映射样本">
+  <Dictionary>
+    <MsSqlDataConnection Name="Database" CommandTimeout="15">
+      <TableDataSource Name="Orders" SelectCommand="select @year as ReportYear, @title as Title">
+        <CommandParameter Name="@year" DataType="8" Expression="[Year]" DefaultValue="2026" />
+        <CommandParameter Name="@title" DataType="12" DefaultValue="年度报表" Size="255" />
+      </TableDataSource>
+    </MsSqlDataConnection>
+    <Parameter Name="Year" DataType="System.Int32" Value="2026" />
+  </Dictionary>
+  <ReportPage Name="Page1">
+    <DataBand Name="Data1" DataSource="Orders" Height="30">
+      <TextObject Name="Title" Text="[Orders.Title]" Width="200" Height="25" />
+    </DataBand>
+  </ReportPage>
+</Report>

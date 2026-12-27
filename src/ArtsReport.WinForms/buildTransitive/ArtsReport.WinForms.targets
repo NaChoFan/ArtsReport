@@ -1,0 +1,9 @@
+<Project>
+  <!-- WebView2 同时添加两种桌面框架引用。仅纯 WinForms 宿主移除会导致 WindowsBase 冲突的 WPF 引用。 -->
+  <Target Name="RemoveArtsReportUnusedWebView2WpfReference" BeforeTargets="ResolveAssemblyReferences"
+          Condition="'$(UseWindowsForms)' == 'true' and '$(UseWPF)' != 'true'">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Reference.Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
+</Project>

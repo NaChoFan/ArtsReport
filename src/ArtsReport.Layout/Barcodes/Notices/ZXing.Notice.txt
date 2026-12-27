@@ -1,0 +1,21 @@
+PDF417 candidate membership flags in Barcodes/Pdf417Patterns.cs
+
+Derived from the PDF417 symbol values in ZXing.Net 0.16.10
+https://www.nuget.org/packages/ZXing.Net/0.16.10
+https://github.com/micjahn/ZXing.Net
+https://github.com/zxing/zxing
+
+Copyright ZXing authors
+Copyright © 2012 ZXing.Net Development, Michael Jahn and contributors
+Licensed under the Apache License, Version 2.0 (see Apache-2.0.txt).
+
+Modified for ArtsReport. The pattern enumeration and ordering are
+independently implemented here. Only the candidate membership flags were
+derived by checking the 17-module candidates against PDF417Common.SYMBOL_TABLE.
+No ZXing executable or source code is included.
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.

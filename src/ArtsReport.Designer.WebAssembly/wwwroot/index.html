@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>ArtsReport · 报表设计器</title>
+    <base href="/" />
+    <meta name="artsreport-designer-build" content="20261227.5" />
+    <link rel="stylesheet" href="css/app.css?v=20261227.5" />
+    <link rel="stylesheet" href="css/classic-designer.css?v=20261227.5" />
+</head>
+<body>
+    <div id="app">
+        <div id="designer-loading" aria-busy="true">
+            <header><strong>ArtsReport</strong>报表设计器</header>
+            <div class="loading-ribbon" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span>
+            </div>
+            <div class="loading-palette" aria-hidden="true">
+                <b>组件</b><div></div><div></div><div></div><div></div><div></div><div></div>
+            </div>
+            <main role="status">
+                <svg viewBox="0 0 232 172" fill="none" aria-hidden="true">
+                    <rect x="62" y="19" width="112" height="136" rx="9" fill="#c5dcfa" transform="rotate(-12 118 87)"/>
+                    <rect x="62" y="19" width="112" height="136" rx="9" fill="#93b9ea" transform="rotate(10 118 87)"/>
+                    <rect x="60" y="10" width="112" height="140" rx="8" fill="white" stroke="#86aada" stroke-width="1.5"/>
+                    <rect x="75" y="27" width="52" height="6" rx="3" fill="#235da7"/>
+                    <path d="M76 43h79M76 112h79M76 122h79M76 132h52" stroke="#d3e0f1" stroke-width="4" stroke-linecap="round"/>
+                    <path d="M83 94V80h11v14zm18 0V66h11v28zm18 0V74h11v20zm18 0V61h11v33z" fill="#4184dc"/>
+                    <path d="M101 94V66h11v28zm36 0V61h11v33z" fill="#28b9b0"/>
+                    <g stroke="#3778ce" stroke-width="1.5">
+                        <path d="M74 54h83v47H74z" stroke-dasharray="4 3"/>
+                        <path d="M71 51h6v6h-6zm83 0h6v6h-6zM71 98h6v6h-6zm83 0h6v6h-6z" fill="white"/>
+                    </g>
+                    <path d="M150 89l11 39 7-11 10 15 7-5-10-14 13-2z" fill="#194780" stroke="white" stroke-width="3" stroke-linejoin="round"/>
+                </svg>
+                <div class="loading-caption">正在加载设计器<span aria-hidden="true"></span></div>
+                <div class="loading-progress" aria-hidden="true"></div>
+            </main>
+            <div class="loading-properties" aria-hidden="true">
+                <b>属性</b><div></div><div></div><div></div><div></div><div></div><div></div>
+            </div>
+        </div>
+    </div>
+    <script src="designer.js?v=20261227.5"></script>
+    <script src="lib/codemirror-csharp.bundle.js?v=20261227.5" defer fetchpriority="low"></script>
+    <script src="script-editor.js?v=20261227.5"></script>
+    <script src="template-files.js?v=20261227.5"></script>
+    <script src="host-bridge.js?v=20261227.5"></script>
+    <script src="text-measurement.js?v=20261227.5"></script>
+    <script src="raster-export.js?v=20261227.5"></script>
+    <script src="_framework/blazor.webassembly.js" autostart="false"></script>
+    <script>window.artsReportStartBlazor();</script>
+</body>
+</html>

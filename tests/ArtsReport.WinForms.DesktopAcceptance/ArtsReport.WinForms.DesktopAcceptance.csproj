@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms><OutputType>WinExe</OutputType>
+    <ProductDllDirectory>$(MSBuildThisFileDirectory)../../src/ArtsReport.WinForms/bin/Release/net8.0-windows</ProductDllDirectory>
+  </PropertyGroup>
+  <!-- 验收只引用实际产品输出，不引用源码项目或Demo窗体。 -->
+  <ItemGroup>
+    <Reference Include="$(ProductDllDirectory)/*.dll" />
+    <Content Include="$(ProductDllDirectory)/designer/**/*" Link="designer/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(ProductDllDirectory)/runtimes/**/*" Link="runtimes/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

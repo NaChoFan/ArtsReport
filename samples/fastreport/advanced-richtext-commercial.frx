@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="RichObject 商业属性样本">
+  <Dictionary>
+    <TableDataSource Name="Employees" ReferenceName="Employees" Enabled="true">
+      <Column Name="Name" DataType="System.String" />
+    </TableDataSource>
+  </Dictionary>
+  <ReportPage Name="Page1" PaperWidth="210" PaperHeight="297">
+    <DataBand Name="EmployeesData" Width="718.2" Height="113.4" DataSource="Employees">
+      <RichObject Name="CommercialRich" Left="0" Top="0" Width="264.5664" Height="75.5904" CanBreak="true" OldBreakStyle="true" ConvertRichText="true" KeepExpressionFormat="true" PicturesInParagraph="true" Text="{\rtf1\ansi\deff0{\fonttbl{\f0 Arial;}}{\colortbl;\red9\green105\blue218;}\uc1\f0\fs24\cf1 前缀 \b [Fields.Name]\b0\par 图片：{\pict\pngblip 89504E47} 尾部}" />
+    </DataBand>
+  </ReportPage>
+</Report>

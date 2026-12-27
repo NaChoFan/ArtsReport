@@ -1,0 +1,2740 @@
+@using ArtsReport.Scripting
+@using Microsoft.AspNetCore.Components.Forms
+@inject DesignerState State
+@inject IJSRuntime JS
+
+<aside @ref="_inspector" class="designer-panel inspector-panel @(IsCollapsed ? "collapsed" : string.Empty)" style="@(!IsCollapsed ? $"width:{Width:0.#}px" : null)">
+    <button type="button" class="dock-toggle" title="@(IsCollapsed ? "展开属性面板" : "折叠属性面板")" @onclick="ToggleCollapsed">@(IsCollapsed != DockedOnRight ? "»" : "«")</button>
+    <h2>属性 <span title="@InspectorTarget">@InspectorTarget</span></h2>
+    @if (!IsCollapsed)
+    {
+        <div class="property-filter">
+            <DesignerIcon Name="search" />
+            <input @ref="_propertySearch" @bind="_propertyFilter" @bind:event="oninput" @onkeydown="HandlePropertySearchKey" aria-label="查找属性" placeholder="查找属性，如位置、字体" />
+            @if (_propertyFilter.Length > 0)
+            {
+                <button type="button" class="search-clear" title="清空搜索 (Esc)" aria-label="清空属性搜索" @onclick="ClearPropertySearchAsync">×</button>
+            }
+        </div>
+        <nav class="property-categories" aria-label="属性分类">
+            @foreach ((string Value, string Text) category in PropertyCategories)
+            {
+                <button type="button" class="@(_propertyCategory == category.Value ? "active" : string.Empty)" aria-pressed="@(_propertyCategory == category.Value)" @onclick="() => _propertyCategory = category.Value">@category.Text</button>
+            }
+        </nav>
+        <div class="property-filter-empty" hidden>
+            <p role="status">当前对象没有匹配属性。</p>
+            <button type="button" @onclick="ResetPropertyFiltersAsync">显示全部属性</button>
+        </div>
+    }
+
+    @{
+        // 只在本轮渲染内复用选区，切换表格、合并单元格和撤销后均按新模型重新计算。
+        var selectedTableCell = State.SelectedTableCell;
+        var selectedTableCells = State.SelectedTableCells;
+    }
+    @if (State.SelectedComponent is TableObject activeTable && selectedTableCell is { } activeCell && selectedTableCells.Count == 1)
+    {
+        <CellObjectsEditor @key="activeCell" Table="activeTable" Cell="activeCell" />
+    }
+    @if (State.SelectedCellObject is { } activeChild)
+    {
+        <details class="property-section" data-property-category="layout" open>
+            <summary>格内位置与大小 <small>毫米 (mm)</small></summary>
+            <div class="property-grid" @key="activeChild">
+                <ComponentGeometryInput Label="左" Target="activeChild" Value="activeChild.Left" Commit="UpdateLeft" />
+                <ComponentGeometryInput Label="上" Target="activeChild" Value="activeChild.Top" Commit="UpdateTop" />
+                <ComponentGeometryInput Label="宽" Target="activeChild" Value="activeChild.Width" Commit="UpdateWidth" />
+                <ComponentGeometryInput Label="高" Target="activeChild" Value="activeChild.Height" Commit="UpdateHeight" />
+            </div>
+        </details>
+    }
+    else if (State.SelectedComponent is not null)
+    {
+        var conditionOwner = State.Report;
+        var conditionTarget = State.SelectedComponent;
+        <details class="property-section" data-property-category="general" open>
+        <summary>基本</summary>
+        <label>
+            名称
+            <input value="@State.SelectedComponent.Name" @oninput="UpdateComponentName" />
+        </label>
+        @if (State.SelectedComponent is TextObject basicText)
+        {
+            <label>文本<textarea value="@basicText.Text" @oninput="eventArgs => UpdateText(basicText, eventArgs)"></textarea></label>
+            <ExpressionEditor @key="basicText" Value="@basicText.Expression" DataSourceName="@RowExpressionContext.DataSourceName" ContextDescription="@RowExpressionContext.Description" ValueChanged="value => UpdateValue(() => basicText.Expression = value)" />
+            @if (State.SelectedBand is { } ownerBand && State.GetSelectedTextFieldBinding() is { } binding)
+            {
+                <button type="button" class="field-binding-link" title="查看或修改 @ownerBand.Name 的数据源" @onclick="() => ShowDataBandBinding(ownerBand)">@binding</button>
+            }
+        }
+        </details>
+        <details class="property-section" data-property-category="layout" open>
+        <summary>位置与大小 <small>毫米 (mm)</small></summary>
+        <div class="property-grid" @key="conditionTarget">
+            <ComponentGeometryInput Label="左" Target="conditionTarget" Value="conditionTarget.Left" Commit="UpdateLeft" />
+            <ComponentGeometryInput Label="上" Target="conditionTarget" Value="conditionTarget.Top" Commit="UpdateTop" />
+            <ComponentGeometryInput Label="宽" Target="conditionTarget" Value="conditionTarget.Width" Commit="UpdateWidth" />
+            <ComponentGeometryInput Label="高" Target="conditionTarget" Value="conditionTarget.Height" Commit="UpdateHeight" />
+        </div>
+        </details>
+        @if (State.SelectedComponent is not LineObject)
+        {
+        <details class="property-section" data-property-category="appearance" open>
+            <summary>
+                <span>样式与外观</span>
+                @if (!string.IsNullOrWhiteSpace(State.SelectedComponent.StyleName))
+                {
+                    <span class="property-badge active">@State.SelectedComponent.StyleName</span>
+                }
+            </summary>
+            <div class="property-grid">
+                <label>字体<input value="@State.SelectedComponent.FontFamily" @oninput="eventArgs => UpdateValue(() => State.SelectedComponent.FontFamily = NormalizeOptionalText(eventArgs))" placeholder="继承样式" /></label>
+                <label>字号<input type="number" value="@State.SelectedComponent.FontSize" @oninput="UpdateInlineFontSize" placeholder="继承" /></label>
+                <ColorEditor Label="前景色" Value="@State.SelectedComponent.Foreground" Changed="eventArgs => UpdateValue(() => State.SelectedComponent.Foreground = NormalizeOptionalText(eventArgs))" Placeholder="#000000" />
+                <ColorEditor Label="背景色" Value="@State.SelectedComponent.Background" Changed="eventArgs => UpdateValue(() => State.SelectedComponent.Background = NormalizeOptionalText(eventArgs))" Placeholder="透明/继承" />
+                <label>粗体<select value="@GetNullableBooleanValue(State.SelectedComponent.Bold)" @onchange="eventArgs => UpdateInlineBoolean(eventArgs, value => State.SelectedComponent.Bold = value)"><option value="">继承</option><option value="true">是</option><option value="false">否</option></select></label>
+                <label>斜体<select value="@GetNullableBooleanValue(State.SelectedComponent.Italic)" @onchange="eventArgs => UpdateInlineBoolean(eventArgs, value => State.SelectedComponent.Italic = value)"><option value="">继承</option><option value="true">是</option><option value="false">否</option></select></label>
+                <ColorEditor Label="边框色" Value="@State.SelectedComponent.BorderColor" Changed="UpdateBorderColor" />
+                <label>边框宽<input type="number" min="0" step="0.1" value="@State.SelectedComponent.BorderWidth" @oninput="eventArgs => UpdateDouble(eventArgs, value => State.SelectedComponent.BorderWidth = Math.Max(0, value))" /></label>
+            </div>
+            <div class="border-line-editor">
+                @foreach (ReportBorderLines line in new[] { ReportBorderLines.Left, ReportBorderLines.Top, ReportBorderLines.Right, ReportBorderLines.Bottom })
+                {
+                    <label><input type="checkbox" checked="@State.SelectedComponent.BorderLines.HasFlag(line)" @onchange="eventArgs => ToggleBorderLine(line, Convert.ToBoolean(eventArgs.Value))" />@GetBorderLineText(line)</label>
+                }
+            </div>
+            <details class="property-sub-section data-source-editor">
+                <summary>
+                    <span>全局样式（套用与管理）</span>
+                    <span class="property-badge @(string.IsNullOrWhiteSpace(State.SelectedComponent.StyleName) ? "muted" : "active")">@(string.IsNullOrWhiteSpace(State.SelectedComponent.StyleName) ? "未使用" : State.SelectedComponent.StyleName)</span>
+                </summary>
+                <label>当前套用样式
+                    <select value="@State.SelectedComponent.StyleName" @onchange="UpdateStyleName">
+                        <option value="">不使用</option>
+                        @foreach (ReportStyle style in State.Report.Styles) { <option value="@style.Name">@style.Name</option> }
+                    </select>
+                </label>
+                <div class="style-gallery compact" aria-label="可视化样式库">
+                    @foreach (ReportStyle style in State.Report.Styles)
+                    {
+                        <button type="button" class="style-card @(IsStyleSelected(style) ? "selected" : string.Empty)" aria-pressed="@IsStyleSelected(style)" title="应用到全部选中组件" @onclick="() => State.ApplyReportStyle(style)">
+                            <span class="style-preview" style="@DesignerComponentVisualBuilder.BuildReportStylePreview(style)">Aa 字段 123</span>
+                            <strong>@style.Name</strong>
+                        </button>
+                    }
+                    <button type="button" class="style-card create-style" title="从当前组件最终外观创建全局样式" @onclick="State.CreateReportStyleFromSelection"><span>＋</span><strong>从所选创建</strong></button>
+                </div>
+                <div class="table-actions">
+                    <strong>编辑全局样式库（@State.Report.Styles.Count）</strong>
+                    <button type="button" @onclick="State.AddReportStyle">＋ 新建空白样式</button>
+                </div>
+                @if (State.Report.Styles.Count > 0)
+                {
+                    <p class="property-hint">修改全局样式会自动同步到所有套用它的组件。</p>
+                }
+                @foreach (ReportStyle style in State.Report.Styles)
+                {
+                    <details class="style-editor" @key="style">
+                        <summary>
+                            <span class="style-preview" style="@DesignerComponentVisualBuilder.BuildReportStylePreview(style)">Aa 字段 123</span>
+                            <strong>@style.Name</strong>
+                        </summary>
+                        <div class="style-editor-actions"><button type="button" @onclick="() => State.DuplicateReportStyle(style)">复制</button><button type="button" class="danger" @onclick="() => State.RemoveReportStyle(style)">删除</button></div>
+                        <label>名称<input value="@style.Name" @onchange="eventArgs => State.RenameReportStyle(style, Convert.ToString(eventArgs.Value) ?? string.Empty)" /></label>
+                        <div class="property-grid">
+                            <label><input type="checkbox" checked="@style.ApplyFont" @onchange="eventArgs => State.UpdateReportStyle(style, item => item.ApplyFont = Convert.ToBoolean(eventArgs.Value))" /> 应用字体</label>
+                            <label><input type="checkbox" checked="@style.ApplyTextFill" @onchange="eventArgs => State.UpdateReportStyle(style, item => item.ApplyTextFill = Convert.ToBoolean(eventArgs.Value))" /> 应用文字色</label>
+                            <label><input type="checkbox" checked="@style.ApplyFill" @onchange="eventArgs => State.UpdateReportStyle(style, item => item.ApplyFill = Convert.ToBoolean(eventArgs.Value))" /> 应用背景</label>
+                            <label><input type="checkbox" checked="@style.ApplyBorder" @onchange="eventArgs => State.UpdateReportStyle(style, item => item.ApplyBorder = Convert.ToBoolean(eventArgs.Value))" /> 应用边框</label>
+                        </div>
+                        <div class="property-grid">
+                            <label>字体<input disabled="@(!style.ApplyFont)" value="@style.FontFamily" @oninput="eventArgs => State.UpdateReportStyle(style, item => item.FontFamily = Convert.ToString(eventArgs.Value) ?? string.Empty)" /></label>
+                            <label>字号<input disabled="@(!style.ApplyFont)" type="number" value="@style.FontSize" @oninput="eventArgs => UpdateReportStyleNumber(style, eventArgs)" /></label>
+                            <ColorEditor Label="前景色" Disabled="@(!style.ApplyTextFill)" Value="@style.Foreground" Changed="eventArgs => State.UpdateReportStyle(style, item => item.Foreground = Convert.ToString(eventArgs.Value) ?? string.Empty)" />
+                            <ColorEditor Label="背景色" Disabled="@(!style.ApplyFill)" Value="@style.Background" Changed="eventArgs => State.UpdateReportStyle(style, item => item.Background = NormalizeOptionalText(eventArgs))" />
+                        </div>
+                        <div class="property-grid"><label><input disabled="@(!style.ApplyFont)" type="checkbox" checked="@style.Bold" @onchange="eventArgs => State.UpdateReportStyle(style, item => item.Bold = Convert.ToBoolean(eventArgs.Value))" /> 粗体</label><label><input disabled="@(!style.ApplyFont)" type="checkbox" checked="@style.Italic" @onchange="eventArgs => State.UpdateReportStyle(style, item => item.Italic = Convert.ToBoolean(eventArgs.Value))" /> 斜体</label></div>
+                        <label><input disabled="@(!style.ApplyFont)" type="checkbox" checked="@style.Underline" @onchange="eventArgs => State.UpdateReportStyle(style, item => item.Underline = Convert.ToBoolean(eventArgs.Value))" /> 普通文本下划线</label>
+                        <div class="property-grid">
+                            <ColorEditor Label="边框色" Disabled="@(!style.ApplyBorder)" Value="@style.BorderColor" Changed="eventArgs => State.UpdateReportStyle(style, item => item.BorderColor = Convert.ToString(eventArgs.Value) ?? string.Empty)" />
+                            <label>边框宽<input disabled="@(!style.ApplyBorder)" type="number" min="0" step="0.1" value="@style.BorderWidth" @oninput="eventArgs => UpdateReportStyleBorderWidth(style, eventArgs)" /></label>
+                        </div>
+                        <div class="border-line-editor" aria-label="样式边框边线">
+                            @foreach (ReportBorderLines line in new[] { ReportBorderLines.Left, ReportBorderLines.Top, ReportBorderLines.Right, ReportBorderLines.Bottom })
+                            {
+                                <label><input disabled="@(!style.ApplyBorder)" type="checkbox" checked="@style.BorderLines.HasFlag(line)" @onchange="eventArgs => ToggleReportStyleBorderLine(style, line, Convert.ToBoolean(eventArgs.Value))" />@GetBorderLineText(line)</label>
+                            }
+                        </div>
+                    </details>
+                }
+            </details>
+            @* 组件条件和来源表达式可能是同级编辑器，键还需区分当前草稿的用途。 *@
+            <CellConditionalFormatEditor @key="(conditionTarget, typeof(CellConditionalFormatEditor))" Label="条件样式（按数据变色/隐藏）" AllowHidden="true"
+                Value="@conditionTarget.ConditionalFormats" ValueChanged="values => CommitComponentConditions(conditionOwner, conditionTarget, values)"
+                UseExpressionEditor="true" DataSourceName="@RowExpressionContext.DataSourceName" ContextDescription="@RowExpressionContext.Description"
+                Hint="根据当前行数据自动覆盖当前组件的字体、颜色、边框或显隐；留空项保持原样，多条规则从上往下叠加。" />
+        </details>
+        }
+        @switch (State.SelectedComponent)
+        {
+            case TextObject text:
+                @if (text is ZipCodeObject zipCode)
+                {
+                    <details class="property-section" data-property-category="layout" open>
+                        <summary>邮编格设置</summary>
+                        <div class="property-grid">
+                            <label>位数<input type="number" min="1" max="64" step="1" value="@zipCode.SegmentCount" @oninput="eventArgs => UpdateInt(eventArgs, value => zipCode.SegmentCount = Math.Clamp(value, 1, 64))" /></label>
+                            <label>段宽(mm)<input type="number" min="0.1" step="0.5" value="@zipCode.SegmentWidth" @oninput="eventArgs => UpdateDouble(eventArgs, value => zipCode.SegmentWidth = Math.Max(0.1, value))" /></label>
+                            <label>段高(mm)<input type="number" min="0.1" step="0.5" value="@zipCode.SegmentHeight" @oninput="eventArgs => UpdateDouble(eventArgs, value => zipCode.SegmentHeight = Math.Max(0.1, value))" /></label>
+                            <label>段间距(mm)<input type="number" min="0" step="0.5" value="@zipCode.Spacing" @oninput="eventArgs => UpdateDouble(eventArgs, value => zipCode.Spacing = Math.Max(0, value))" /></label>
+                        </div>
+                        <label><input type="checkbox" checked="@zipCode.ShowGrid" @onchange="eventArgs => UpdateValue(() => zipCode.ShowGrid = Convert.ToBoolean(eventArgs.Value))" /> 显示格框</label>
+                        <label><input type="checkbox" checked="@zipCode.ShowMarkers" @onchange="eventArgs => UpdateValue(() => zipCode.ShowMarkers = Convert.ToBoolean(eventArgs.Value))" /> 显示顶部识别标记</label>
+                    </details>
+                }
+                else if (text is CellularTextObject cellular)
+                {
+                    <details class="property-section" data-property-category="layout" open>
+                        <summary>分格文本设置</summary>
+                        <div class="property-grid">
+                            <label>格宽(mm)<input type="number" min="0" step="0.5" value="@cellular.CellWidth" @oninput="eventArgs => UpdateDouble(eventArgs, value => cellular.CellWidth = Math.Max(0, value))" /></label>
+                            <label>格高(mm)<input type="number" min="0" step="0.5" value="@cellular.CellHeight" @oninput="eventArgs => UpdateDouble(eventArgs, value => cellular.CellHeight = Math.Max(0, value))" /></label>
+                            <label>水平格距(mm)<input type="number" min="0" step="0.25" value="@cellular.HorizontalSpacing" @oninput="eventArgs => UpdateDouble(eventArgs, value => cellular.HorizontalSpacing = Math.Max(0, value))" /></label>
+                            <label>垂直格距(mm)<input type="number" min="0" step="0.25" value="@cellular.VerticalSpacing" @oninput="eventArgs => UpdateDouble(eventArgs, value => cellular.VerticalSpacing = Math.Max(0, value))" /></label>
+                        </div>
+                    </details>
+                }
+                <details class="property-section" data-property-category="data">
+                    <summary>
+                        <span>数据显示格式</span>
+                        <span class="property-badge @(HasTextFormat(text) ? "active" : "muted")">@GetTextFormatSummary(text)</span>
+                    </summary>
+                    <p class="property-hint">控制字段在预览、PDF 和打印中的显示样式（如金额、百分比、日期、是/否）。</p>
+                    <ReportNumberFormatEditor Value="@text.NumberFormat" ValueChanged="value => State.SetTextNumberFormat(text, value)" />
+                    <ReportValueFormatEditor Value="@text.ValueFormat" ValueChanged="value => State.SetTextValueFormat(text, value)" />
+                    <ExpressionFormatListEditor Value="@text.AdditionalFormats" ValueChanged="value => State.SetTextAdditionalFormats(text, value)" PrimaryNumberFormat="@text.NumberFormat" PrimaryValueFormat="@text.ValueFormat" SequenceChanged="value => State.SetTextFormatSequence(text, value)" />
+                    <label>
+                        Excel 导出格式（可选）
+                        <input value="@text.FormatString" placeholder="留空自动匹配；如 #,##0.00" @oninput="eventArgs => UpdateTextFormatString(text, eventArgs)" />
+                    </label>
+                    <small class="property-hint">仅控制导出 Excel 时的单元格格式；留空会自动沿用上方显示格式。只有纯数字字段导出为可计算数值。</small>
+                </details>
+                <details class="property-section" data-property-category="layout">
+                    <summary>文本排版与换行</summary>
+                    <div class="property-grid">
+                        <label><input type="checkbox" checked="@text.WordWrap" @onchange="eventArgs => UpdateValue(() => text.WordWrap = Convert.ToBoolean(eventArgs.Value))" /> 自动换行</label>
+                        <label><input type="checkbox" checked="@text.AutoWidth" @onchange="eventArgs => UpdateValue(() => text.AutoWidth = Convert.ToBoolean(eventArgs.Value))" /> 自动宽度</label>
+                    </div>
+                    <ReportPaddingEditor ForText="true" Value="@text.Padding" ValueChanged="value => UpdateValue(() => text.Padding = value?.Clone())" />
+                    <div class="property-grid">
+                        <label>旋转角度<input type="number" step="1" value="@text.Angle" @oninput="eventArgs => UpdateDouble(eventArgs, value => text.Angle = value)" /></label>
+                        <label>行高倍率<input type="number" min="0" step="0.1" value="@text.LineHeight" @oninput="eventArgs => UpdateDouble(eventArgs, value => text.LineHeight = Math.Max(0, value))" /></label>
+                        <label>固定行高(mm)<input type="number" min="0" step="0.1" value="@text.FixedLineHeight" title="填 0 时按行高倍率计算" @oninput="eventArgs => UpdateDouble(eventArgs, value => text.FixedLineHeight = Math.Max(0, value))" /></label>
+                    </div>
+                    <label>溢出处理<select value="@text.Trimming" @onchange="eventArgs => UpdateEnum<TextTrimming>(eventArgs, value => text.Trimming = value)">@foreach (TextTrimming value in Enum.GetValues<TextTrimming>()) { <option value="@value">@GetTextTrimmingLabel(value)</option> }</select></label>
+                    <label>自动缩小<select value="@text.AutoShrink" @onchange="eventArgs => UpdateEnum<TextAutoShrinkMode>(eventArgs, value => text.AutoShrink = value)"><option value="None">关闭</option><option value="FontSize">缩小字号</option></select></label>
+                    @if (text.AutoShrink == TextAutoShrinkMode.FontSize)
+                    {
+                        <label>最小字号（磅）<input type="number" min="1" step="any" @bind:get="text.AutoShrinkMinSize" @bind:set="(double size) => UpdateValue(() => text.AutoShrinkMinSize = Math.Max(1, size))" /></label>
+                    }
+                </details>
+                <details class="property-section" data-property-category="data">
+                    <summary>空值、零值与表达式</summary>
+                    <label><input type="checkbox" checked="@text.AllowExpressions" @onchange="eventArgs => UpdateValue(() => text.AllowExpressions = Convert.ToBoolean(eventArgs.Value))" /> 计算表达式（关闭则原样显示括号文本）</label>
+                    <label>表达式括号<input value="@text.Brackets" placeholder="例如 [,] 或 {,}" @oninput="eventArgs => UpdateTextBrackets(text, eventArgs)" /></label>
+                    <label><input type="checkbox" checked="@text.HideZeros" @onchange="eventArgs => UpdateValue(() => text.HideZeros = Convert.ToBoolean(eventArgs.Value))" /> 数值为 0 时隐藏</label>
+                    <label>隐藏指定值<input value="@text.HideValue" placeholder="例如 0 或 N/A" @oninput="eventArgs => UpdateValue(() => text.HideValue = Convert.ToString(eventArgs.Value) ?? string.Empty)" /></label>
+                    <label>空值替代文字<input value="@text.NullValue" placeholder="例如 --" @oninput="eventArgs => UpdateValue(() => text.NullValue = Convert.ToString(eventArgs.Value) ?? string.Empty)" /></label>
+                    <label>重复值处理<select value="@text.Duplicates" @onchange="eventArgs => UpdateValue(() => text.Duplicates = Enum.TryParse(Convert.ToString(eventArgs.Value), out TextDuplicateMode value) ? value : TextDuplicateMode.Show)"><option value="Show">逐条显示</option><option value="Hide">隐藏重复对象</option><option value="Clear">清空重复文字</option><option value="Merge">纵向合并</option></select></label>
+                </details>
+                break;
+            case PictureObject picture:
+                <details class="property-section" data-property-category="data" open>
+                    <summary>图片设置</summary>
+                <label>
+                    图片来源
+                    <input value="@picture.Source" @oninput="eventArgs => UpdatePictureSource(picture, eventArgs)" />
+                </label>
+                <ExpressionEditor @key="picture" Label="来源表达式" Value="@picture.ImageSourceExpression" DataSourceName="@RowExpressionContext.DataSourceName" ContextDescription="@RowExpressionContext.Description" ValueChanged="value => UpdateValue(() => picture.ImageSourceExpression = value)" />
+                <label>
+                    来源类型
+                    <select value="@picture.SourceKind" @onchange="eventArgs => UpdatePictureSourceKind(picture, eventArgs)">
+                        @foreach (PictureSourceKind sourceKind in Enum.GetValues<PictureSourceKind>())
+                        {
+                            <option value="@sourceKind">@sourceKind</option>
+                        }
+                    </select>
+                </label>
+                <label>
+                    缩放方式
+                    <select value="@picture.SizeMode" @onchange="eventArgs => UpdatePictureSizeMode(picture, eventArgs)">
+                        @foreach (PictureSizeMode sizeMode in Enum.GetValues<PictureSizeMode>())
+                        {
+                            <option value="@sizeMode">@sizeMode</option>
+                        }
+                    </select>
+                </label>
+                <label>
+                    图片对齐
+                    <select value="@picture.ImageAlign" @onchange="eventArgs => UpdateValue(() => picture.ImageAlign = Enum.TryParse(Convert.ToString(eventArgs.Value), out PictureImageAlign value) ? value : PictureImageAlign.None)">
+                        @foreach (PictureImageAlign imageAlign in Enum.GetValues<PictureImageAlign>())
+                        {
+                            <option value="@imageAlign">@GetPictureImageAlignLabel(imageAlign)</option>
+                        }
+                    </select>
+                </label>
+                <label>
+                    裁剪形状
+                    <select value="@picture.Shape" @onchange="eventArgs => UpdateValue(() => picture.Shape = Enum.TryParse(Convert.ToString(eventArgs.Value), out PictureShape value) ? value : PictureShape.Rectangle)">
+                        <option value="@PictureShape.Rectangle">矩形</option>
+                        <option value="@PictureShape.RoundRectangle">圆角矩形</option>
+                        <option value="@PictureShape.Ellipse">椭圆</option>
+                        <option value="@PictureShape.Triangle">三角形</option>
+                        <option value="@PictureShape.Diamond">菱形</option>
+                    </select>
+                </label>
+                <label>旋转角度<input type="number" step="1" value="@picture.Angle" @oninput="eventArgs => UpdateDouble(eventArgs, value => picture.Angle = (int)Math.Round(value))" /></label>
+                <label>透明度<input type="number" min="0" max="1" step="0.05" value="@picture.Transparency" @oninput="eventArgs => UpdateDouble(eventArgs, value => picture.Transparency = Math.Clamp(value, 0, 1))" /></label>
+                <label class="checkbox-field"><input type="checkbox" checked="@picture.Grayscale" @onchange="eventArgs => UpdateValue(() => picture.Grayscale = Convert.ToBoolean(eventArgs.Value))" />灰度输出</label>
+                <label class="checkbox-field"><input type="checkbox" checked="@picture.Tile" @onchange="eventArgs => UpdateValue(() => picture.Tile = Convert.ToBoolean(eventArgs.Value))" />平铺图片</label>
+                <label class="checkbox-field"><input type="checkbox" checked="@picture.ShowErrorImage" @onchange="eventArgs => UpdateValue(() => picture.ShowErrorImage = Convert.ToBoolean(eventArgs.Value))" />运行时显示错误图片</label>
+                <label>透明色键<input type="color" value="@(picture.TransparentColor ?? "#ffffff")" @onchange="eventArgs => UpdateValue(() => picture.TransparentColor = Convert.ToString(eventArgs.Value))" /></label>
+                <button type="button" @onclick="() => UpdateValue(() => picture.TransparentColor = null)">清除透明色键</button>
+                <div class="property-grid compact-grid">
+                    <label>最大宽度<input type="number" min="0" step="0.5" value="@picture.MaxWidth" @oninput="eventArgs => UpdateDouble(eventArgs, value => picture.MaxWidth = Math.Max(0, value))" /></label>
+                    <label>最大高度<input type="number" min="0" step="0.5" value="@picture.MaxHeight" @oninput="eventArgs => UpdateDouble(eventArgs, value => picture.MaxHeight = Math.Max(0, value))" /></label>
+                </div>
+                <div class="property-grid compact-grid">
+                    <label>左内边距<input type="number" min="0" step="0.5" value="@picture.Padding.Left" @oninput="eventArgs => UpdateDouble(eventArgs, value => picture.Padding.Left = Math.Max(0, value))" /></label>
+                    <label>上内边距<input type="number" min="0" step="0.5" value="@picture.Padding.Top" @oninput="eventArgs => UpdateDouble(eventArgs, value => picture.Padding.Top = Math.Max(0, value))" /></label>
+                    <label>右内边距<input type="number" min="0" step="0.5" value="@picture.Padding.Right" @oninput="eventArgs => UpdateDouble(eventArgs, value => picture.Padding.Right = Math.Max(0, value))" /></label>
+                    <label>下内边距<input type="number" min="0" step="0.5" value="@picture.Padding.Bottom" @oninput="eventArgs => UpdateDouble(eventArgs, value => picture.Padding.Bottom = Math.Max(0, value))" /></label>
+                </div>
+                </details>
+                break;
+            case TableObject table:
+                var selectedCells = selectedTableCells.Count > 0 ? selectedTableCells.ToHashSet() : null;
+                int selectedRowIndex = State.SelectedTableRowIndex;
+                int selectedColumnIndex = State.SelectedTableColumnIndex;
+                <details class="property-section" data-property-category="data" open>
+                    <summary>表格与单元格</summary>
+                <div class="table-editor">
+                    <label>固定表头行数<input type="number" min="0" step="1" value="@table.HeaderRowCount" placeholder="留空：旧版单行；0：无" @onchange="args => UpdateTableHeaderCount(table, args)" /></label>
+                    <label><input type="checkbox" checked="@table.HorizontalPagination" @onchange="args => State.UpdateTableHorizontalPagination(table, args.Value is true, table.HeaderColumnCount, table.PageOrder)" />超宽时横向分页</label>
+                    <label title="FRX CanBreak；关闭后仍执行行前换页，整段可能超出纸高"><input type="checkbox" checked="@table.VerticalPagination" @onchange="args => State.UpdateTableVerticalPagination(table, args.Value is true)" />按纸高自动纵向分页</label>
+                    <label title="横向重复由总开关或行标题开关启用；有效列数最多为逻辑列数减一">固定重复列数<input type="number" min="0" step="1" value="@table.HeaderColumnCount" @onchange="args => UpdateTableFixedColumns(table, args)" /></label>
+                    <label>宽表分页顺序<select value="@table.PageOrder" @onchange="args => UpdateTablePageOrder(table, args)"><option value="AcrossThenDown">先右后下</option><option value="DownThenAcross">先下后右</option><option value="Wrapped" disabled>同页绕排（尚未实现）</option></select></label>
+                    <label title="有效表头最多占总行数减一行，保留至少一行明细"><input type="checkbox" checked="@table.RepeatHeader" @onchange="args => State.UpdateTableHeaders(table, table.HeaderRowCount, args.Value is true)" />跨页重复表头</label>
+                    <label title="RepeatRowHeaders：与总开关取或"><input type="checkbox" checked="@table.RepeatRowHeaders" @onchange="args => State.UpdateTableAxisRepeat(table, args.Value is true, table.RepeatColumnHeaders)" />横向续页重复固定列（行标题）</label>
+                    <label title="RepeatColumnHeaders：与总开关取或"><input type="checkbox" checked="@table.RepeatColumnHeaders" @onchange="args => State.UpdateTableAxisRepeat(table, table.RepeatRowHeaders, args.Value is true)" />纵向续页重复固定行（列标题）</label>
+                    <div class="table-actions">
+                        <button type="button" @onclick="() => State.AddTableRow(table)">添加行</button>
+                        <button type="button" @onclick="() => State.AddTableColumn(table)">添加列</button>
+                    </div>
+                    <div class="table-cell-map" aria-label="表格单元格导航">
+                    @for (int rowMapIndex = 0; rowMapIndex < table.Rows.Count; rowMapIndex++)
+                    {
+                        TableRow mapRow = table.Rows[rowMapIndex];
+                        for (int cellMapIndex = 0; cellMapIndex < mapRow.Cells.Count; cellMapIndex++)
+                        {
+                            TableCell mapCell = mapRow.Cells[cellMapIndex];
+                            <button type="button" class="@(selectedTableCell == mapCell ? "selected" : selectedCells?.Contains(mapCell) == true ? "range-selected" : string.Empty)" aria-label="选择单元格 @(rowMapIndex + 1)-@(cellMapIndex + 1)" @onclick="eventArgs => State.SelectTableCell(table, mapCell, eventArgs.ShiftKey)">@(rowMapIndex + 1)-@(cellMapIndex + 1)</button>
+                        }
+                    }
+                    </div>
+                    @if (selectedTableCell is TableCell cell && selectedRowIndex >= 0 && selectedColumnIndex >= 0)
+                    {
+                        TableRow selectedRow = table.Rows[selectedRowIndex];
+                        TableColumn columnSizing = table.Columns.ElementAtOrDefault(selectedColumnIndex) ?? new TableColumn();
+                        <section class="table-cell-editor selected-cell-editor">
+                            <div class="table-cell-header"><strong>@(selectedTableCells.Count > 1 ? $"已选 {selectedTableCells.Count} 格" : $"单元格 {selectedRowIndex + 1}-{selectedColumnIndex + 1}")</strong><span>@table.Rows.Count 行 × @GetTableColumnCount(table) 列</span></div>
+                            <div class="table-cell-structure-actions">
+                                <button type="button" disabled="@(!State.CanMergeSelectedTableCells)" @onclick="() => State.MergeSelectedTableCells()">合并单元格</button>
+                                <button type="button" disabled="@(!State.CanSplitSelectedTableCell)" @onclick="() => State.SplitSelectedTableCell()">拆分单元格</button>
+                                <button type="button" aria-label="在当前行前插入" @onclick="() => State.InsertTableRow(table, selectedRowIndex)">行前＋</button>
+                                <button type="button" aria-label="在当前行后插入" @onclick="() => State.InsertTableRow(table, selectedRowIndex + 1)">行后＋</button>
+                                <button type="button" disabled="@(table.Rows.Count <= 1)" @onclick="() => State.RemoveTableRow(table, selectedRow)">删行</button>
+                                <button type="button" aria-label="在当前列前插入" @onclick="() => State.InsertTableColumn(table, selectedColumnIndex)">列前＋</button>
+                                <button type="button" aria-label="在当前列后插入" @onclick="() => State.InsertTableColumn(table, selectedColumnIndex + 1)">列后＋</button>
+                                <button type="button" disabled="@(GetTableColumnCount(table) <= 1)" @onclick="() => State.RemoveTableColumn(table, selectedColumnIndex)">删列</button>
+                            </div>
+                            <div class="property-grid">
+                                <label>行高<input type="number" min="1" step="0.5" value="@DesignerState.FormatMillimeters(selectedRow.Height)" @oninput="eventArgs => UpdateTableRowHeight(selectedRow, eventArgs)" /></label>
+                                <label title="预览时按内容重新计算，不改写设计行高"><input type="checkbox" checked="@selectedRow.AutoSize" @onchange="eventArgs => State.UpdateTableRowSizing(selectedRow, Convert.ToBoolean(eventArgs.Value), selectedRow.MinHeight, selectedRow.MaxHeight)" /> 自动行高</label>
+                                <label>最小行高<input type="number" min="0" step="0.5" value="@DesignerState.FormatMillimeters(selectedRow.MinHeight)" @onchange="eventArgs => UpdateTableRowMinimum(selectedRow, eventArgs)" /></label>
+                                <label title="留空不限制；0表示明确的零高度上限">最大行高<input type="number" min="0" step="0.5" value="@(selectedRow.MaxHeight is { } rowMax ? DesignerState.FormatMillimeters(rowMax) : string.Empty)" @onchange="eventArgs => UpdateTableRowMaximum(selectedRow, eventArgs)" /></label>
+                                <label title="此行前换页；片段首行不产生空白页"><input type="checkbox" checked="@selectedRow.PageBreak" @onchange="eventArgs => State.UpdateTableRowPagination(table, selectedRow, Convert.ToBoolean(eventArgs.Value), selectedRow.KeepRows)" /> 行前换页</label>
+                                <label title="包含当前行；0或1不成组，组内嵌套声明不扩大组">连续保留行数<input type="number" min="0" step="1" value="@selectedRow.KeepRows" @onchange="eventArgs => UpdateTableRowKeepCount(table, selectedRow, eventArgs)" /></label>
+                                <label>列宽<input type="number" min="2" step="0.5" value="@DesignerState.FormatMillimeters(GetTableColumnWidth(table, selectedColumnIndex))" @oninput="eventArgs => UpdateTableColumnWidth(table, selectedColumnIndex, eventArgs)" /></label>
+                                <label title="预览先计算列宽，再按最终宽度计算自动行高"><input type="checkbox" checked="@columnSizing.AutoSize" @onchange="eventArgs => UpdateColumnSizing(table, selectedColumnIndex, value => value.AutoSize = Convert.ToBoolean(eventArgs.Value))" /> 自动列宽</label>
+                                <label>最小列宽<input type="number" min="0" step="0.5" value="@DesignerState.FormatMillimeters(columnSizing.MinWidth)" @onchange="eventArgs => UpdateTableColumnMinimum(table, selectedColumnIndex, eventArgs)" /></label>
+                                <label title="留空不限制；0表示明确零宽度上限">最大列宽<input type="number" min="0" step="0.5" value="@(columnSizing.MaxWidth is { } colMax ? DesignerState.FormatMillimeters(colMax) : string.Empty)" @onchange="eventArgs => UpdateTableColumnMaximum(table, selectedColumnIndex, eventArgs)" /></label>
+                                <label title="需启用横向分页；面板首列不会额外生成空页"><input type="checkbox" checked="@columnSizing.PageBreak" @onchange="eventArgs => State.UpdateTableColumnPagination(table, selectedColumnIndex, Convert.ToBoolean(eventArgs.Value), columnSizing.KeepColumns)" /> 列前换页</label>
+                                <label title="包含当前列；组内嵌套声明不扩大列组">连续保留列数<input type="number" min="0" step="1" value="@columnSizing.KeepColumns" @onchange="eventArgs => UpdateTableColumnKeepCount(table, selectedColumnIndex, eventArgs)" /></label>
+                            </div>
+                            <label>文本<input value="@cell.Text" @oninput="eventArgs => State.UpdateTableCellText(cell, Convert.ToString(eventArgs.Value) ?? string.Empty)" /></label>
+                            <label><input type="checkbox" checked="@cell.AllowExpressions" @onchange="eventArgs => State.UpdateTableCell(table, cell, item => item.AllowExpressions = Convert.ToBoolean(eventArgs.Value))" /> 计算单元格表达式（关闭保留原文）</label>
+                            <label><input type="checkbox" checked="@cell.WordWrap" @onchange="eventArgs => State.UpdateTableCell(table, cell, item => item.WordWrap = Convert.ToBoolean(eventArgs.Value))" /> 单元格自动换行</label>
+                            <label title="需表格允许拆分；关闭时续页重复全文"><input type="checkbox" checked="@cell.CanBreak" @onchange="eventArgs => State.UpdateTableCell(table, cell, item => item.CanBreak = Convert.ToBoolean(eventArgs.Value))" /> 跨页接续剩余文字</label>
+                            <ReportPaddingEditor Value="@cell.Padding" ValueChanged="value => State.UpdateTableCell(table, cell, item => item.Padding = value?.Clone())" />
+                            <ExpressionEditor @key="cell" Value="@cell.Expression" DataSourceName="@RowExpressionContext.DataSourceName" ContextDescription="@RowExpressionContext.Description" ValueChanged="value => State.UpdateTableCellExpression(cell, value)" />
+                            <label>Excel 导出格式（可选）<input value="@cell.FormatString" placeholder="留空自动匹配；如 #,##0.00" @oninput="eventArgs => State.UpdateTableCell(table, cell, item => item.FormatString = NormalizeOptionalText(eventArgs))" /></label>
+                            <ReportNumberFormatEditor Value="@cell.NumberFormat" ValueChanged="State.SetSelectedTableCellNumberFormat" />
+                            <ReportValueFormatEditor Value="@cell.ValueFormat" ValueChanged="State.SetSelectedTableCellValueFormat" />
+                            <ExpressionFormatListEditor Value="@cell.AdditionalFormats" ValueChanged="State.SetSelectedTableCellAdditionalFormats" PrimaryNumberFormat="@cell.NumberFormat" PrimaryValueFormat="@cell.ValueFormat" SequenceChanged="State.SetSelectedTableCellFormatSequence" />
+                            <CellConditionalFormatEditor @key="(cell, typeof(CellConditionalFormatEditor))" Label="单元格条件样式" Value="@cell.ConditionalFormats" ValueChanged="values => CommitCellConditions(conditionOwner, table, cell, values)"
+                                UseExpressionEditor="true" DataSourceName="@RowExpressionContext.DataSourceName" ContextDescription="@RowExpressionContext.Description"
+                                Hint="根据当前行数据自动覆盖单元格样式；多选单元格时会批量替换所选格的规则。" />
+                            <small class="property-hint">多选单元格时，上方显示格式会同步应用到全部所选格，不影响原有 Excel 格式。</small>
+                            <div class="property-grid">
+                                <label>水平对齐<select value="@cell.HorizontalAlignment" @onchange="eventArgs => UpdateTableCellEnum<TextHorizontalAlignment>(table, cell, eventArgs, (item, value) => item.HorizontalAlignment = value)">@foreach (TextHorizontalAlignment value in Enum.GetValues<TextHorizontalAlignment>()) { <option value="@value">@value</option> }</select></label>
+                                <label>垂直对齐<select value="@cell.VerticalAlignment" @onchange="eventArgs => UpdateTableCellEnum<TextVerticalAlignment>(table, cell, eventArgs, (item, value) => item.VerticalAlignment = value)">@foreach (TextVerticalAlignment value in Enum.GetValues<TextVerticalAlignment>()) { <option value="@value">@value</option> }</select></label>
+                            </div>
+                            <label>边线覆盖<select value="@(cell.BorderLines?.ToString() ?? string.Empty)" @onchange="eventArgs => UpdateTableCellBorderLines(table, cell, eventArgs)"><option value="">继承表格</option><option value="None">无边框</option><option value="All">全部边框</option><option value="Left">仅左边框</option><option value="Top">仅上边框</option><option value="Right">仅右边框</option><option value="Bottom">仅下边框</option>
+                                @if (cell.BorderLines is { } mask && !Enum.IsDefined(mask)) { <option value="@mask">自定义组合</option> }
+                            </select></label>
+                            <div class="property-grid">
+                                <ColorEditor Label="统一边框颜色" Hint="独立四边覆盖优先；可在下方重置覆盖" Value="@cell.BorderColor" Placeholder="#000000" Changed="eventArgs => State.UpdateTableCell(table, cell, item => item.BorderColor = NormalizeOptionalText(eventArgs))" />
+                                <label>边框宽度<input type="number" min="0" step="0.1" value="@cell.BorderWidth" @oninput="eventArgs => UpdateTableCellBorderWidth(table, cell, eventArgs)" /></label>
+                            </div>
+                            <BorderStylePicker Label="统一边框线型" Value="cell.BorderStyle" Changed="State.SetSelectedCellBorderStyle" Disabled="table.IsLocked" />
+                            <details><summary>四边覆盖</summary>
+                                @foreach (var (edge, label) in new[] { (ReportBorderLines.Left, "左"), (ReportBorderLines.Top, "上"), (ReportBorderLines.Right, "右"), (ReportBorderLines.Bottom, "下") })
+                                {
+                                    var side = cell.BorderSides?.GetSide(edge);
+                                    <div class="property-grid">
+                                        <label><input type="checkbox" checked="@((cell.BorderLines ?? ReportBorderLines.All).HasFlag(edge))"
+                                            @onchange="args => State.UpdateTableCell(table, cell, item => item.BorderLines = args.Value is true ? (item.BorderLines ?? ReportBorderLines.All) | edge : (item.BorderLines ?? ReportBorderLines.All) & ~edge)" />显示@(label)边</label>
+                                        <BorderStylePicker Label="@($"{label}边线型")" Value="side?.Style" Disabled="table.IsLocked" Changed="style => State.SetCellSideStyle(table, cell, edge, style)" />
+                                        <ColorEditor Label="@($"{label}边颜色")" Value="@side?.Color" Placeholder="继承（#RRGGBB）" Changed="args => UpdateTableSideColor(table, cell, edge, args)" />
+                                        <label>@(label)边宽度<input type="number" min="0" step="0.1" value="@side?.Width" placeholder="继承" @onchange="args => UpdateTableSideWidth(table, cell, edge, args)" /></label>
+                                    </div>
+                                }
+                                <button type="button" @onclick="() => State.UpdateTableCell(table, cell, item => item.BorderSides = null)">重置四边覆盖</button>
+                            </details>
+                        </section>
+                    }
+                    else
+                    {
+                        <p class="hint">请在画布或上方单元格导航中选择一个格子。</p>
+                    }
+                </div>
+                </details>
+                break;
+            case BarcodeObject barcode:
+                <details class="property-section" data-property-category="data" open>
+                    <summary>条码设置</summary>
+                <label>
+                    条码值
+                    @if (barcode.Kind == BarcodeKind.QrCode)
+                    {
+                        <textarea rows="3" value="@barcode.Value" @onchange="eventArgs => UpdateBarcodeValue(barcode, eventArgs)"></textarea>
+                    }
+                    else
+                    {
+                        <input value="@barcode.Value" @oninput="eventArgs => UpdateBarcodeValue(barcode, eventArgs)" />
+                    }
+                </label>
+                <ExpressionEditor @key="barcode" Value="@barcode.Expression" DataSourceName="@RowExpressionContext.DataSourceName" ContextDescription="@RowExpressionContext.Description" ValueChanged="value => UpdateValue(() => barcode.Expression = value)" />
+                <label>
+                    类型
+                    <select value="@barcode.Kind" @onchange="eventArgs => UpdateBarcodeKind(barcode, eventArgs)">
+                        @foreach (BarcodeKind kind in Enum.GetValues<BarcodeKind>())
+                        {
+                            <option value="@kind">@BarcodeLabel(kind)</option>
+                        }
+                    </select>
+                </label>
+                <label><input type="checkbox" checked="@barcode.ShowText" @onchange="eventArgs => UpdateBarcodeShowText(barcode, eventArgs)" /> 显示文本</label>
+                @if (barcode.Kind is BarcodeKind.Gs1Code128 or BarcodeKind.Gs1DataMatrix or BarcodeKind.Gs1DataBarExpanded or BarcodeKind.Gs1DataBarExpandedStacked)
+                {
+                    <small>用括号标明字段，例如 (01)09506000134352(10)LOT7(21)SN1。分隔符自动添加。</small>
+                }
+                @if (barcode.Kind is BarcodeKind.Gs1DataBar or BarcodeKind.Gs1DataBarStacked or BarcodeKind.Gs1DataBarStackedOmnidirectional or BarcodeKind.Gs1DataBarLimited or BarcodeKind.Gs1DataBarTruncated)
+                {
+                    <small>输入 GTIN-14，例如 09506000134352。只输入前 13 位时自动补校验位。</small>
+                }
+                @if (barcode.Kind == BarcodeKind.Gs1DataBarLimited)
+                {
+                    <small>Limited 仅允许首位为 0 或 1。</small>
+                }
+                @if (barcode.Kind == BarcodeKind.Gs1DataBarTruncated)
+                {
+                    <small>截短型保持 96 × 13 模块的比例。需要全向扫描时请选择 Omnidirectional。</small>
+                }
+                @if (barcode.Kind is BarcodeKind.DataMatrix or BarcodeKind.Gs1DataMatrix)
+                {
+                    <label>符号尺寸（行 × 列）
+                        <select value="@barcode.DataMatrixSize" @onchange="e => UpdateDataMatrixSize(barcode, e)">
+                            @foreach (var format in Enum.GetValues<DataMatrixSymbolSize>())
+                            {
+                                <option value="@format">@(format == DataMatrixSymbolSize.Auto ? "自动方形" : format == DataMatrixSymbolSize.Rectangular ? "自动矩形" : format.ToString()[4..].Replace("x", " × "))</option>
+                            }
+                        </select>
+                    </label>
+                }
+                @if (barcode.Kind == BarcodeKind.Pdf417)
+                {
+                    <label>数据列数（0 自动）<input type="number" min="0" max="30" value="@barcode.Pdf417Columns" @onchange="e => UpdatePdf417(e, 30, value => barcode.Pdf417Columns = value)" /></label>
+                    <label>行数（0 自动）<input type="number" min="0" max="90" value="@barcode.Pdf417Rows" @onchange="e => UpdatePdf417(e, 90, value => barcode.Pdf417Rows = value)" /></label>
+                    <label>纠错等级（0 至 8）<input type="number" min="0" max="8" value="@barcode.Pdf417ErrorCorrection" @onchange="e => UpdatePdf417(e, 8, value => barcode.Pdf417ErrorCorrection = value)" /></label>
+                }
+                @if (barcode.Kind == BarcodeKind.QrCode)
+                {
+                    <QrSizeEditor @key="(barcode, nameof(BarcodeObject.QrAutoZoom))" Code="barcode" />
+                    <VCardEditor @key="barcode.Id" Barcode="barcode" ValueChanged="value => UpdateValue(() => { barcode.Value = value; barcode.ShowText = false; })" />
+                    <label>
+                        二维码纠错等级
+                        <select value="@barcode.QrErrorCorrection" @onchange="eventArgs => UpdateQrCorrection(barcode, eventArgs)">
+                            <option value="@QrErrorCorrectionLevel.Low">L · 约 7%</option>
+                            <option value="@QrErrorCorrectionLevel.Medium">M · 约 15%</option>
+                            <option value="@QrErrorCorrectionLevel.Quartile">Q · 约 25%</option>
+                            <option value="@QrErrorCorrectionLevel.High">H · 约 30%</option>
+                        </select>
+                    </label>
+                }
+                @if (barcode.Kind == BarcodeKind.Code39)
+                {
+                    <label><input type="checkbox" checked="@barcode.Code39CalculateChecksum" @onchange="eventArgs => UpdateCode39Checksum(barcode, eventArgs)" /> 添加Mod-43校验字符</label>
+                    <label><input type="checkbox" checked="@barcode.Code39Trim" @onchange="eventArgs => UpdateCode39Trim(barcode, eventArgs)" /> 编码时去掉首尾空白</label>
+                    <label>宽窄比（2～3）<input type="number" min="2" max="3" step="any" value="@barcode.Code39WideBarRatio.ToString(System.Globalization.CultureInfo.InvariantCulture)" @onchange="eventArgs => UpdateCode39Ratio(barcode, eventArgs)" /></label>
+                }
+                </details>
+                break;
+            case GaugeObject gauge:
+                <details class="property-section" data-property-category="data" open>
+                    <summary>仪表设置</summary>
+                <label>仪表类型<select value="@gauge.Kind" @onchange="e => UpdateEnum<GaugeKind>(e, kind => gauge.Kind = kind)">
+                    <option value="Radial">半圆仪表</option><option value="Linear">直线刻度</option><option value="Simple">进度条</option>
+                </select></label>
+                <label>量程下限<input type="number" step="any" value="@gauge.Minimum" @onchange="e => UpdateDouble(e, v => gauge.Minimum = v)" /></label>
+                <label>量程上限<input type="number" step="any" value="@gauge.Maximum" @onchange="e => UpdateDouble(e, v => gauge.Maximum = v)" /></label>
+                <label>仪表读数<input type="number" step="any" value="@gauge.Value" @onchange="e => UpdateDouble(e, v => gauge.Value = v)" /></label>
+                <label>指针颜色<input type="color" value="@gauge.AccentColor" @onchange="e => UpdateValue(() => gauge.AccentColor = e.Value!.ToString()!)" /></label>
+                <ExpressionEditor @key="gauge" Value="@gauge.Expression" DataSourceName="@RowExpressionContext.DataSourceName" ContextDescription="@RowExpressionContext.Description" ValueChanged="value => UpdateValue(() => gauge.Expression = value)" />
+                <small class="property-hint">有表达式时按当前行取值。超出量程时指针停在端点，读数仍显示实际值。</small>
+                </details>
+                break;
+            case RFIDLabel rfid:
+                <details class="property-section" data-property-category="data" open>
+                    <summary>RFID 标签设置</summary>
+                <label><input type="checkbox" checked="@rfid.UseAdjustForEPC" @onchange="e => UpdateValue(() => rfid.UseAdjustForEPC = e.Value is true)" /> 按 EPC 长度自动调整 PC 位</label>
+                @foreach (var rfidBank in new[] { rfid.EpcBank, rfid.UserBank })
+                {
+                    <strong>@(rfidBank == rfid.EpcBank ? "EPC 区" : "用户数据区")</strong>
+                    <label>数据格式<select value="@rfidBank.DataFormat" @onchange="e => UpdateEnum<RfidBankFormat>(e, v => rfidBank.DataFormat = v)">
+                        <option value="Hex">十六进制</option><option value="Ascii">可打印 ASCII</option>
+                    </select></label>
+                    @if (rfidBank == rfid.UserBank)
+                    {
+                        <label>起始字偏移<input type="number" min="0" max="65535" value="@rfidBank.Offset" @onchange="e => UpdateInt(e, v => rfidBank.Offset = v)" /></label>
+                    }
+                    <label>静态数据<input value="@rfidBank.Data" maxlength="512" @onchange="e => UpdateValue(() => rfidBank.Data = e.Value?.ToString() ?? string.Empty)" /></label>
+                    <label>数据列<input value="@rfidBank.DataColumn" placeholder="例如 Items.Code" @onchange="e => UpdateValue(() => rfidBank.DataColumn = e.Value?.ToString())" /></label>
+                    <ExpressionEditor @key="rfidBank" Value="@rfidBank.Expression" DataSourceName="@RowExpressionContext.DataSourceName" ContextDescription="@RowExpressionContext.Description" ValueChanged="value => UpdateValue(() => rfidBank.Expression = value)" />
+                }
+                <small class="property-hint">数据列和表达式任选其一，绑定后忽略静态值。各区按 16 位整字填写。默认 EPC 为 96 位，每张物理页放一个标签。只有宿主明确授权的 ZPL 文件才包含写入指令。</small>
+                </details>
+                break;
+            case DigitalSignatureObject:
+                <details class="property-section" data-property-category="general" open>
+                    <summary>PDF 签名域</summary>
+                    <p class="property-hint">用名称区分签名人。导出 PDF 后，在支持签名的阅读器中点击此区域并选择证书。预览、打印和其他格式不显示签名框。</p>
+                </details>
+                break;
+            case MapObject map:
+                <details class="property-section" data-property-category="data" open>
+                    <summary>地图设置</summary>
+                    <MapEditor @key="map.Id" Map="@map" />
+                </details>
+                break;
+            case ChartObject chart:
+                <details class="property-section" data-property-category="data" open>
+                    <summary>图表设置</summary>
+                <label>
+                    标题
+                    <input value="@chart.Title" @oninput="eventArgs => UpdateChartTitle(chart, eventArgs)" />
+                </label>
+                <label>
+                    类型
+                    <select value="@chart.Kind" @onchange="eventArgs => UpdateChartKind(chart, eventArgs)">
+                        @foreach (ChartKind kind in Enum.GetValues<ChartKind>())
+                        {
+                            <option value="@kind">@kind</option>
+                        }
+                    </select>
+                </label>
+                <label>
+                    数据源
+                    <input value="@chart.DataSourceName" @oninput="eventArgs => UpdateChartDataSourceName(chart, eventArgs)" />
+                </label>
+                <label><input type="checkbox" checked="@chart.ShowLegend" @onchange="eventArgs => UpdateValue(() => chart.ShowLegend = Convert.ToBoolean(eventArgs.Value))" /> 显示图例</label>
+                @if (chart.ShowLegend)
+                {
+                    <label>图例位置<select value="@chart.LegendPosition" @onchange="eventArgs => UpdateEnum<ChartLegendPosition>(eventArgs, value => chart.LegendPosition = value)">@foreach (ChartLegendPosition position in Enum.GetValues<ChartLegendPosition>()) { <option value="@position">@position</option> }</select></label>
+                }
+                @if (chart.Kind is ChartKind.Bar or ChartKind.Line)
+                {
+                    <label>分类轴标题<input value="@chart.CategoryAxisTitle" @oninput="eventArgs => UpdateValue(() => chart.CategoryAxisTitle = NormalizeOptionalText(eventArgs))" /></label>
+                    <label>数值轴标题<input value="@chart.ValueAxisTitle" @oninput="eventArgs => UpdateValue(() => chart.ValueAxisTitle = NormalizeOptionalText(eventArgs))" /></label>
+                    <label><input type="checkbox" checked="@chart.ShowMajorGridLines" @onchange="eventArgs => UpdateValue(() => chart.ShowMajorGridLines = Convert.ToBoolean(eventArgs.Value))" /> 显示主网格线</label>
+                    <label><input type="checkbox" checked="@chart.ShowMinorGridLines" @onchange="eventArgs => UpdateValue(() => chart.ShowMinorGridLines = Convert.ToBoolean(eventArgs.Value))" /> 显示次网格线</label>
+                    <div class="property-grid">
+                        <label>轴最小值<input type="number" step="any" value="@chart.ValueAxisMinimum" @onchange="eventArgs => UpdateChartNullableNumber(eventArgs, value => chart.ValueAxisMinimum = value)" placeholder="自动" /></label>
+                        <label>轴最大值<input type="number" step="any" value="@chart.ValueAxisMaximum" @onchange="eventArgs => UpdateChartNullableNumber(eventArgs, value => chart.ValueAxisMaximum = value)" placeholder="自动" /></label>
+                        <label>主刻度间隔<input type="number" min="0" step="any" value="@chart.ValueAxisMajorUnit" @onchange="eventArgs => UpdateChartNullableNumber(eventArgs, value => chart.ValueAxisMajorUnit = value)" placeholder="自动" /></label>
+                        <label>次刻度间隔<input type="number" min="0" step="any" value="@chart.ValueAxisMinorUnit" @onchange="eventArgs => UpdateChartNullableNumber(eventArgs, value => chart.ValueAxisMinorUnit = value)" placeholder="自动" /></label>
+                    </div>
+                    <label>轴数字格式<input value="@chart.ValueAxisNumberFormat" @oninput="eventArgs => UpdateValue(() => chart.ValueAxisNumberFormat = NormalizeOptionalText(eventArgs))" placeholder="#,##0.00" /></label>
+                }
+                <ExpressionEditor @key="(chart, 0)" Label="分类表达式" Value="@chart.CategoryExpression" DataSourceName="@(ChartExpressionContext(chart).DataSourceName)" ContextDescription="@(ChartExpressionContext(chart).Description)" ValueChanged="value => UpdateValue(() => chart.CategoryExpression = value)" />
+                <ExpressionEditor @key="(chart, 1)" Label="兼容单系列表达式" Value="@chart.ValueExpression" DataSourceName="@(ChartExpressionContext(chart).DataSourceName)" ContextDescription="@(ChartExpressionContext(chart).Description)" ValueChanged="value => UpdateValue(() => chart.ValueExpression = value)" />
+                <div class="table-actions"><strong>数据系列</strong><button type="button" @onclick="() => AddChartSeries(chart)">添加</button></div>
+                @foreach (ChartSeriesDefinition series in chart.Series.ToArray())
+                {
+                    <div class="nested-editor">
+                        <label>系列名称<input value="@series.Name" @oninput="eventArgs => UpdateValue(() => series.Name = Convert.ToString(eventArgs.Value) ?? string.Empty)" /></label>
+                        <label>系列类型<select value="@(series.Kind?.ToString() ?? string.Empty)" @onchange="eventArgs => UpdateChartSeriesKind(series, eventArgs)"><option value="">继承图表</option>@foreach (ChartKind kind in Enum.GetValues<ChartKind>()) { <option value="@kind">@kind</option> }</select></label>
+                        <label>系列数据源<input value="@series.DataSourceName" @oninput="eventArgs => UpdateValue(() => series.DataSourceName = NormalizeOptionalText(eventArgs))" placeholder="留空继承图表" /></label>
+                        <ExpressionEditor @key="(series, 0)" Label="分类表达式" Value="@series.CategoryExpression" DataSourceName="@(ChartExpressionContext(chart, series).DataSourceName)" ContextDescription="@(ChartExpressionContext(chart, series).Description)" ValueChanged="value => UpdateValue(() => series.CategoryExpression = string.IsNullOrWhiteSpace(value) ? null : value)" />
+                        <ExpressionEditor @key="(series, 1)" Label="数值表达式" Value="@series.ValueExpression" DataSourceName="@(ChartExpressionContext(chart, series).DataSourceName)" ContextDescription="@(ChartExpressionContext(chart, series).Description)" ValueChanged="value => UpdateValue(() => series.ValueExpression = value)" />
+                        <ColorEditor Label="系列颜色" Value="@series.Color" Changed="eventArgs => UpdateValue(() => series.Color = Convert.ToString(eventArgs.Value) ?? string.Empty)" Placeholder="#0969da" />
+                        <label>数据点标记<input value="@series.MarkerStyle" @oninput="eventArgs => UpdateValue(() => series.MarkerStyle = NormalizeOptionalText(eventArgs))" placeholder="Circle / Square / Diamond" /></label>
+                        <button type="button" class="danger-button" @onclick="() => RemoveChartSeries(chart, series)">删除系列</button>
+                    </div>
+                }
+                </details>
+                break;
+            case ShapeObject shape:
+                <details class="property-section" data-property-category="appearance" open>
+                    <summary>形状设置</summary>
+                <label>形状类型<select value="@shape.Kind" @onchange="eventArgs => UpdateEnum<ShapeKind>(eventArgs, value => SetShapeKind(shape, value))">@foreach (ShapeKind kind in Enum.GetValues<ShapeKind>()) { <option value="@kind">@(kind == ShapeKind.Polyline ? "折线" : kind == ShapeKind.Polygon ? "多边形" : kind.ToString())</option> }</select></label>
+                @if (shape.Kind is ShapeKind.Polyline or ShapeKind.Polygon)
+                {
+                    <ShapePointEditor @key="shape" Shape="@shape" Changed="points => UpdateValue(() => shape.Points = points)" />
+                }
+                <ColorEditor Label="边框颜色" Value="@shape.StrokeColor" Changed="eventArgs => UpdateValue(() => shape.StrokeColor = Convert.ToString(eventArgs.Value) ?? string.Empty)" />
+                @if (shape.Kind != ShapeKind.Polyline)
+                {
+                    <ColorEditor Label="填充颜色" Value="@shape.FillColor" Changed="eventArgs => UpdateValue(() => shape.FillColor = NormalizeOptionalText(eventArgs))" Placeholder="透明请留空" />
+                }
+                <label>边框宽度<input type="number" value="@shape.StrokeWidth" @oninput="eventArgs => UpdateDouble(eventArgs, value => shape.StrokeWidth = value)" /></label>
+                </details>
+                break;
+            case LineObject line:
+                <details class="property-section" data-property-category="appearance" open>
+                    <summary>线条样式</summary>
+                <ColorEditor Label="线条颜色" Value="@line.Color" Disabled="line.IsLocked" Changed="eventArgs => State.UpdateLineColor(line, eventArgs.Value?.ToString())" />
+                <small class="property-hint">宽、高为从起点算起的毫米位移。水平线的高填 0，竖线的宽填 0，向左或向上用负数。</small>
+                <label>线宽（磅）<input type="number" min="0.1" step="any" value="@line.StrokeWidth.ToString(CultureInfo.InvariantCulture)" disabled="@line.IsLocked" @onchange="args => State.UpdateLineWidth(line, args.Value?.ToString())" /></label>
+                <BorderStylePicker Label="线型" IsLine="true" Value="@LineDashPattern.GetStyle(line.DashPattern)" Disabled="line.IsLocked" Changed="style => State.SetLineStyle(line, style)" />
+                <label><input type="checkbox" disabled="@line.IsLocked" checked="@line.Diagonal" @onchange="eventArgs => UpdateValue(() => line.Diagonal = Convert.ToBoolean(eventArgs.Value))" /> 对角线</label>
+                <label><input type="checkbox" disabled="@(line.IsLocked || !line.Diagonal)" checked="@line.Reverse" @onchange="eventArgs => UpdateValue(() => line.Reverse = Convert.ToBoolean(eventArgs.Value))" /> 反向斜线</label>
+                <label>虚线节奏<input value="@FormatLineDashPattern(line)" disabled="@line.IsLocked" @onchange="args => State.UpdateLinePattern(line, args.Value?.ToString())" placeholder="线宽倍数，如 6, 3, 2, 3" /></label>
+                <label>起点线帽<select value="@line.StartCap.Style" @onchange="eventArgs => UpdateEnum<LineCapStyle>(eventArgs, value => line.StartCap.Style = value)">@foreach (LineCapStyle style in Enum.GetValues<LineCapStyle>()) { <option value="@style">@GetLineCapText(style)</option> }</select></label>
+                <label>起点帽宽<input type="number" min="0.1" max="100" step="0.5" value="@line.StartCap.Width" @oninput="eventArgs => UpdateDouble(eventArgs, value => line.StartCap.Width = Math.Clamp(value, .1, 100))" /></label>
+                <label>起点帽高<input type="number" min="0.1" max="100" step="0.5" value="@line.StartCap.Height" @oninput="eventArgs => UpdateDouble(eventArgs, value => line.StartCap.Height = Math.Clamp(value, .1, 100))" /></label>
+                <label>终点线帽<select value="@line.EndCap.Style" @onchange="eventArgs => UpdateEnum<LineCapStyle>(eventArgs, value => line.EndCap.Style = value)">@foreach (LineCapStyle style in Enum.GetValues<LineCapStyle>()) { <option value="@style">@GetLineCapText(style)</option> }</select></label>
+                <label>终点帽宽<input type="number" min="0.1" max="100" step="0.5" value="@line.EndCap.Width" @oninput="eventArgs => UpdateDouble(eventArgs, value => line.EndCap.Width = Math.Clamp(value, .1, 100))" /></label>
+                <label>终点帽高<input type="number" min="0.1" max="100" step="0.5" value="@line.EndCap.Height" @oninput="eventArgs => UpdateDouble(eventArgs, value => line.EndCap.Height = Math.Clamp(value, .1, 100))" /></label>
+                <CellConditionalFormatEditor @key="(conditionTarget, typeof(CellConditionalFormatEditor))" Label="条件样式（按数据变色/隐藏）" AllowHidden="true"
+                    Value="@conditionTarget.ConditionalFormats" ValueChanged="values => CommitComponentConditions(conditionOwner, conditionTarget, values)"
+                    UseExpressionEditor="true" DataSourceName="@RowExpressionContext.DataSourceName" ContextDescription="@RowExpressionContext.Description"
+                    Hint="根据当前行数据自动覆盖当前线条的颜色、线宽或显隐；留空项保持原样，多条规则从上往下叠加。" />
+                </details>
+                break;
+            case CheckBoxObject checkBox:
+                <details class="property-section" data-property-category="data" open>
+                    <summary>复选框设置</summary>
+                    <CheckBoxSettingsEditor @key="checkBox" Check="checkBox" Change="UpdateValue" />
+                </details>
+                break;
+            case RichTextObject richText:
+                <details class="property-section" data-property-category="data" open>
+                    <summary>富文本设置</summary>
+                <label>富文本内容<textarea value="@richText.Content" @oninput="eventArgs => UpdateValue(() => richText.Content = Convert.ToString(eventArgs.Value) ?? string.Empty)"></textarea></label>
+                <ExpressionEditor @key="richText" Value="@richText.Expression" DataSourceName="@RowExpressionContext.DataSourceName" ContextDescription="@RowExpressionContext.Description" ValueChanged="value => UpdateValue(() => richText.Expression = value)" />
+                <label><input type="checkbox" checked="@richText.IsHtml" @onchange="eventArgs => UpdateValue(() => richText.IsHtml = Convert.ToBoolean(eventArgs.Value))" /> 基础 HTML</label>
+                <label><input type="checkbox" checked="@richText.IsRtf" @onchange="eventArgs => UpdateValue(() => richText.IsRtf = Convert.ToBoolean(eventArgs.Value))" /> RTF 内容</label>
+                <label><input type="checkbox" checked="@richText.ConvertRichText" @onchange="eventArgs => UpdateValue(() => richText.ConvertRichText = Convert.ToBoolean(eventArgs.Value))" /> 转换富文本样式</label>
+                <label><input type="checkbox" checked="@richText.KeepExpressionFormat" @onchange="eventArgs => UpdateValue(() => richText.KeepExpressionFormat = Convert.ToBoolean(eventArgs.Value))" /> 表达式继承格式</label>
+                <label><input type="checkbox" checked="@richText.PicturesInParagraph" @onchange="eventArgs => UpdateValue(() => richText.PicturesInParagraph = Convert.ToBoolean(eventArgs.Value))" /> 保留段内图片位置</label>
+                <label><input type="checkbox" checked="@richText.OldBreakStyle" @onchange="eventArgs => UpdateValue(() => richText.OldBreakStyle = Convert.ToBoolean(eventArgs.Value))" /> 旧版分页方式</label>
+                </details>
+                break;
+            case MatrixObject matrix:
+                <details class="property-section" data-property-category="data" open>
+                    <summary>交叉表设置</summary>
+                <label>数据源<input value="@matrix.DataSourceName" @oninput="eventArgs => UpdateMatrixText(matrix, eventArgs, (item, value) => item.DataSourceName = value)" /></label>
+                <ExpressionEditor @key="(matrix, 0)" Label="行维度表达式" Value="@matrix.RowExpression" DataSourceName="@(MatrixExpressionContext(matrix).DataSourceName)" ContextDescription="@(MatrixExpressionContext(matrix).Description)" ValueChanged="value => UpdateMatrixSizedDefinition(matrix, () => matrix.RowExpression = value)" />
+                <ExpressionEditor @key="(matrix, 1)" Label="列维度表达式" Value="@matrix.ColumnExpression" DataSourceName="@(MatrixExpressionContext(matrix).DataSourceName)" ContextDescription="@(MatrixExpressionContext(matrix).Description)" ValueChanged="value => UpdateMatrixSizedDefinition(matrix, () => matrix.ColumnExpression = value)" />
+                @if (matrix.RowMeasures.Count == 0)
+                {
+                    <ExpressionEditor @key="(matrix, 2)" Label="数值表达式" Value="@matrix.ValueExpression" DataSourceName="@(MatrixExpressionContext(matrix).DataSourceName)" ContextDescription="@(MatrixExpressionContext(matrix).Description)" ValueChanged="value => UpdateValue(() => matrix.ValueExpression = value)" />
+                }
+                <MatrixRowMeasureEditor @key="matrix" Matrix="@matrix" DataSourceName="@(MatrixExpressionContext(matrix).DataSourceName)"
+                    ContextDescription="@(MatrixExpressionContext(matrix).Description)" EditRequested="UpdateValue" />
+                <ExpressionEditor @key="(matrix, 3)" Label="聚合前行过滤" Value="@matrix.FilterExpression" DataSourceName="@(MatrixExpressionContext(matrix).DataSourceName)" ContextDescription="@(MatrixExpressionContext(matrix).Description)" ValueChanged="value => UpdateValue(() => matrix.FilterExpression = value)" />
+                <small>过滤必须返回布尔值；被排除记录不参与维度、小计或总计。</small>
+                <div class="table-actions"><strong>多级行维度</strong><button type="button" @onclick="() => AddMatrixDimension(matrix, true)">添加</button></div>
+                @foreach (MatrixDimensionDefinition dimension in matrix.RowDimensions)
+                {
+                    <section class="data-source-editor" @key="dimension">
+                        <ExpressionEditor @key="dimension" Value="@dimension.Expression" DataSourceName="@(MatrixExpressionContext(matrix).DataSourceName)" ContextDescription="@(MatrixExpressionContext(matrix).Description)" ValueChanged="value => UpdateMatrixSizedDefinition(matrix, () => dimension.Expression = value)" />
+                        <label>标题<input value="@dimension.Title" @oninput="eventArgs => UpdateMatrixDimension(dimension, eventArgs, false)" /></label>
+                        <label>排序<select value="@dimension.SortDirection" @onchange="eventArgs => UpdateMatrixDimensionSort(dimension, eventArgs)">@foreach (ReportSortDirection direction in Enum.GetValues<ReportSortDirection>()) { <option value="@direction">@direction</option> }</select></label>
+                        <label><input type="checkbox" checked="@dimension.SortByTotal" @onchange="e => UpdateMatrixTotalSort(dimension, e)" /> 按行合计排序</label>
+                        <div class="table-actions"><button type="button" @onclick="() => MoveMatrixDimension(matrix.RowDimensions, dimension, -1)">上移</button><button type="button" @onclick="() => MoveMatrixDimension(matrix.RowDimensions, dimension, 1)">下移</button><button type="button" @onclick="() => RemoveMatrixDimension(matrix.RowDimensions, dimension)">删除</button></div>
+                    </section>
+                }
+                <div class="table-actions"><strong>多级列维度</strong><button type="button" @onclick="() => AddMatrixDimension(matrix, false)">添加</button></div>
+                @foreach (MatrixDimensionDefinition dimension in matrix.ColumnDimensions)
+                {
+                    <section class="data-source-editor" @key="dimension">
+                        <ExpressionEditor @key="dimension" Value="@dimension.Expression" DataSourceName="@(MatrixExpressionContext(matrix).DataSourceName)" ContextDescription="@(MatrixExpressionContext(matrix).Description)" ValueChanged="value => UpdateMatrixSizedDefinition(matrix, () => dimension.Expression = value)" />
+                        <label>标题<input value="@dimension.Title" @oninput="eventArgs => UpdateMatrixDimension(dimension, eventArgs, false)" /></label>
+                        <label>排序<select value="@dimension.SortDirection" @onchange="eventArgs => UpdateMatrixDimensionSort(dimension, eventArgs)">@foreach (ReportSortDirection direction in Enum.GetValues<ReportSortDirection>()) { <option value="@direction">@direction</option> }</select></label>
+                        <label><input type="checkbox" checked="@dimension.SortByTotal" @onchange="e => UpdateMatrixTotalSort(dimension, e)" /> 按列合计排序</label>
+                        <div class="table-actions"><button type="button" @onclick="() => MoveMatrixDimension(matrix.ColumnDimensions, dimension, -1)">上移</button><button type="button" @onclick="() => MoveMatrixDimension(matrix.ColumnDimensions, dimension, 1)">下移</button><button type="button" @onclick="() => RemoveMatrixDimension(matrix.ColumnDimensions, dimension)">删除</button></div>
+                    </section>
+                }
+                <label>空维度文本<input value="@matrix.NullDimensionText" @oninput="eventArgs => UpdateMatrixRequiredText(matrix, eventArgs, (item, value) => item.NullDimensionText = value)" /></label>
+                <div class="property-grid">
+                    <label>行标题最小列宽(mm)<input type="number" min="0" step="0.5" value="@matrix.RowHeaderMinWidth" @onchange="eventArgs => UpdateMatrixMinimumWidth(eventArgs, value => matrix.RowHeaderMinWidth = value)" /></label>
+                    <label>数值最小列宽(mm)<input type="number" min="0" step="0.5" value="@matrix.DataColumnMinWidth" @onchange="eventArgs => UpdateMatrixMinimumWidth(eventArgs, value => matrix.DataColumnMinWidth = value)" /></label>
+                </div>
+                <label><input type="checkbox" checked="@matrix.HorizontalPagination" @onchange="eventArgs => UpdateMatrixBoolean(matrix, eventArgs, (item, value) => item.HorizontalPagination = value)" /> 宽表横向分页（重复行标题）</label>
+                <label><input type="checkbox" checked="@matrix.AutoSize" @onchange="eventArgs => UpdateMatrixBoolean(matrix, eventArgs, (item, value) => item.AutoSize = value)" /> 按内容自动行列尺寸</label>
+                <label><input type="checkbox" checked="@matrix.UseNativeRowHeaders" @onchange="eventArgs => UpdateMatrixBoolean(matrix, eventArgs, (item, value) => item.UseNativeRowHeaders = value)" /> 原生行标题树（包含内层汇总）</label>
+                <label><input type="checkbox" checked="@matrix.UseNativeColumnHeaders" @onchange="eventArgs => UpdateMatrixBoolean(matrix, eventArgs, (item, value) => item.UseNativeColumnHeaders = value)" /> 原生列标题树（汇总跨剩余表头层）</label>
+                <label><input type="checkbox" checked="@matrix.UseNativeCorner" @onchange="eventArgs => UpdateMatrixBoolean(matrix, eventArgs, (item, value) => item.UseNativeCorner = value)" /> 原生二维角区（文字及合并跨度）</label>
+                <label><input type="checkbox" checked="@matrix.MergeRowHeaders" @onchange="eventArgs => UpdateMatrixBoolean(matrix, eventArgs, (item, value) => item.MergeRowHeaders = value)" /> @(matrix.UseNativeRowHeaders ? "合并父级行标题（含所属内层汇总）" : "合并父级行标题（小计/总计中断）")</label>
+                <small>最小列宽为0时沿用设计宽度均分。横向分页先向下、再向右；请放在独立单栏普通报表带中，不支持贴底或混合组件。</small>
+                <div class="table-actions"><strong>手工列尺寸</strong>
+                    @if (matrix.ColumnSizes is null) { <button type="button" @onclick="() => UpdateValue(() => { matrix.ColumnSizes = new(); DesignerMatrixRoleTemplates.Synchronize(matrix); })">启用逐角色列宽</button> }
+                    else { <button type="button" @onclick="() => UpdateValue(() => matrix.ColumnSizes = null)">恢复均分/最小宽规则</button> }
+                </div>
+                @if (matrix.ColumnSizes is MatrixColumnSizeTemplate sizes)
+                {
+                    <small>尺寸跟随层号，不绑定字段。零设计宽度使用均分基线，零最大值不限；此处不是内容AutoSize。</small>
+                    @foreach (int index in Enumerable.Range(0, sizes.RowHeaders.Count))
+                    {
+                        <MatrixColumnSizeEditor @key="sizes.RowHeaders[index]" Label="@($"行标题第{index + 1}列")" Size="@sizes.RowHeaders[index]" Minimum="@matrix.RowHeaderMinWidth" SizeChanged="value => UpdateValue(() => sizes.RowHeaders[index] = value)" />
+                    }
+                    <MatrixColumnSizeEditor @key="sizes.Detail" Label="明细列（重复）" Size="@sizes.Detail" Minimum="@matrix.DataColumnMinWidth" SizeChanged="value => UpdateValue(() => sizes.Detail = value)" />
+                    @foreach (int index in Enumerable.Range(0, sizes.Subtotals.Count))
+                    {
+                        <MatrixColumnSizeEditor @key="sizes.Subtotals[index]" Label="@($"第{index + 1}层列小计")" Size="@sizes.Subtotals[index]" Minimum="@matrix.DataColumnMinWidth" SizeChanged="value => UpdateValue(() => sizes.Subtotals[index] = value)" />
+                    }
+                    @if (sizes.Total is not null) { <MatrixColumnSizeEditor @key="sizes.Total" Label="行总计列" Size="@sizes.Total" Minimum="@matrix.DataColumnMinWidth" SizeChanged="value => UpdateValue(() => sizes.Total = value)" /> }
+                    else { <button type="button" @onclick="() => UpdateValue(() => sizes.Total = new())">添加总计列配置</button> }
+                }
+                <div class="table-actions"><strong>单元格外观与行高</strong>
+                    @if (matrix.Appearance is null) { <button type="button" @onclick="() => UpdateValue(() => { matrix.Appearance = new(); DesignerMatrixRoleTemplates.Synchronize(matrix); })">启用逐角色外观</button> }
+                    else { <button type="button" @onclick="() => UpdateValue(() => matrix.Appearance = null)">恢复默认外观与行高</button> }
+                </div>
+                @if (matrix.Appearance is MatrixAppearanceTemplate appearance)
+                {
+                    <small>外观跟随层号和位置，不绑定字段；条件样式在模板基色之后应用。行高与文字样式分别配置。</small>
+                    @foreach (int index in Enumerable.Range(0, appearance.Headers.Count))
+                    {
+                        <MatrixRowAppearanceEditor @key="appearance.Headers[index]" Label="@($"第{index + 1}层表头外观")" Row="@appearance.Headers[index]" EditRequested="UpdateValue" />
+                    }
+                    <MatrixRowAppearanceEditor @key="appearance.Detail" Label="明细行外观（重复）" Row="@appearance.Detail" ConditionsEnabled="true" ConditionHint="@MatrixConditionHint(matrix)" MatrixOwner="@matrix" RoleProperty="Appearance/Detail" EditRequested="UpdateValue" />
+                    @foreach (int index in Enumerable.Range(0, appearance.Subtotals.Count))
+                    {
+                        <MatrixRowAppearanceEditor @key="appearance.Subtotals[index]" Label="@($"第{index + 1}层行小计外观")" Row="@appearance.Subtotals[index]" ConditionsEnabled="true" ConditionHint="@MatrixConditionHint(matrix)" MatrixOwner="@matrix" RoleProperty="@($"Appearance/Subtotals/{index + 1}")" EditRequested="UpdateValue" />
+                    }
+                    @if (appearance.Total is not null) { <MatrixRowAppearanceEditor @key="appearance.Total" Label="底部总计行外观" Row="@appearance.Total" ConditionsEnabled="true" ConditionHint="@MatrixConditionHint(matrix)" MatrixOwner="@matrix" RoleProperty="Appearance/Total" EditRequested="UpdateValue" /> }
+                    else { <button type="button" @onclick="() => UpdateValue(() => appearance.Total = new())">添加底部总计样式</button> }
+                }
+                <label>数值显示格式<input value="@matrix.ValueFormat" @onchange="eventArgs => UpdateMatrixText(matrix, eventArgs, (item, value) => item.ValueFormat = value)" placeholder="0.00、N2、0.0%（.NET）" /></label>
+                <label>Excel数字格式<input value="@matrix.ExcelNumberFormat" @onchange="eventArgs => UpdateMatrixText(matrix, eventArgs, (item, value) => item.ExcelNumberFormat = value)" placeholder="#,##0.00、0.0%（Excel）" /></label>
+                <small>配置Excel数字格式后保留原始聚合数值；两类格式码独立，不自动转换。</small>
+                <label>空单元格文本<input value="@matrix.EmptyCellText" @oninput="eventArgs => UpdateMatrixRequiredText(matrix, eventArgs, (item, value) => item.EmptyCellText = value)" /></label>
+                <label>
+                    聚合方式
+                    <select value="@matrix.AggregateKind" disabled="@(matrix.RowMeasures.Count != 0)" @onchange="eventArgs => UpdateMatrixAggregate(matrix, eventArgs)">
+                        @foreach (MatrixAggregateKind kind in Enum.GetValues<MatrixAggregateKind>())
+                        {
+                            <option value="@kind">@kind</option>
+                        }
+                    </select>
+                </label>
+                <div class="property-grid">
+                    <label><input type="checkbox" checked="@matrix.ShowRowTotals" @onchange="eventArgs => UpdateMatrixBoolean(matrix, eventArgs, (item, value) => item.ShowRowTotals = value)" /> 行合计</label>
+                    <label><input type="checkbox" checked="@matrix.ShowColumnTotals" @onchange="eventArgs => UpdateMatrixBoolean(matrix, eventArgs, (item, value) => item.ShowColumnTotals = value)" /> 列合计</label>
+                    <label><input type="checkbox" checked="@matrix.ShowSubtotals" @onchange="eventArgs => UpdateMatrixBoolean(matrix, eventArgs, (item, value) => item.ShowSubtotals = value)" /> 父级小计</label>
+                    <label><input type="checkbox" checked="@matrix.ShowColumnSubtotals" @onchange="eventArgs => UpdateMatrixBoolean(matrix, eventArgs, (item, value) => item.ShowColumnSubtotals = value)" /> 列父级小计</label>
+                </div>
+                <label>角标题<input value="@matrix.CornerText" @oninput="eventArgs => UpdateMatrixRequiredText(matrix, eventArgs, (item, value) => item.CornerText = value)" /></label>
+                <label>小计标题<input value="@matrix.SubtotalText" @oninput="eventArgs => UpdateMatrixRequiredText(matrix, eventArgs, (item, value) => item.SubtotalText = value)" /></label>
+                <label>列小计标题<input value="@matrix.ColumnSubtotalText" @oninput="eventArgs => UpdateMatrixRequiredText(matrix, eventArgs, (item, value) => item.ColumnSubtotalText = value)" /></label>
+                <label>合计标题<input value="@matrix.TotalText" @oninput="eventArgs => UpdateMatrixRequiredText(matrix, eventArgs, (item, value) => item.TotalText = value)" /></label>
+                <div class="table-actions"><strong>条件单元格样式</strong><button type="button" @onclick="() => AddMatrixCellStyleRule(matrix)">添加</button></div>
+                @foreach (MatrixCellStyleRule rule in matrix.CellStyleRules)
+                {
+                    <section class="data-source-editor" @key="rule">
+                        <div class="table-row-header"><strong>@rule.Name</strong><button type="button" @onclick="() => RemoveMatrixCellStyleRule(matrix, rule)">删除</button></div>
+                        <label>名称<input value="@rule.Name" @oninput="eventArgs => UpdateValue(() => rule.Name = Convert.ToString(eventArgs.Value) ?? string.Empty)" /></label>
+                        <div class="property-grid">
+                            <label>最小值<input type="number" value="@rule.MinimumValue" @oninput="eventArgs => UpdateValue(() => rule.MinimumValue = ParseOptionalDouble(eventArgs))" /></label>
+                            <label>最大值<input type="number" value="@rule.MaximumValue" @oninput="eventArgs => UpdateValue(() => rule.MaximumValue = ParseOptionalDouble(eventArgs))" /></label>
+                        </div>
+                        <label>应用目标<select value="@rule.Target" @onchange="eventArgs => UpdateEnum<MatrixCellStyleTarget>(eventArgs, value => rule.Target = value)">@foreach (MatrixCellStyleTarget target in Enum.GetValues<MatrixCellStyleTarget>()) { <option value="@target">@target</option> }</select></label>
+                        <div class="property-grid">
+                            <ColorEditor Label="前景色" Value="@rule.Foreground" Changed="eventArgs => UpdateValue(() => rule.Foreground = NormalizeOptionalText(eventArgs))" Placeholder="#b42318" />
+                            <ColorEditor Label="背景色" Value="@rule.Background" Changed="eventArgs => UpdateValue(() => rule.Background = NormalizeOptionalText(eventArgs))" Placeholder="#fee2e2" />
+                            <label>字号<input type="number" value="@rule.FontSize" @oninput="eventArgs => UpdateValue(() => rule.FontSize = ParseOptionalDouble(eventArgs))" /></label>
+                        </div>
+                        <div class="property-grid">
+                            <label><input type="checkbox" checked="@(rule.Bold == true)" @onchange="eventArgs => UpdateValue(() => rule.Bold = Convert.ToBoolean(eventArgs.Value))" /> 加粗</label>
+                            <label><input type="checkbox" checked="@(rule.Italic == true)" @onchange="eventArgs => UpdateValue(() => rule.Italic = Convert.ToBoolean(eventArgs.Value))" /> 斜体</label>
+                        </div>
+                    </section>
+                }
+                </details>
+                break;
+            case SubreportObject subreport:
+                <details class="property-section" data-property-category="data" open>
+                    <summary>子报表引用</summary>
+                <label>
+                    内部报表页
+                    <select value="@subreport.ReportPageName" @onchange="eventArgs => UpdateValue(() => subreport.ReportPageName = NormalizeOptionalText(eventArgs))">
+                        <option value="">不使用内部页面</option>
+                        @foreach (ReportPage reportPage in State.Report.Pages)
+                        {
+                            <option value="@reportPage.Name">@reportPage.Name</option>
+                        }
+                    </select>
+                </label>
+                <label>
+                    外部模板引用
+                    <input value="@subreport.TemplateReference" @oninput="eventArgs => UpdateSubreportTemplateReference(subreport, eventArgs)" />
+                </label>
+                <label>
+                    数据源
+                    <input value="@subreport.DataSourceName" @oninput="eventArgs => UpdateSubreportDataSourceName(subreport, eventArgs)" />
+                </label>
+                </details>
+                break;
+        }
+        <details class="property-section" data-property-category="layout">
+            <summary>自适应与保护</summary>
+            <label>动态位移
+                <select value="@State.SelectedComponent.ShiftMode" @onchange="UpdateShiftMode">
+                    <option value="Always">始终跟随</option>
+                    <option value="WhenOverlapped">水平重叠时跟随</option>
+                    <option value="Never">不跟随</option>
+                </select>
+            </label>
+            <label>停靠
+                <select value="@State.SelectedComponent.Dock" @onchange="UpdateDock">
+                    @foreach (ReportDockStyle dock in Enum.GetValues<ReportDockStyle>())
+                    {
+                        <option value="@dock">@GetDockText(dock)</option>
+                    }
+                </select>
+            </label>
+            <div class="border-line-editor" aria-label="容器锚定边缘">
+                @foreach (ReportAnchorStyles anchor in new[] { ReportAnchorStyles.Left, ReportAnchorStyles.Top, ReportAnchorStyles.Right, ReportAnchorStyles.Bottom })
+                {
+                    <label><input type="checkbox" checked="@State.SelectedComponent.Anchor.HasFlag(anchor)" @onchange="eventArgs => State.UpdateSelectedAnchor(anchor, Convert.ToBoolean(eventArgs.Value))" />锚定@(GetAnchorText(anchor))</label>
+                }
+            </div>
+            <div class="property-grid">
+                <label><input type="checkbox" checked="@State.SelectedComponent.CanGrow" @onchange="UpdateCanGrow" /> 可增长</label>
+                <label><input type="checkbox" checked="@State.SelectedComponent.CanShrink" @onchange="UpdateCanShrink" /> 可收缩</label>
+                <label><input type="checkbox" checked="@State.SelectedComponent.GrowToBottom" @onchange="UpdateGrowToBottom" /> 延伸至 Band 底部</label>
+                @if (State.SelectedComponent is TextObject or RichTextObject or TableObject)
+                {
+                    <label><input type="checkbox" checked="@State.SelectedComponent.CanBreak" @onchange="UpdateComponentCanBreak" /> @(State.SelectedComponent is TableObject ? "允许合并格按行边界拆分" : "允许跨页拆分")</label>
+                }
+                <label><input type="checkbox" checked="@State.SelectedComponent.IsLocked" @onchange="eventArgs => State.UpdateComponentProtection(State.SelectedComponent, isLocked: Convert.ToBoolean(eventArgs.Value))" /> 锁定位置</label>
+            </div>
+        </details>
+        <details class="property-section" data-property-category="general">
+            <summary>
+                <span>显示与输出控制</span>
+                <span class="property-badge @(HasCustomOutputControl(conditionTarget) ? "active" : "muted")">@GetOutputControlSummary(conditionTarget)</span>
+            </summary>
+            <div class="property-grid">
+                <label title="取消勾选后，预览、打印和导出时都不显示此组件"><input type="checkbox" checked="@State.SelectedComponent.IsVisible" @onchange="eventArgs => State.UpdateComponentProtection(State.SelectedComponent, isVisible: Convert.ToBoolean(eventArgs.Value))" /> 输出可见</label>
+                <label title="取消勾选后，仅打印时隐藏此组件（预览与导出不受影响）"><input type="checkbox" checked="@conditionTarget.Printable" @onchange="e => UpdateValue(() => conditionTarget.Printable = e.Value is true)" /> 允许打印</label>
+                <label title="取消勾选后，导出 PDF/Excel/Word 等文件时不包含此组件"><input type="checkbox" checked="@conditionTarget.Exportable" @onchange="e => UpdateValue(() => conditionTarget.Exportable = e.Value is true)" /> 允许导出</label>
+            </div>
+            <div class="property-sub-group">
+                <strong class="property-sub-title">按数据条件动态控制（选填）</strong>
+                <p class="property-hint">留空则直接按上方开关生效；填写返回“真/假”的条件（点右侧 fx 可选字段）时，仅当条件成立才显示、打印或导出。</p>
+                <ExpressionEditor @key="(conditionTarget, nameof(ReportComponent.VisibleExpression))" Label="显示条件（何时显示）" Placeholder="留空按上方开关；如 [数据源.金额] > 0" Value="@conditionTarget.VisibleExpression" DataSourceName="@RowExpressionContext.DataSourceName" ContextDescription="@RowExpressionContext.Description" RequireBooleanSample="true" ValueChanged="value => UpdateValue(() => conditionTarget.VisibleExpression = string.IsNullOrWhiteSpace(value) ? null : value.Trim())" />
+                <ExpressionEditor @key="(conditionTarget, nameof(ReportComponent.PrintableExpression))" Label="打印条件（何时打印）" Placeholder="留空按上方开关；如 [数据源.状态] != &quot;作废&quot;" Value="@conditionTarget.PrintableExpression" DataSourceName="@RowExpressionContext.DataSourceName" ContextDescription="@RowExpressionContext.Description" RequireBooleanSample="true" ValueChanged="value => UpdateValue(() => conditionTarget.PrintableExpression = string.IsNullOrWhiteSpace(value) ? null : value.Trim())" />
+                <ExpressionEditor @key="(conditionTarget, nameof(ReportComponent.ExportableExpression))" Label="导出条件（何时导出）" Placeholder="留空按上方开关；如 [数据源.金额] != 0" Value="@conditionTarget.ExportableExpression" DataSourceName="@RowExpressionContext.DataSourceName" ContextDescription="@RowExpressionContext.Description" RequireBooleanSample="true" ValueChanged="value => UpdateValue(() => conditionTarget.ExportableExpression = string.IsNullOrWhiteSpace(value) ? null : value.Trim())" />
+            </div>
+        </details>
+        <details class="property-section" data-property-category="general">
+            <summary>
+                <span>超链接与书签</span>
+                <span class="property-badge @(HasHyperlinkOrBookmark(conditionTarget) ? "active" : "muted")">@(HasHyperlinkOrBookmark(conditionTarget) ? "已配置" : "未设置")</span>
+            </summary>
+            <label>书签<input value="@conditionTarget.Bookmark" placeholder="可选，用于文档内跳转目标" @onchange="e => UpdateValue(() => conditionTarget.Bookmark = NormalizeOptionalText(e))" /></label>
+            <label>目录表达式<input value="@conditionTarget.OutlineExpression" placeholder="可选，用于生成 PDF 左侧目录" @onchange="e => UpdateValue(() => conditionTarget.OutlineExpression = NormalizeOptionalText(e))" /></label>
+            <label>跳转方式
+                <select value="@(conditionTarget.Hyperlink?.Kind ?? ReportHyperlinkKind.None)" @onchange="e => ChangeLinkKind(conditionTarget, e)">
+                    <option value="None">无</option>
+                    <option value="Url">网址</option>
+                    <option value="PageNumber">页码</option>
+                    <option value="Bookmark">书签</option>
+                    <option value="DetailReport">明细报表（模板配置）</option>
+                    <option value="DetailPage">明细页（模板配置）</option>
+                </select>
+            </label>
+            @if (conditionTarget.Hyperlink is { Kind: ReportHyperlinkKind.DetailReport or ReportHyperlinkKind.DetailPage } detail)
+            {
+                <p class="property-hint">保存到模板供宿主处理，当前 HTML 预览不执行明细跳转。</p>
+                <label>@(detail.Kind == ReportHyperlinkKind.DetailPage ? "目标页名称" : "明细报表路径")
+                    <input value="@detail.DetailTarget" @onchange="e => UpdateValue(() => detail.DetailTarget = NormalizeOptionalText(e))" />
+                </label>
+                <label>明细参数名<input value="@detail.DetailParameterName" @onchange="e => UpdateValue(() => detail.DetailParameterName = NormalizeOptionalText(e))" /></label>
+                <label>参数值<input value="@detail.Value" @onchange="e => UpdateValue(() => detail.Value = e.Value?.ToString() ?? string.Empty)" /></label>
+                <label>参数表达式<input value="@detail.Expression" @onchange="e => UpdateValue(() => detail.Expression = NormalizeOptionalText(e))" /></label>
+            }
+            @if (conditionTarget.Hyperlink is { Kind: ReportHyperlinkKind.Url or ReportHyperlinkKind.PageNumber or ReportHyperlinkKind.Bookmark } link)
+            {
+                <label>@(link.Kind == ReportHyperlinkKind.Url ? "网址" : link.Kind == ReportHyperlinkKind.PageNumber ? "目标页码" : "目标书签")
+                    <input value="@link.Value" @onchange="e => UpdateValue(() => link.Value = e.Value?.ToString()?.Trim() ?? string.Empty)" />
+                </label>
+                <label>动态目标表达式<input value="@link.Expression" @onchange="e => UpdateValue(() => link.Expression = NormalizeOptionalText(e))" /></label>
+                @if (link.Kind == ReportHyperlinkKind.Url)
+                {
+                    <label><input type="checkbox" checked="@link.OpenLinkInNewTab" @onchange="e => UpdateValue(() => link.OpenLinkInNewTab = e.Value is true)" /> 在新窗口打开</label>
+                }
+            }
+        </details>
+        @* 图片、条码等来源编辑器也以当前组件为键，事件面板必须拥有独立的编辑会话。 *@
+        <ScriptEventEditor @key="(conditionTarget, typeof(ScriptEventEditor))" Component="conditionTarget" />
+    }
+    else if (State.SelectedBand is not null)
+    {
+        <details class="property-section" data-property-category="general" open>
+            <summary>基本</summary>
+            <label>
+                名称
+                <input value="@State.SelectedBand.Name" @oninput="UpdateBandName" />
+            </label>
+            <label>
+                类型
+                <select value="@State.SelectedBand.Kind" @onchange="UpdateBandKind">
+                    @foreach (ReportBandKind kind in Enum.GetValues<ReportBandKind>())
+                    {
+                        <option value="@kind">@DesignerState.GetBandKindText(kind)</option>
+                    }
+                </select>
+            </label>
+            @if (State.SelectedBand.Kind is ReportBandKind.Child or ReportBandKind.DataHeader or ReportBandKind.DataFooter)
+            {
+                <label>
+                    所属报表带
+                    <select value="@State.SelectedBand.ParentBandName" @onchange="UpdateBandParentName">
+                        <option value="">未指定</option>
+                        @foreach (var parent in State.SelectedPage!.Bands.Where(b => b != State.SelectedBand && (State.SelectedBand.Kind == ReportBandKind.Child || b.Kind == ReportBandKind.Data)))
+                        {
+                            <option value="@parent.Name">@parent.Name</option>
+                        }
+                    </select>
+                </label>
+            }
+            <label class="check-label">
+                <input type="checkbox" checked="@State.SelectedBand.Visible" @onchange="e => UpdateSelectedBand(b => b.Visible = e.Value is true)" />
+                显示报表带
+            </label>
+            <div class="table-actions">
+                <button type="button" disabled="@(!State.CanMoveSelectedBandUp)" @onclick="() => State.MoveSelectedBand(-1)">上移报表带</button>
+                <button type="button" disabled="@(!State.CanMoveSelectedBandDown)" @onclick="() => State.MoveSelectedBand(1)">下移报表带</button>
+                <button type="button" class="danger-button" @onclick="() => State.DeleteSelectedBand()">删除报表带</button>
+            </div>
+        </details>
+        <details class="property-section" data-property-category="data" open>
+            <summary>数据与排序</summary>
+            @if (State.SelectedBand is { Kind: ReportBandKind.Data } dataBand)
+            {
+                var (currentSource, bindingLabel) = State.GetDataBandBinding(dataBand);
+                <label>
+                    数据源
+                    <select @key="dataBand" aria-label="@dataBand.Name 数据源" value="@(currentSource?.Name ?? dataBand.DataSourceName ?? string.Empty)"
+                            @onchange="args => State.ChangeSelectedDataBandSource(args.Value?.ToString())">
+                        <option value="">未绑定数据源</option>
+                        @if (currentSource is null && !string.IsNullOrWhiteSpace(dataBand.DataSourceName))
+                        {
+                            <option value="@dataBand.DataSourceName" disabled>@bindingLabel</option>
+                        }
+                        @foreach (var source in State.Report.DataSources.Where(item => !string.IsNullOrWhiteSpace(item.Name)))
+                        {
+                            <option value="@source.Name" disabled="@(!source.Enabled)">@DesignerState.DisplayDataSourceName(source)@(!source.Enabled ? "（已禁用）" : "")</option>
+                        }
+                    </select>
+                    <small class="hint">数据带按所选数据源逐行打印。更换数据源会保留字段原有的表名。</small>
+                </label>
+                <label>
+                    主 DataBand 名称
+                    <input value="@State.SelectedBand.ParentBandName" @oninput="UpdateBandParentName" placeholder="为空表示顶级数据带" />
+                </label>
+                @if (!string.IsNullOrWhiteSpace(State.SelectedBand.ParentBandName))
+                {
+                    <label>数据关系<select value="@State.SelectedBand.RelationName" @onchange="UpdateBandRelationName"><option value="">自动匹配</option>@foreach (ReportDataRelation relation in State.Report.DataRelations.Where(item => item.Enabled)) { <option value="@relation.Name">@relation.Name</option> }</select></label>
+                    <div class="property-grid">
+                        <label>主关联字段<input value="@State.SelectedBand.ParentKeyExpression" @oninput="UpdateBandParentKey" placeholder="Id" /></label>
+                        <label>从关联字段<input value="@State.SelectedBand.DetailKeyExpression" @oninput="UpdateBandDetailKey" placeholder="OrderId" /></label>
+                    </div>
+                }
+                <label>
+                    过滤表达式
+                    <input value="@State.SelectedBand.FilterExpression" @oninput="UpdateBandFilterExpression" placeholder="例如 [数据源名.Amount] >= 100" />
+                </label>
+                <div class="property-grid">
+                    <label>最大记录数<input type="number" min="0" value="@State.SelectedBand.MaxRows" @onchange="UpdateBandMaxRows" title="0 表示不限制；在过滤、排序后生效" /></label>
+                    <label>虚拟行数<input type="number" min="0" value="@State.SelectedBand.RowCount" @onchange="UpdateBandRowCount" title="无数据源时重复输出；0 表示默认一次" /></label>
+                </div>
+                <label class="check-label"><input type="checkbox" checked="@State.SelectedBand.PrintIfDataSourceEmpty" @onchange="UpdateBandPrintIfDataSourceEmpty" /> 空数据仍打印一次</label>
+                <label>
+                    排序字段
+                    <input value="@State.SelectedBand.SortExpression" @oninput="UpdateBandSortExpression" placeholder="例如 [数据源名.Name]" />
+                </label>
+                <label>
+                    兼容单字段排序方向
+                    <select value="@State.SelectedBand.SortDirection" @onchange="UpdateBandSortDirection">
+                        @foreach (ReportSortDirection direction in Enum.GetValues<ReportSortDirection>())
+                        {
+                            <option value="@direction">@GetSortDirectionText(direction)</option>
+                        }
+                    </select>
+                </label>
+                <div class="table-actions">
+                    <strong>多字段排序（按顺序优先）</strong>
+                    <button type="button" @onclick="AddBandSort">添加</button>
+                </div>
+                @foreach (ReportSortDefinition sort in State.SelectedBand.Sorts)
+                {
+                    int sortIndex = State.SelectedBand.Sorts.IndexOf(sort);
+                    <div class="table-row-header" @key="sort">
+                        <input value="@sort.Expression" @oninput="eventArgs => UpdateBandSortExpression(sort, eventArgs)" placeholder="例如 [数据源名.Category]" />
+                        <select value="@sort.Direction" @onchange="eventArgs => UpdateBandSortDirection(sort, eventArgs)">
+                            <option value="@ReportSortDirection.Ascending">升序</option>
+                            <option value="@ReportSortDirection.Descending">降序</option>
+                        </select>
+                        <button type="button" disabled="@(sortIndex == 0)" @onclick="() => MoveBandSort(sort, -1)">上移</button>
+                        <button type="button" disabled="@(sortIndex == State.SelectedBand.Sorts.Count - 1)" @onclick="() => MoveBandSort(sort, 1)">下移</button>
+                        <button type="button" class="danger-button" @onclick="() => RemoveBandSort(sort)">删除</button>
+                    </div>
+                }
+            }
+            else
+            {
+                <label>
+                    数据源
+                    <input value="@State.SelectedBand.DataSourceName" @oninput="UpdateBandDataSource" placeholder="可选" />
+                </label>
+                @if (State.SelectedBand.Kind == ReportBandKind.GroupFooter)
+                {
+                    <label>
+                        所属组头名称
+                        <input value="@State.SelectedBand.GroupHeaderName" @oninput="UpdateBandGroupHeaderName" placeholder="例如 CategoryHeader" />
+                    </label>
+                }
+                @if (State.SelectedBand.Kind == ReportBandKind.GroupHeader)
+                {
+                    <label>
+                        分组表达式
+                        <input value="@State.SelectedBand.GroupExpression" @oninput="UpdateBandGroupExpression" placeholder="例如 [数据源名.Category]" />
+                    </label>
+                }
+            }
+        </details>
+        <details class="property-section" data-property-category="layout" open>
+            <summary>尺寸与分页 <small>毫米 (mm)</small></summary>
+            <label>
+                高度
+                <input type="number" min="0" step="any" value="@DesignerState.FormatMillimeters(State.SelectedBand.Height)" @onchange="UpdateBandHeight" />
+            </label>
+            <label class="check-label">
+                <input type="checkbox" checked="@State.SelectedBand.CanShrink" @onchange="e => UpdateSelectedBand(b => b.CanShrink = e.Value is true)" />
+                按内容收缩带高
+            </label>
+            <label class="check-label">
+                <input type="checkbox" checked="@State.SelectedBand.CanBreak" @onchange="UpdateBandCanBreak" />
+                页面空间不足时允许拆分报表带
+            </label>
+            @if (State.SelectedBand.Kind == ReportBandKind.Data)
+            {
+                <label class="check-label"><input type="checkbox" checked="@State.SelectedBand.KeepDetail" @onchange="UpdateBandKeepDetail" /> 主记录与全部明细保持同页</label>
+                <div class="property-grid">
+                    <label>分栏数<input type="number" min="1" value="@State.SelectedBand.ColumnCount" @onchange="UpdateBandColumnCount" /></label>
+                    <label>栏宽 (mm)<input type="number" min="0" step="0.1" value="@DesignerState.FormatMillimeters(State.SelectedBand.ColumnWidth)" @onchange="UpdateBandColumnWidth" title="0 表示自动均分内容宽度" /></label>
+                </div>
+                <label>分栏顺序<select value="@State.SelectedBand.ColumnLayout" @onchange="UpdateBandColumnLayout"><option value="AcrossThenDown">先横后纵</option><option value="DownThenAcross">先纵后横</option></select></label>
+            }
+            @if (State.SelectedBand.Kind == ReportBandKind.DataHeader)
+            {
+                <label class="check-label">
+                    <input type="checkbox" checked="@State.SelectedBand.RepeatOnEveryPage" @onchange="UpdateBandRepeatOnEveryPage" />
+                    明细跨页时重复表头
+                </label>
+            }
+            @if (State.SelectedBand.Kind is ReportBandKind.GroupFooter or ReportBandKind.ReportSummary or ReportBandKind.ColumnFooter)
+            {
+                <label class="check-label">
+                    <input type="checkbox" checked="@State.SelectedBand.PrintOnBottom" @onchange="UpdateBandPrintOnBottom" />
+                    贴靠页面正文底部
+                </label>
+            }
+            @if (State.SelectedBand.Kind is ReportBandKind.GroupHeader or ReportBandKind.GroupFooter)
+            {
+                <label class="check-label">
+                    <input type="checkbox" checked="@State.SelectedBand.KeepWithData" @onchange="UpdateBandKeepWithData" />
+                    至少与一条数据保持同页
+                </label>
+            }
+            @if (State.SelectedBand.Kind == ReportBandKind.GroupHeader)
+            {
+                <label class="check-label">
+                    <input type="checkbox" checked="@State.SelectedBand.KeepTogether" @onchange="UpdateBandKeepTogether" />
+                    组头与首条明细保持同页
+                </label>
+                <label class="check-label">
+                    <input type="checkbox" checked="@State.SelectedBand.RepeatOnEveryPage" @onchange="UpdateBandRepeatOnEveryPage" />
+                    明细跨页时重复组头
+                </label>
+                <label class="check-label">
+                    <input type="checkbox" checked="@State.SelectedBand.StartNewPage" @onchange="UpdateBandStartNewPage" />
+                    从第二个分组开始新页
+                </label>
+                <label class="check-label">
+                    <input type="checkbox" checked="@State.SelectedBand.ResetPageNumber" @onchange="UpdateBandResetPageNumber" />
+                    每个分组重置逻辑页码
+                </label>
+            }
+        </details>
+        <section class="script-editor" data-property-category="script">
+            <div class="script-editor-header">
+                <h3>报表带脚本事件</h3>
+                <button type="button" class="script-open-all" @onclick="() => State.OpenScriptEditor()">打开脚本编辑器</button>
+            </div>
+            <label title="绑定模板中已定义的事件名称。设计器预览不会执行任意脚本。">
+                <span>BeforePrint（打印前事件名）</span>
+                <div class="script-event-input-group">
+                    <input value="@State.SelectedBand.BeforePrintEvent" @onchange="e => UpdateSelectedBand(b => b.BeforePrintEvent = Convert.ToString(e.Value)?.Trim() ?? string.Empty)" placeholder="输入或新建事件方法名" />
+                    <button type="button" class="script-event-action" @onclick="() => State.EnsureAndOpenBandEvent(State.SelectedBand)">@(string.IsNullOrWhiteSpace(State.SelectedBand.BeforePrintEvent) ? "新建" : "查看代码")</button>
+                </div>
+            </label>
+        </section>
+    }
+    else if (State.SelectedPage is not null)
+    {
+        var currentPage = State.SelectedPage;
+        <details class="property-section" data-property-category="general" open>
+            <summary>页面基本</summary>
+            <label>
+                页面名称
+                <input value="@State.SelectedPage.Name" @oninput="UpdatePageName" />
+            </label>
+            <label><input type="checkbox" checked="@currentPage.Visible" @onchange="e => UpdateValue(() => currentPage.Visible = e.Value is true)" /> 显示此页</label>
+            <label><input type="checkbox" checked="@currentPage.TitleBeforeHeader" @onchange="e => UpdateValue(() => currentPage.TitleBeforeHeader = e.Value is true)" /> 报表标题排在页眉之前</label>
+            <label>页面目录表达式<input value="@currentPage.OutlineExpression" @onchange="e => UpdateValue(() => currentPage.OutlineExpression = NormalizeOptionalText(e))" /></label>
+            <div class="table-actions">
+                <button type="button" disabled="@(!State.CanMoveSelectedPageBackward)" @onclick="() => State.MoveSelectedPage(-1)">页面前移</button>
+                <button type="button" disabled="@(!State.CanMoveSelectedPageForward)" @onclick="() => State.MoveSelectedPage(1)">页面后移</button>
+                <button type="button" class="danger-button" disabled="@(!State.CanDeleteSelectedPage)" @onclick="() => State.DeleteSelectedPage()">删除页面</button>
+            </div>
+        </details>
+        <details class="property-section" data-property-category="layout" open>
+            <summary>纸张与边距 <small>毫米 (mm)</small></summary>
+            <div class="property-grid">
+                <label>宽度<input type="number" step="any" value="@DesignerState.FormatMillimeters(State.SelectedPage.Settings.Width)" @oninput="UpdatePageWidth" /></label>
+                <label>高度<input type="number" step="any" value="@DesignerState.FormatMillimeters(State.SelectedPage.Settings.Height)" @oninput="UpdatePageHeight" /></label>
+                <label>左边距<input type="number" step="any" value="@DesignerState.FormatMillimeters(State.SelectedPage.Settings.LeftMargin)" @oninput="UpdateLeftMargin" /></label>
+                <label>右边距<input type="number" step="any" value="@DesignerState.FormatMillimeters(State.SelectedPage.Settings.RightMargin)" @oninput="UpdateRightMargin" /></label>
+                <label>上边距<input type="number" step="any" value="@DesignerState.FormatMillimeters(State.SelectedPage.Settings.TopMargin)" @oninput="UpdateTopMargin" /></label>
+                <label>下边距<input type="number" step="any" value="@DesignerState.FormatMillimeters(State.SelectedPage.Settings.BottomMargin)" @oninput="UpdateBottomMargin" /></label>
+            </div>
+            <label>
+                方向
+                <select value="@State.SelectedPage.Settings.Orientation" @onchange="UpdatePageOrientation">
+                    @foreach (PageOrientation orientation in Enum.GetValues<PageOrientation>())
+                    {
+                        <option value="@orientation">@GetOrientationText(orientation)</option>
+                    }
+                </select>
+            </label>
+            <label><input type="checkbox" checked="@currentPage.Settings.MirrorMargins" @onchange="e => UpdateValue(() => currentPage.Settings.MirrorMargins = e.Value is true)" /> 镜像页边距</label>
+            <label><input type="checkbox" checked="@currentPage.Settings.UnlimitedHeight" @onchange="e => UpdateValue(() => currentPage.Settings.UnlimitedHeight = e.Value is true)" /> 不限制页面高度</label>
+        </details>
+        <details class="property-section" data-property-category="appearance">
+            <summary>页面水印</summary>
+            <label><input type="checkbox" checked="@(currentPage.Watermark?.Enabled == true)" @onchange="e => ToggleWatermark(currentPage, e.Value is true)" /> 启用水印</label>
+            @if (currentPage.Watermark is { Enabled: true } mark)
+            {
+                <label>水印文字<input value="@mark.Text" placeholder="例如：内部资料" @onchange="e => UpdateValue(() => mark.Text = e.Value?.ToString() ?? string.Empty)" /></label>
+                <div class="property-grid">
+                    <label>字体<input value="@mark.FontFamily" @onchange='e => UpdateValue(() => mark.FontFamily = NormalizeOptionalText(e) ?? "Arial")' /></label>
+                    <label>字号<input type="number" min="1" value="@mark.FontSize" @onchange="e => ChangeWatermarkSize(mark, e)" /></label>
+                    <ColorEditor Label="颜色（含透明度）" Value="@mark.TextColor" Placeholder="#28808080" Changed='e => UpdateValue(() => mark.TextColor = NormalizeOptionalText(e) ?? "#28808080")' />
+                    <label>文字方向
+                        <select value="@mark.TextRotation" @onchange="e => UpdateEnum<WatermarkTextRotation>(e, value => mark.TextRotation = value)">
+                            <option value="Horizontal">水平</option>
+                            <option value="Vertical">垂直</option>
+                            <option value="ForwardDiagonal">正斜向</option>
+                            <option value="BackwardDiagonal">反斜向</option>
+                        </select>
+                    </label>
+                </div>
+                <label><input type="checkbox" checked="@mark.ShowTextOnTop" @onchange="e => UpdateValue(() => mark.ShowTextOnTop = e.Value is true)" /> 文字置于内容上方</label>
+                <div class="watermark-image-editor">
+                    <label class="watermark-picker">
+                        @(string.IsNullOrEmpty(mark.ImageBase64) ? "添加图片水印" : "更换水印图片")
+                        <InputFile @key="_watermarkInputVersion" accept=".png,image/png" disabled="@_loadingWatermark"
+                                   OnChange="args => LoadWatermarkImageAsync(mark, args)" />
+                    </label>
+                    <small>静态 PNG，最大 8 MiB</small>
+                    @if (!string.IsNullOrEmpty(mark.ImageBase64))
+                    {
+                        <button type="button" disabled="@_loadingWatermark" @onclick="() => UpdateValue(() => mark.ImageBase64 = null)">移除图片</button>
+                        <label>图片布局
+                            <select value="@mark.ImageSize" @onchange="e => UpdateEnum<WatermarkImageSize>(e, value => mark.ImageSize = value)">
+                                <option value="Zoom">等比缩放</option>
+                                <option value="Stretch">拉伸铺满</option>
+                                <option value="Center">原尺寸居中</option>
+                                @if (mark.ImageSize is WatermarkImageSize.Normal or WatermarkImageSize.Tile)
+                                {
+                                    <option value="@mark.ImageSize">保留导入布局</option>
+                                }
+                            </select>
+                        </label>
+                        <label>图片透明度（@mark.ImageTransparency.ToString("P0")）
+                            <input type="range" min="0" max="100" step="1" value="@Math.Round(mark.ImageTransparency * 100)"
+                                   @onchange="e => UpdateInt(e, value => mark.ImageTransparency = Math.Clamp(value, 0, 100) / 100d)" />
+                        </label>
+                        <label><input type="checkbox" checked="@mark.ShowImageOnTop" @onchange="e => UpdateValue(() => mark.ShowImageOnTop = e.Value is true)" /> 图片置于内容上方</label>
+                    }
+                </div>
+            }
+        </details>
+        ReportScriptAnalysis pageScriptAnalysis = State.GetScriptAnalysis();
+        int pageUnresolvedEvents = pageScriptAnalysis.EventUsages.Count(item => !item.IsResolved);
+        <section class="script-editor" data-property-category="script">
+            <div class="script-editor-header">
+                <h3>报表脚本</h3>
+                <button type="button" class="script-open-all" @onclick="() => State.OpenScriptEditor()">打开脚本编辑器</button>
+            </div>
+            <p class="hint">整份模板共用同一份 C# 脚本（ReportScript）；页面本身不单独持有页面级事件，可直接打开脚本编辑器或切到底部「代码」页签编辑。</p>
+            <p class="script-summary">
+                @if (!pageScriptAnalysis.HasScriptCode)
+                {
+                    <text>当前模板尚未编写 C# 脚本，事件绑定 @pageScriptAnalysis.EventUsages.Count 处。</text>
+                }
+                else
+                {
+                    <text>共 @pageScriptAnalysis.Methods.Count 个方法、@pageScriptAnalysis.EventUsages.Count 处事件绑定</text>
+                    @if (pageScriptAnalysis.SyntaxIssues.Count > 0)
+                    {
+                        <text>，存在 @pageScriptAnalysis.SyntaxIssues.Count 处语法错误</text>
+                    }
+                    else if (pageUnresolvedEvents > 0)
+                    {
+                        <text>，存在 @pageUnresolvedEvents 处未定义方法</text>
+                    }
+                    <text>。</text>
+                }
+            </p>
+            @if (pageScriptAnalysis.Methods.Count > 0)
+            {
+                <ul class="script-method-list" aria-label="报表脚本方法快捷跳转">
+                    @foreach (ReportScriptMethodInfo method in pageScriptAnalysis.Methods)
+                    {
+                        <li>
+                            <button type="button" title="@($"跳转到第 {method.StartLine} 行编辑 {method.Name}")" @onclick="() => State.OpenScriptEditor(method.Name)">
+                                <code>@method.Name</code>
+                                <small>第 @method.StartLine 行</small>
+                            </button>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+    }
+    else
+    {
+        <details class="property-section" data-property-category="general" open>
+            <summary>报表信息</summary>
+            <label>
+            报表名称
+            <input value="@State.Report.Name" @oninput="UpdateReportName" />
+        </label>
+        <label>作者<input value="@State.Report.Author" @onchange="eventArgs => State.UpdateReportMetadata(report => report.Author = NormalizeOptionalText(eventArgs))" /></label>
+        <label>说明<textarea value="@State.Report.Description" @onchange="eventArgs => State.UpdateReportMetadata(report => report.Description = NormalizeOptionalText(eventArgs))"></textarea></label>
+        <label>关键字<input value="@State.Report.Keywords" @onchange="eventArgs => State.UpdateReportMetadata(report => report.Keywords = NormalizeOptionalText(eventArgs))" placeholder="销售, 月报" /></label>
+        <label>创建程序<input value="@State.Report.Creator" @onchange="eventArgs => State.UpdateReportMetadata(report => report.Creator = NormalizeOptionalText(eventArgs))" placeholder="ArtsReport" /></label>
+        <label><input type="checkbox" checked="@State.Report.DoublePass" @onchange="e => State.UpdateReportMetadata(report => report.DoublePass = e.Value is true)" /> 双遍渲染（预先计算总页数和汇总）</label>
+        <label>最大准备页数<input type="number" min="0" step="1" value="@State.Report.MaxPages" @onchange="eventArgs => { if (ParseNullableInt(eventArgs) is int maximum) State.UpdateReportMetadata(report => report.MaxPages = maximum); }" /></label>
+        <p class="hint">0 表示不限制；只限制生成页数，不限制业务数据读取量。</p>
+        </details>
+        <details class="property-section" data-property-category="data" open>
+            <summary>数据连接与数据源</summary>
+            <div class="table-actions">
+            <strong>数据连接</strong>
+            <button type="button" @onclick="State.AddDataConnection">添加连接</button>
+        </div>
+        <p class="hint">连接定义只随模板保存；设计器不会主动连接数据库。</p>
+        @foreach (ReportDataConnection connection in State.Report.DataConnections)
+        {
+            <section class="data-source-editor" @key="connection">
+                <div class="table-row-header"><strong>@connection.Name</strong><button type="button" @onclick="() => State.RemoveDataConnection(connection)">删除</button></div>
+                <label>名称<input value="@connection.Name" @oninput="eventArgs => State.UpdateDataConnection(connection, item => item.Name = Convert.ToString(eventArgs.Value) ?? string.Empty)" /></label>
+                <label>显示别名<input value="@connection.Alias" @oninput="eventArgs => State.UpdateDataConnection(connection, item => item.Alias = NormalizeOptionalText(eventArgs))" placeholder="为空时使用名称" /></label>
+                <label>宿主引用名<input value="@connection.ReferenceName" @oninput="eventArgs => State.UpdateDataConnection(connection, item => item.ReferenceName = NormalizeOptionalText(eventArgs))" placeholder="可选的注册连接引用" /></label>
+                <label><input type="checkbox" checked="@connection.Enabled" @onchange="eventArgs => State.UpdateDataConnection(connection, item => item.Enabled = Convert.ToBoolean(eventArgs.Value))" /> 在 Dictionary 中启用</label>
+                <label>提供程序<input value="@connection.Provider" @oninput="eventArgs => State.UpdateDataConnection(connection, item => item.Provider = Convert.ToString(eventArgs.Value) ?? string.Empty)" placeholder="MsSqlDataConnection" /></label>
+                <label>连接字符串<input type="password" value="@connection.ConnectionString" @oninput="eventArgs => State.UpdateDataConnection(connection, item => item.ConnectionString = Convert.ToString(eventArgs.Value) ?? string.Empty)" autocomplete="new-password" /></label>
+                <label>连接表达式<input value="@connection.ConnectionStringExpression" @oninput="eventArgs => State.UpdateDataConnection(connection, item => item.ConnectionStringExpression = NormalizeOptionalText(eventArgs))" placeholder="[Parameters.Connection]" /></label>
+                <div class="property-grid">
+                    <label>登录提示<select value="@FormatNullableBool(connection.LoginPrompt)" @onchange="eventArgs => State.UpdateDataConnection(connection, item => item.LoginPrompt = ParseNullableBool(eventArgs))"><option value="">Provider 默认</option><option value="true">启用</option><option value="false">禁用</option></select></label>
+                    <label>命令超时（秒）<input type="number" min="0" value="@connection.CommandTimeout" @onchange="eventArgs => State.UpdateDataConnection(connection, item => item.CommandTimeout = ParseNullableInt(eventArgs))" placeholder="Provider 默认" /></label>
+                    <label>允许存储过程<select value="@FormatNullableBool(connection.CanContainProcedures)" @onchange="eventArgs => State.UpdateDataConnection(connection, item => item.CanContainProcedures = ParseNullableBool(eventArgs))"><option value="">Provider 默认</option><option value="true">启用</option><option value="false">禁用</option></select></label>
+                </div>
+                <label>Provider 扩展属性<textarea value="@FormatProviderOptions(connection.ProviderOptions)" @onchange="eventArgs => State.UpdateDataConnection(connection, item => item.ProviderOptions = ParseProviderOptions(eventArgs))" placeholder="每行 名称=值，例如 Schema=Sales"></textarea></label>
+                <p class="hint">未知插件属性按原始文本写回 FRX；Name、连接字符串和上方通用属性无需重复填写。</p>
+            </section>
+        }
+        <div class="table-actions"><strong>数据关系</strong><button type="button" @onclick="State.AddDataRelation">添加关系</button></div>
+        @foreach (ReportDataRelation relation in State.Report.DataRelations)
+        {
+            <section class="data-source-editor" @key="relation">
+                <div class="table-row-header"><strong>@relation.Name</strong><button type="button" @onclick="() => State.RemoveDataRelation(relation)">删除</button></div>
+                <label>名称<input value="@relation.Name" @oninput="eventArgs => State.UpdateDataRelation(relation, item => item.Name = Convert.ToString(eventArgs.Value) ?? string.Empty)" /></label>
+                <label title="宿主RegisterData使用的稳定关系引用名；显示名称改变时无需修改此值。">注册引用名<input value="@relation.ReferenceName" @oninput="eventArgs => State.UpdateDataRelation(relation, item => item.ReferenceName = Convert.ToString(eventArgs.Value) ?? string.Empty)" /></label>
+                <div class="property-grid">
+                    <label>主数据源<select value="@relation.ParentDataSourceName" @onchange="eventArgs => State.UpdateDataRelation(relation, item => item.ParentDataSourceName = Convert.ToString(eventArgs.Value) ?? string.Empty)"><option value="">请选择</option>@foreach (ReportDataSource source in State.Report.DataSources) { <option value="@source.Name">@(string.IsNullOrWhiteSpace(source.Alias) ? source.Name : $"{source.Alias} ({source.Name})")</option> }</select></label>
+                    <label>从数据源<select value="@relation.ChildDataSourceName" @onchange="eventArgs => State.UpdateDataRelation(relation, item => item.ChildDataSourceName = Convert.ToString(eventArgs.Value) ?? string.Empty)"><option value="">请选择</option>@foreach (ReportDataSource source in State.Report.DataSources) { <option value="@source.Name">@(string.IsNullOrWhiteSpace(source.Alias) ? source.Name : $"{source.Alias} ({source.Name})")</option> }</select></label>
+                    <label>主列<input value="@relation.ParentColumns" @oninput="eventArgs => State.UpdateDataRelation(relation, item => item.ParentColumns = Convert.ToString(eventArgs.Value) ?? string.Empty)" /></label>
+                    <label>从列<input value="@relation.ChildColumns" @oninput="eventArgs => State.UpdateDataRelation(relation, item => item.ChildColumns = Convert.ToString(eventArgs.Value) ?? string.Empty)" /></label>
+                </div>
+                <label><input type="checkbox" checked="@relation.Enabled" @onchange="eventArgs => State.UpdateDataRelation(relation, item => item.Enabled = Convert.ToBoolean(eventArgs.Value))" /> 启用关系</label>
+            </section>
+        }
+        <div class="table-actions">
+            <strong>数据源</strong>
+            <button type="button" @onclick="State.AddDataSource">添加数据源</button>
+        </div>
+        <GreenplumQueryEditor />
+
+        @foreach (ReportDataSource dataSource in State.Report.DataSources)
+        {
+            <section class="data-source-editor">
+                <div class="table-row-header">
+                    <strong>@(string.IsNullOrWhiteSpace(dataSource.Alias) ? dataSource.Name : dataSource.Alias)</strong>
+                    <button type="button" disabled="@(State.Report.DataSources.Count <= 1)" @onclick="() => State.RemoveDataSource(dataSource)">删除</button>
+                </div>
+                <label>
+                    名称
+                    <input value="@dataSource.Name" @onchange="eventArgs => State.UpdateDataSourceName(dataSource, Convert.ToString(eventArgs.Value) ?? string.Empty)" />
+                </label>
+                <label>显示别名<input value="@dataSource.Alias" @oninput="eventArgs => State.UpdateDataSourceMetadata(dataSource, item => item.Alias = NormalizeOptionalText(eventArgs))" placeholder="为空时使用内部名称" /></label>
+                <label>宿主引用名<input value="@dataSource.ReferenceName" @oninput="eventArgs => State.UpdateDataSourceMetadata(dataSource, item => item.ReferenceName = NormalizeOptionalText(eventArgs))" placeholder="业务对象或注册表引用" /></label>
+                <label><input type="checkbox" checked="@dataSource.Enabled" @onchange="eventArgs => State.UpdateDataSourceMetadata(dataSource, item => item.Enabled = Convert.ToBoolean(eventArgs.Value))" /> 在 Dictionary 中启用</label>
+                <label>
+                    类型
+                    <select value="@dataSource.Kind" @onchange="eventArgs => UpdateDataSourceKind(dataSource, eventArgs)">
+                        @foreach (ReportDataSourceKind kind in Enum.GetValues<ReportDataSourceKind>())
+                        {
+                            <option value="@kind">@kind</option>
+                        }
+                    </select>
+                </label>
+                <label>
+                    Source
+                    <textarea value="@dataSource.Source" @oninput="eventArgs => State.UpdateDataSourceSource(dataSource, Convert.ToString(eventArgs.Value) ?? string.Empty)"></textarea>
+                </label>
+                <label>连接
+                    <select value="@dataSource.ConnectionName" @onchange="eventArgs => State.UpdateDataSourceConnection(dataSource, Convert.ToString(eventArgs.Value))">
+                        <option value="">不指定</option>
+                        @foreach (ReportDataConnection connection in State.Report.DataConnections) { <option value="@connection.Name">@connection.Name</option> }
+                    </select>
+                </label>
+                <label>表/视图<input value="@dataSource.TableName" @oninput="eventArgs => State.UpdateDataSourceTableName(dataSource, Convert.ToString(eventArgs.Value))" /></label>                <label>
+                    Query
+                    <input value="@dataSource.Query" @oninput="eventArgs => State.UpdateDataSourceQuery(dataSource, Convert.ToString(eventArgs.Value))" />
+                </label>                <label><input type="checkbox" checked="@dataSource.IsStoredProcedure" @onchange="eventArgs => State.UpdateDataSourceStoredProcedure(dataSource, Convert.ToBoolean(eventArgs.Value))" /> 存储过程</label>
+                <div class="table-actions"><strong>查询参数</strong><button type="button" @onclick="() => State.AddDataParameter(dataSource)">添加参数</button></div>
+                @foreach (ReportDataParameter parameter in dataSource.Parameters)
+                {
+                    <section class="data-source-editor" @key="parameter">
+                        <div class="table-row-header"><strong>@parameter.Name</strong><button type="button" @onclick="() => State.RemoveDataParameter(dataSource, parameter)">删除</button></div>
+                        <label>名称<input value="@parameter.Name" @onchange="eventArgs => State.UpdateDataParameter(parameter, item => item.Name = Convert.ToString(eventArgs.Value) ?? string.Empty)" /></label>
+                        <label>类型（CLR 名或 Provider 编码）<input value="@parameter.DataType" @onchange="eventArgs => State.UpdateDataParameter(parameter, item => item.DataType = Convert.ToString(eventArgs.Value) ?? string.Empty)" /></label>
+                        <label>参数方向<select value="@parameter.Direction" @onchange="eventArgs => { if (Enum.TryParse(Convert.ToString(eventArgs.Value), out System.Data.ParameterDirection direction)) State.UpdateDataParameter(parameter, item => item.Direction = direction); }">
+                            <option value="Input">输入</option><option value="Output">输出</option><option value="InputOutput">输入输出</option><option value="ReturnValue">返回值</option>
+                        </select></label>
+                        <ParameterSizeInput Value="@parameter.Size" ValueChanged="value => State.UpdateDataParameter(parameter, item => item.Size = value)" />
+                        <OptionalByteInput Label="数值精度" Value="@parameter.Precision" ValueChanged="value => State.UpdateDataParameter(parameter, item => item.Precision = value)" />
+                        <OptionalByteInput Label="小数位数" Value="@parameter.Scale" ValueChanged="value => State.UpdateDataParameter(parameter, item => item.Scale = value)" />
+                        <small>精度/小数位留空沿用驱动默认，显式 0 不等于留空。有效范围由具体 Provider 决定；FRX 保存为 ArtsReport 扩展属性。</small>
+                        <ExpressionEditor Value="@parameter.Expression" ValueChanged="value => State.UpdateDataParameter(parameter, item => item.Expression = value)" />
+                        <ParameterDefaultValueInput Value="@parameter.DefaultValue" ValueChanged="value => State.UpdateDataParameter(parameter, item => item.DefaultValue = value)" />
+                        <small>输出/返回值不计算输入表达式。复杂查询参数表达式需要宿主提供求值器；未知 Provider 编码不会猜测转换。</small>
+                    </section>
+                }
+                <div class="table-actions"><strong>字段架构</strong><button type="button" @onclick="() => State.AddDataField(dataSource)">添加字段</button></div>
+                @foreach (ReportDataField field in dataSource.Fields)
+                {
+                    <section class="data-source-editor" @key="field">
+                        <div class="table-row-header"><strong>@field.Name</strong><button type="button" @onclick="() => State.RemoveDataField(dataSource, field)">删除</button></div>
+                        <label>名称<input value="@field.Name" @onchange="eventArgs => State.UpdateDataFieldName(dataSource, field, Convert.ToString(eventArgs.Value) ?? string.Empty)" /></label>
+                        <label>显示名<input value="@field.DisplayName" @oninput="eventArgs => State.UpdateDataField(field, item => item.DisplayName = Convert.ToString(eventArgs.Value) ?? string.Empty)" /></label>
+                        <label>类型<input value="@field.DataType" @oninput="eventArgs => State.UpdateDataField(field, item => item.DataType = Convert.ToString(eventArgs.Value) ?? string.Empty)" /></label>
+                        <label>字段路径<input value="@field.Path" @oninput="eventArgs => State.UpdateDataField(field, item => item.Path = NormalizeOptionalText(eventArgs))" placeholder="Customer.Address.City" /></label>
+                        <label>计算表达式<input value="@field.Expression" @oninput="eventArgs => State.UpdateDataField(field, item => item.Expression = NormalizeOptionalText(eventArgs))" placeholder="[数据源名.Price] * [数据源名.Quantity]" /></label>
+                        <button type="button" @onclick="() => State.AddDataFieldText(dataSource, field)">添加到画布</button>
+                    </section>
+                }
+            </section>
+        }
+        </details>
+        <details class="property-section" data-property-category="appearance" open>
+            <summary>全局样式库</summary>
+            <div class="table-actions"><strong>全局样式库</strong><button type="button" @onclick="State.AddReportStyle">添加样式</button></div>
+        @foreach (ReportStyle style in State.Report.Styles)
+        {
+            <section class="data-source-editor" @key="style">
+                <div class="table-row-header"><strong>@style.Name</strong><button type="button" @onclick="() => State.RemoveReportStyle(style)">删除</button></div>
+                <label>名称<input value="@style.Name" @oninput="eventArgs => State.UpdateReportStyle(style, item => item.Name = Convert.ToString(eventArgs.Value) ?? string.Empty)" /></label>
+                <div class="property-grid">
+                    <label>字体<input value="@style.FontFamily" @oninput="eventArgs => State.UpdateReportStyle(style, item => item.FontFamily = Convert.ToString(eventArgs.Value) ?? string.Empty)" /></label>
+                    <label>字号<input type="number" value="@style.FontSize" @oninput="eventArgs => UpdateReportStyleNumber(style, eventArgs)" /></label>
+                    <ColorEditor Label="前景色" Value="@style.Foreground" Changed="eventArgs => State.UpdateReportStyle(style, item => item.Foreground = Convert.ToString(eventArgs.Value) ?? string.Empty)" />
+                    <ColorEditor Label="背景色" Value="@style.Background" Changed="eventArgs => State.UpdateReportStyle(style, item => item.Background = NormalizeOptionalText(eventArgs))" />
+                </div>
+                <div class="property-grid"><label><input type="checkbox" checked="@style.Bold" @onchange="eventArgs => State.UpdateReportStyle(style, item => item.Bold = Convert.ToBoolean(eventArgs.Value))" /> 粗体</label><label><input type="checkbox" checked="@style.Italic" @onchange="eventArgs => State.UpdateReportStyle(style, item => item.Italic = Convert.ToBoolean(eventArgs.Value))" /> 斜体</label></div>
+                <label><input disabled="@(!style.ApplyFont)" type="checkbox" checked="@style.Underline" @onchange="eventArgs => State.UpdateReportStyle(style, item => item.Underline = Convert.ToBoolean(eventArgs.Value))" /> 普通文本下划线</label>
+            </section>
+        }
+        </details>
+        <section class="script-editor" data-property-category="script">
+            <div class="script-editor-header">
+                <h3>报表脚本</h3>
+                <button type="button" class="script-open-all" @onclick="() => State.OpenScriptEditor()">打开完整脚本编辑器</button>
+            </div>
+            <label>
+                <span>StartReport（开始报表事件）</span>
+                <div class="script-event-input-group">
+                    <input value="@State.Report.StartReportEvent" @onchange="e => State.UpdateReportLifecycleEvent(false, Convert.ToString(e.Value))" placeholder="可选方法名" />
+                    <button type="button" class="script-event-action" @onclick="() => State.EnsureAndOpenReportEvent(false)">@(string.IsNullOrWhiteSpace(State.Report.StartReportEvent) ? "新建" : "查看代码")</button>
+                </div>
+            </label>
+            <label>
+                <span>FinishReport（结束报表事件）</span>
+                <div class="script-event-input-group">
+                    <input value="@State.Report.FinishReportEvent" @onchange="e => State.UpdateReportLifecycleEvent(true, Convert.ToString(e.Value))" placeholder="可选方法名" />
+                    <button type="button" class="script-event-action" @onclick="() => State.EnsureAndOpenReportEvent(true)">@(string.IsNullOrWhiteSpace(State.Report.FinishReportEvent) ? "新建" : "查看代码")</button>
+                </div>
+            </label>
+            <label>
+                C# 脚本
+                <textarea value="@State.Report.ScriptCode" @oninput="UpdateReportScriptCode" placeholder="输入报表级 C# 脚本代码"></textarea>
+            </label>
+        </section>
+    }
+</aside>
+
+@code {
+    /// <summary>条件fx回执绑定原报告与实际选择，切换后不能把旧规则提交给新对象。</summary>
+    private void CommitComponentConditions(ReportDocument owner, ReportComponent component, List<ReportConditionalFormat> values)
+    {
+        if (!State.CanApplyConditionDraft(owner, component)) return;
+        State.SetComponentConditions(component, values);
+    }
+
+    /// <summary>普通表条件回执同时核对报告、表及源格，复用原多选/单次撤销入口。</summary>
+    private void CommitCellConditions(ReportDocument owner, TableObject table, TableCell cell, List<ReportConditionalFormat> values)
+    {
+        if (!State.CanApplyConditionDraft(owner, table, cell)) return;
+        State.SetSelectedTableCellConditions(values);
+    }
+    private (string? DataSourceName, string Description) RowExpressionContext => State.GetSelectedRowExpressionContext();
+    private (string? DataSourceName, string Description) MatrixExpressionContext(MatrixObject matrix) => State.GetMatrixExpressionContext(matrix);
+    private (string? DataSourceName, string Description) ChartExpressionContext(ChartObject chart, ChartSeriesDefinition? series = null) => State.GetChartExpressionContext(chart, series);
+    private ElementReference _inspector;
+    private ElementReference _propertySearch;
+
+    /// <summary>标明当前属性对应的组件或所属对象，长名称可悬停查看全文。</summary>
+    private string InspectorTarget => State.SelectedCellObject?.Name ?? State.SelectedComponent?.Name ?? State.SelectedBand?.Name ?? State.SelectedPage?.Name ?? State.Report.Name;
+
+    /// <summary>判断文本组件是否已配置任意显示格式或 Excel 格式。</summary>
+    private static bool HasTextFormat(TextObject text) =>
+        text.NumberFormat is not null
+        || text.ValueFormat is not null
+        || text.AdditionalFormats.Count > 0
+        || !string.IsNullOrWhiteSpace(text.FormatString);
+
+    /// <summary>生成文本组件当前显示格式的简短中文摘要，方便折叠状态下快速识别。</summary>
+    private static string GetTextFormatSummary(TextObject text)
+    {
+        string primary = text.ValueFormat?.Kind switch
+        {
+            ReportValueFormatKind.Date => "日期",
+            ReportValueFormatKind.Time => "时间",
+            ReportValueFormatKind.Boolean => "布尔",
+            ReportValueFormatKind.Custom => "自定义",
+            _ => text.NumberFormat is ReportNumberFormat number
+                ? (number.Percent ? "百分比" : number.Currency ? "货币" : "数字")
+                : (!string.IsNullOrWhiteSpace(text.FormatString) ? "Excel格式" : string.Empty),
+        };
+        if (text.AdditionalFormats.Count > 0)
+        {
+            return string.IsNullOrEmpty(primary) ? $"多表达式 {text.AdditionalFormats.Count} 项" : $"{primary} +{text.AdditionalFormats.Count}";
+        }
+        return string.IsNullOrEmpty(primary) ? "未设置" : primary;
+    }
+
+    /// <summary>判断组件是否修改了默认输出开关或配置了动态输出条件。</summary>
+    private static bool HasCustomOutputControl(ReportComponent component) =>
+        !component.IsVisible || !component.Printable || !component.Exportable
+        || !string.IsNullOrWhiteSpace(component.VisibleExpression)
+        || !string.IsNullOrWhiteSpace(component.PrintableExpression)
+        || !string.IsNullOrWhiteSpace(component.ExportableExpression);
+
+    /// <summary>返回显示与输出控制分组的状态标签。</summary>
+    private static string GetOutputControlSummary(ReportComponent component)
+    {
+        bool hasCondition = !string.IsNullOrWhiteSpace(component.VisibleExpression)
+            || !string.IsNullOrWhiteSpace(component.PrintableExpression)
+            || !string.IsNullOrWhiteSpace(component.ExportableExpression);
+        if (hasCondition) return "已设条件";
+        return (!component.IsVisible || !component.Printable || !component.Exportable) ? "已限制" : "默认全开";
+    }
+
+    /// <summary>判断组件是否配置了超链接、书签或目录表达式。</summary>
+    private static bool HasHyperlinkOrBookmark(ReportComponent component) =>
+        (component.Hyperlink is { Kind: not ReportHyperlinkKind.None })
+        || !string.IsNullOrWhiteSpace(component.Bookmark)
+        || !string.IsNullOrWhiteSpace(component.OutlineExpression);
+
+    /// <summary>从文本跳到所属数据带。清除文本属性的筛选条件，避免进入数据带后仍隐藏数据源选择框。</summary>
+    /// <param name="band">正在查看的字段表达式所属的数据带。</param>
+    private void ShowDataBandBinding(ReportBand band)
+    {
+        _propertyFilter = string.Empty;
+        _propertyCategory = "all";
+        State.SelectBand(band);
+    }
+
+    /// <summary>取消当前搜索但保留分类，让用户可以直接继续输入。</summary>
+    /// <returns>浏览器把焦点还给搜索框时完成的任务。</returns>
+    private async Task ClearPropertySearchAsync()
+    {
+        _propertyFilter = string.Empty;
+        await _propertySearch.FocusAsync(preventScroll: true);
+    }
+
+    /// <summary>空结果页同时清除搜索词和分类，避免其它分类继续遮挡属性。</summary>
+    /// <returns>恢复搜索框焦点的任务，重绘后统一恢复折叠状态。</returns>
+    private Task ResetPropertyFiltersAsync()
+    {
+        _propertyCategory = "all";
+        return ClearPropertySearchAsync();
+    }
+
+    /// <summary>输入法未组词时允许用 Esc 清除当前属性搜索。</summary>
+    /// <param name="args">属性搜索框的按键事件。</param>
+    private void HandlePropertySearchKey(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape") _propertyFilter = string.Empty;
+    }
+    private string _propertyFilter = string.Empty;
+    private string _propertyCategory = "all";
+    private static readonly (string Value, string Text)[] PropertyCategories =
+    [
+        ("all", "全部"), ("general", "通用"), ("layout", "布局"),
+        ("appearance", "外观"), ("data", "数据"), ("script", "脚本"),
+    ];
+
+    /// <summary>获取或设置面板是否停靠在工作区右侧，用于调整折叠按钮方向。</summary>
+    [Parameter] public bool DockedOnRight { get; set; }
+    /// <summary>获取或设置面板是否折叠。</summary>
+    [Parameter] public bool IsCollapsed { get; set; }
+
+    /// <summary>获取或设置面板展开宽度。</summary>
+    [Parameter] public double Width { get; set; } = 320;
+
+    /// <summary>获取或设置折叠状态变化回调。</summary>
+    [Parameter] public EventCallback<bool> IsCollapsedChanged { get; set; }
+
+    private Task ToggleCollapsed() => IsCollapsedChanged.InvokeAsync(!IsCollapsed);
+
+    private bool _filterApplied;
+
+    /// <summary>仅在渲染后的属性树上应用筛选。清空条件时最后执行一次，还原隐藏项和折叠状态。</summary>
+    /// <param name="firstRender">首次渲染与后续渲染遵循相同的筛选规则。</param>
+    /// <returns>浏览器完成属性可见性更新的任务。</returns>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        bool active = _propertyCategory != "all" || !string.IsNullOrWhiteSpace(_propertyFilter);
+        if (!active && !_filterApplied) return;
+        await JS.InvokeVoidAsync("artsReportDesigner.filterPropertyInspector", _inspector, _propertyFilter, _propertyCategory);
+        _filterApplied = active;
+    }
+    private void UpdateReportStyleNumber(ReportStyle style, ChangeEventArgs eventArgs)
+    {
+        if (double.TryParse(Convert.ToString(eventArgs.Value), out double value) && value > 0) State.UpdateReportStyle(style, item => item.FontSize = value);
+    }
+
+    /// <summary>更新样式边框宽度并限制为非负值。</summary>
+    private void UpdateReportStyleBorderWidth(ReportStyle style, ChangeEventArgs eventArgs)
+    {
+        if (double.TryParse(Convert.ToString(eventArgs.Value), out double value)) State.UpdateReportStyle(style, item => item.BorderWidth = Math.Max(0, value));
+    }
+
+    /// <summary>切换样式的一条边线，四边共享同一撤销和重绘入口。</summary>
+    private void ToggleReportStyleBorderLine(ReportStyle style, ReportBorderLines line, bool enabled)
+    {
+        State.UpdateReportStyle(style, item => item.BorderLines = enabled ? item.BorderLines | line : item.BorderLines & ~line);
+    }
+    private void UpdateComponentName(ChangeEventArgs eventArgs)
+    {
+        if (State.SelectedComponent is not null)
+        {
+            State.UpdateComponentName(State.SelectedComponent, Convert.ToString(eventArgs.Value) ?? string.Empty);
+        }
+    }
+
+    private void UpdateReportName(ChangeEventArgs eventArgs)
+    {
+        State.UpdateReportName(Convert.ToString(eventArgs.Value) ?? string.Empty);
+    }
+
+    private void UpdateDataSourceKind(ReportDataSource dataSource, ChangeEventArgs eventArgs)
+    {
+        if (Enum.TryParse(Convert.ToString(eventArgs.Value), out ReportDataSourceKind kind))
+        {
+            State.UpdateDataSourceKind(dataSource, kind);
+        }
+    }
+
+    /// <summary>提交相对直接父级的横坐标，不对毫米值做网格吸附。</summary>
+    /// <param name="eventArgs">输入完成后的数值文本。</param>
+    /// <returns>校验失败时的提示，成功时为空。</returns>
+    private string? UpdateLeft(ChangeEventArgs eventArgs) => UpdateComponentNumber(eventArgs, nameof(ReportComponent.Left));
+
+    /// <summary>提交相对直接父级的纵坐标，保留原尺寸。</summary>
+    /// <param name="eventArgs">输入完成后的数值文本。</param>
+    /// <returns>校验失败时的提示，成功时为空。</returns>
+    private string? UpdateTop(ChangeEventArgs eventArgs) => UpdateComponentNumber(eventArgs, nameof(ReportComponent.Top));
+
+    /// <summary>只提交宽度，不改变组件原有高度和表格行高。</summary>
+    /// <param name="eventArgs">输入完成后的数值文本。</param>
+    /// <returns>校验失败时的提示，成功时为空。</returns>
+    private string? UpdateWidth(ChangeEventArgs eventArgs) => UpdateComponentNumber(eventArgs, nameof(ReportComponent.Width));
+
+    /// <summary>提交组件高度，由状态层同步表格各行的实际高度。</summary>
+    /// <param name="eventArgs">输入完成后的数值文本。</param>
+    /// <returns>校验失败时的提示，成功时为空。</returns>
+    private string? UpdateHeight(ChangeEventArgs eventArgs) => UpdateComponentNumber(eventArgs, nameof(ReportComponent.Height));
+
+    private void UpdateCanGrow(ChangeEventArgs eventArgs)
+    {
+        State.UpdateSelectedCommonProperties(canGrow: Convert.ToBoolean(eventArgs.Value));
+    }
+
+    private void UpdateCanShrink(ChangeEventArgs eventArgs)
+    {
+        State.UpdateSelectedCommonProperties(canShrink: Convert.ToBoolean(eventArgs.Value));
+    }
+
+    /// <summary>更新所选组件随 Band 运行时高度延伸到底部的设置。</summary>
+    private void UpdateGrowToBottom(ChangeEventArgs eventArgs)
+    {
+        State.UpdateSelectedCommonProperties(growToBottom: Convert.ToBoolean(eventArgs.Value));
+    }
+
+    /// <summary>更新所选组件对上方动态高度变化的纵向跟随方式。</summary>
+    private void UpdateShiftMode(ChangeEventArgs eventArgs)
+    {
+        if (Enum.TryParse(Convert.ToString(eventArgs.Value), true, out ReportComponentShiftMode shiftMode))
+        {
+            State.UpdateSelectedCommonProperties(shiftMode: shiftMode);
+        }
+    }
+
+    /// <summary>更新所选组件在 Band 剩余区域中的停靠方式。</summary>
+    private void UpdateDock(ChangeEventArgs eventArgs)
+    {
+        if (Enum.TryParse(Convert.ToString(eventArgs.Value), true, out ReportDockStyle dock))
+        {
+            State.UpdateSelectedCommonProperties(dock: dock);
+        }
+    }
+
+    /// <summary>返回 Anchor 边缘的中文名称。</summary>
+    private static string GetAnchorText(ReportAnchorStyles anchor) => anchor switch
+    {
+        ReportAnchorStyles.Left => "左",
+        ReportAnchorStyles.Top => "上",
+        ReportAnchorStyles.Right => "右",
+        ReportAnchorStyles.Bottom => "下",
+        _ => anchor.ToString(),
+    };
+
+    /// <summary>返回 Dock 枚举的中文名称。</summary>
+    private static string GetDockText(ReportDockStyle dock) => dock switch
+    {
+        ReportDockStyle.None => "不使用",
+        ReportDockStyle.Left => "左侧",
+        ReportDockStyle.Top => "顶部",
+        ReportDockStyle.Right => "右侧",
+        ReportDockStyle.Bottom => "底部",
+        ReportDockStyle.Fill => "填充剩余区域",
+        _ => dock.ToString(),
+    };
+
+    /// <summary>更新所选文本、富文本或表格组件的跨页可拆分状态。</summary>
+    private void UpdateComponentCanBreak(ChangeEventArgs eventArgs)
+    {
+        State.UpdateSelectedCommonProperties(canBreak: Convert.ToBoolean(eventArgs.Value));
+    }
+
+    private void UpdateStyleName(ChangeEventArgs eventArgs)
+    {
+        string? name = Convert.ToString(eventArgs.Value);
+        ReportStyle? style = State.Report.Styles.FirstOrDefault(item => string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (style is not null) State.ApplyReportStyle(style);
+        else State.UpdateSelectedCommonProperties(styleName: null, updateStyleName: true);
+    }
+
+    /// <summary>判断样式是否正被当前组件引用，用于在可视化样式库中标记选中状态。</summary>
+    private bool IsStyleSelected(ReportStyle style) => State.SelectedComponent is not null
+        && string.Equals(State.SelectedComponent.StyleName, style.Name, StringComparison.OrdinalIgnoreCase);
+    /// <summary>按浏览器数值控件的固定格式解析毫米数，空值或非有限值不进入撤销历史。</summary>
+    /// <param name="eventArgs">输入完成后的数值文本。</param>
+    /// <param name="property">本次编辑的位置或大小属性名。</param>
+    /// <returns>用于原字段显示的错误说明，提交成功时为空。</returns>
+    private string? UpdateComponentNumber(ChangeEventArgs eventArgs, string property)
+    {
+        string? text = Convert.ToString(eventArgs.Value, CultureInfo.InvariantCulture);
+        return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && double.IsFinite(value)
+            ? State.UpdateSelectedMeasurement(property, value)
+            : "请输入有效的毫米数。";
+    }
+
+    private void UpdateComponentBoolean(ChangeEventArgs eventArgs, Action<bool> update)
+    {
+        if (State.SelectedComponent is null || eventArgs.Value is not bool value)
+        {
+            return;
+        }
+
+        State.CaptureEditSnapshot();
+        update(value);
+        State.MarkChanged();
+    }
+
+    /// <summary>更新表格单元格边线覆盖；空值表示继续继承表格默认边线。</summary>
+    private void UpdateTableHeaderCount(TableObject table, ChangeEventArgs args)
+    {
+        string? value = Convert.ToString(args.Value, CultureInfo.InvariantCulture);
+        if (string.IsNullOrWhiteSpace(value)) State.UpdateTableHeaders(table, null, table.RepeatHeader);
+        else if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int count)) State.UpdateTableHeaders(table, count, table.RepeatHeader);
+    }
+
+    private void UpdateTableFixedColumns(TableObject table, ChangeEventArgs args)
+    {
+        if (int.TryParse(Convert.ToString(args.Value, CultureInfo.InvariantCulture), NumberStyles.Integer, CultureInfo.InvariantCulture, out int count))
+            State.UpdateTableHorizontalPagination(table, table.HorizontalPagination, count, table.PageOrder);
+    }
+
+    private void UpdateTablePageOrder(TableObject table, ChangeEventArgs args)
+    {
+        if (Enum.TryParse<ReportTablePageOrder>(Convert.ToString(args.Value), out var order))
+            State.UpdateTableHorizontalPagination(table, table.HorizontalPagination, table.HeaderColumnCount, order);
+    }
+
+    private void UpdateTableCellBorderLines(TableObject table, TableCell cell, ChangeEventArgs eventArgs)
+    {
+        string? value = Convert.ToString(eventArgs.Value);
+        State.UpdateTableCell(table, cell, item => item.BorderLines = string.IsNullOrWhiteSpace(value) ? null : Enum.TryParse(value, out ReportBorderLines lines) ? lines : null);
+    }
+
+    /// <summary>更新表格单元格可空边框宽度，空输入恢复继承。</summary>
+    private void UpdateTableCellBorderWidth(TableObject table, TableCell cell, ChangeEventArgs eventArgs)
+    {
+        string? value = Convert.ToString(eventArgs.Value);
+        if (string.IsNullOrWhiteSpace(value)) State.UpdateTableCell(table, cell, item => item.BorderWidth = null);
+        else if (double.TryParse(value, out double width)) State.UpdateTableCell(table, cell, item => item.BorderWidth = Math.Max(0, width));
+    }
+
+    /// <summary>解析并更新当前表格单元格的枚举格式属性。</summary>
+    private void UpdateTableCellEnum<TEnum>(TableObject table, TableCell cell, ChangeEventArgs eventArgs, Action<TableCell, TEnum> update) where TEnum : struct, Enum
+    {
+        if (Enum.TryParse(Convert.ToString(eventArgs.Value), out TEnum value)) State.UpdateTableCell(table, cell, item => update(item, value));
+    }
+
+    /// <summary>读取显式列宽；旧模板缺少列定义时按组件总宽度均分。</summary>
+    private static double GetTableColumnWidth(TableObject table, int columnIndex)
+    {
+        int count = GetTableColumnCount(table);
+        return columnIndex >= 0 && columnIndex < table.Columns.Count && table.Columns[columnIndex].Width > 0
+            ? table.Columns[columnIndex].Width
+            : table.Width / Math.Max(1, count);
+    }
+
+    /// <summary>从属性输入解析毫米列宽，并交由状态层保持总宽和撤销语义。</summary>
+    private void UpdateTableColumnWidth(TableObject table, int columnIndex, ChangeEventArgs eventArgs)
+    {
+        if (double.TryParse(Convert.ToString(eventArgs.Value), out double width)) State.UpdateTableColumnWidth(table, columnIndex, width);
+    }
+
+    /// <summary>仅在明确切换跳转类型时替换链接，避免浏览属性丢失导入的明细参数。</summary>
+    private void ChangeLinkKind(ReportComponent component, ChangeEventArgs args)
+    {
+        if (!Enum.TryParse(args.Value?.ToString(), out ReportHyperlinkKind kind) ||
+            kind == (component.Hyperlink?.Kind ?? ReportHyperlinkKind.None)) return;
+        UpdateValue(() => component.Hyperlink = kind == ReportHyperlinkKind.None ? null : new ReportHyperlink { Kind = kind });
+    }
+
+    private bool _loadingWatermark;
+    private int _watermarkInputVersion;
+
+    /// <summary>图片在浏览器内校验和嵌入。读取期间切换页面或撤销时，不写回已失效的对象。</summary>
+    private async Task LoadWatermarkImageAsync(ReportWatermark mark, InputFileChangeEventArgs args)
+    {
+        if (_loadingWatermark) return;
+        const int maximum = 8 * 1024 * 1024;
+        _loadingWatermark = true;
+        try
+        {
+            IBrowserFile file = args.File;
+            if (file.Size is <= 0 or > maximum)
+            {
+                State.ReportFileStatus("请选择不超过 8 MiB 的静态 PNG 图片。");
+                return;
+            }
+            await using Stream input = file.OpenReadStream(maximum);
+            byte[] bytes = new byte[checked((int)file.Size)];
+            await input.ReadExactlyAsync(bytes);
+            if (!await JS.InvokeAsync<bool>("artsReportDesigner.validateWatermarkPng", bytes))
+            {
+                State.ReportFileStatus("水印需要有效的静态 PNG，单边不超过 8192 像素，总像素不超过 1600 万。");
+                return;
+            }
+            if (!ReferenceEquals(State.SelectedPage?.Watermark, mark) || !mark.Enabled) return;
+            UpdateValue(() => mark.ImageBase64 = Convert.ToBase64String(bytes));
+            State.ReportFileStatus("已嵌入图片水印，按 F5 查看预览。");
+        }
+        catch (Exception exception) when (exception is IOException or JSException or OperationCanceledException or InvalidOperationException)
+        {
+            State.ReportFileStatus("水印图片读取失败，请重新选择本地 PNG 文件。");
+        }
+        finally
+        {
+            _watermarkInputVersion++;
+            _loadingWatermark = false;
+        }
+    }
+
+    /// <summary>停用时保留文字和已有图片，再次启用时直接复用。</summary>
+    private void ToggleWatermark(ReportPage page, bool enabled) =>
+        UpdateValue(() => (page.Watermark ??= new ReportWatermark()).Enabled = enabled);
+
+    private void ChangeWatermarkSize(ReportWatermark mark, ChangeEventArgs args)
+    {
+        if (double.TryParse(args.Value?.ToString(), out double size) && double.IsFinite(size) && size >= 1)
+            UpdateValue(() => mark.FontSize = size);
+    }
+
+    private void UpdateValue(Action update)
+    {
+        State.CaptureEditSnapshot();
+        update();
+        State.MarkChanged();
+    }
+
+    private void UpdateDouble(ChangeEventArgs eventArgs, Action<double> update)
+    {
+        if (double.TryParse(Convert.ToString(eventArgs.Value), out double value)) UpdateValue(() => update(value));
+    }
+
+    /// <summary>最小列宽仅接受非负有限毫米数值；非法输入不产生撤销记录，合法输入复用统一事务。</summary>
+    private void UpdateMatrixMinimumWidth(ChangeEventArgs eventArgs, Action<double> update)
+    {
+        if (double.TryParse(Convert.ToString(eventArgs.Value), out double value) && double.IsFinite(value) && value >= 0)
+            UpdateValue(() => update(value));
+    }
+
+    /// <summary>解析整数属性输入，并复用统一属性编辑快照。</summary>
+    private void UpdateInt(ChangeEventArgs eventArgs, Action<int> update)
+    {
+        if (int.TryParse(Convert.ToString(eventArgs.Value), out int value)) UpdateValue(() => update(value));
+    }
+
+    private void UpdateEnum<TEnum>(ChangeEventArgs eventArgs, Action<TEnum> update) where TEnum : struct, Enum
+    {
+        if (Enum.TryParse(Convert.ToString(eventArgs.Value), out TEnum value)) UpdateValue(() => update(value));
+    }
+    private void UpdateText(TextObject text, ChangeEventArgs eventArgs)
+    {
+        State.CaptureEditSnapshot();
+        text.Text = Convert.ToString(eventArgs.Value) ?? string.Empty;
+        State.MarkChanged();
+    }
+
+    /// <summary>更新表达式括号配置，并让连续输入共享属性编辑撤销语义。</summary>
+    private void UpdateTextBrackets(TextObject text, ChangeEventArgs eventArgs)
+    {
+        State.CaptureEditSnapshot();
+        text.Brackets = Convert.ToString(eventArgs.Value) ?? "[,]";
+        State.MarkChanged();
+    }
+
+    private void UpdateTextFormatString(TextObject text, ChangeEventArgs eventArgs)
+    {
+        State.CaptureEditSnapshot();
+        text.FormatString = string.IsNullOrWhiteSpace(Convert.ToString(eventArgs.Value)) ? null : Convert.ToString(eventArgs.Value);
+        State.MarkChanged();
+    }
+
+    private void UpdatePictureSource(PictureObject picture, ChangeEventArgs eventArgs)
+    {
+        State.CaptureEditSnapshot();
+        picture.Source = Convert.ToString(eventArgs.Value) ?? string.Empty;
+        State.MarkChanged();
+    }
+
+    private void UpdatePictureSourceKind(PictureObject picture, ChangeEventArgs eventArgs)
+    {
+        if (Enum.TryParse(Convert.ToString(eventArgs.Value), out PictureSourceKind sourceKind))
+        {
+            State.UpdatePictureSourceKind(picture, sourceKind);
+        }
+    }
+
+    private void UpdatePictureSizeMode(PictureObject picture, ChangeEventArgs eventArgs)
+    {
+        if (Enum.TryParse(Convert.ToString(eventArgs.Value), out PictureSizeMode sizeMode))
+        {
+            State.UpdatePictureSizeMode(picture, sizeMode);
+        }
+    }
+
+    private void UpdateBarcodeValue(BarcodeObject barcode, ChangeEventArgs eventArgs)
+    {
+        State.CaptureEditSnapshot();
+        barcode.Value = Convert.ToString(eventArgs.Value) ?? string.Empty;
+        State.MarkChanged();
+    }
+
+    /// <summary>显示码制正式名称，区分全向 DataBar 和其他变体。</summary>
+    /// <param name="kind">模板枚举。</param>
+    /// <returns>属性面板中用于选择的名称。</returns>
+    private static string BarcodeLabel(BarcodeKind kind) => kind switch
+    {
+        BarcodeKind.Gs1Code128 => "GS1-128",
+        BarcodeKind.Gs1DataMatrix => "GS1 DataMatrix",
+        BarcodeKind.Gs1DataBar => "GS1 DataBar Omnidirectional",
+        BarcodeKind.Gs1DataBarExpanded => "GS1 DataBar Expanded",
+        BarcodeKind.Gs1DataBarExpandedStacked => "GS1 DataBar Expanded Stacked",
+        BarcodeKind.Gs1DataBarStacked => "GS1 DataBar Stacked",
+        BarcodeKind.Gs1DataBarStackedOmnidirectional => "GS1 DataBar Stacked Omnidirectional",
+        BarcodeKind.Gs1DataBarLimited => "GS1 DataBar Limited",
+        BarcodeKind.Gs1DataBarTruncated => "GS1 DataBar Truncated",
+        BarcodeKind.Pdf417 => "PDF417",
+        _ => kind.ToString()
+    };
+
+    /// <summary>将有效的尺寸选择记录为一次可撤销的属性变更。</summary>
+    /// <param name="barcode">当前条码。</param>
+    /// <param name="eventArgs">尺寸枚举的界面值。</param>
+    private void UpdateDataMatrixSize(BarcodeObject barcode, ChangeEventArgs eventArgs)
+    {
+        if (Enum.TryParse(Convert.ToString(eventArgs.Value), out DataMatrixSymbolSize size)
+            && Enum.IsDefined(size) && size != barcode.DataMatrixSize) UpdateValue(() => barcode.DataMatrixSize = size);
+    }
+
+    /// <summary>验证 PDF417 行列或纠错等级，符合范围才写入撤销历史。</summary>
+    /// <param name="eventArgs">用户提交的整数。</param>
+    /// <param name="maximum">当前属性的最大允许值。</param>
+    /// <param name="assign">赋值委托。</param>
+    private void UpdatePdf417(ChangeEventArgs eventArgs, int maximum, Action<int> assign)
+    {
+        if (int.TryParse(Convert.ToString(eventArgs.Value), out int value) && value >= 0 && value <= maximum
+            && !(maximum == 90 && value is 1 or 2)) UpdateValue(() => assign(value));
+    }
+
+    /// <summary>首次切换至折线或多边形时提供可编辑的初始顶点，来回切换不覆盖已编辑的路径。</summary>
+    /// <param name="shape">正在编辑的形状。</param>
+    /// <param name="kind">新选中的几何类型。</param>
+    internal static void SetShapeKind(ShapeObject shape, ShapeKind kind)
+    {
+        shape.Kind = kind;
+        if (kind is not (ShapeKind.Polyline or ShapeKind.Polygon)) return;
+        if (shape.Points.Count < 2)
+        {
+            // 初次选择闭合路径时按轮廓顺时针布点，避免直接闭合折线造成边线相交。
+            shape.Points = kind == ShapeKind.Polygon
+                ? [new() { X = 50, Y = 5 }, new() { X = 95, Y = 40 }, new() { X = 80, Y = 95 },
+                   new() { X = 20, Y = 95 }, new() { X = 5, Y = 40 }]
+                : [new() { X = 5, Y = 80 }, new() { X = 30, Y = 15 }, new() { X = 65, Y = 45 }, new() { X = 95, Y = 10 }];
+        }
+        if (kind == ShapeKind.Polygon && shape.Points.Count == 2) shape.Points.Add(new() { X = 50, Y = 90 });
+    }
+
+    private void UpdateBarcodeKind(BarcodeObject barcode, ChangeEventArgs eventArgs)
+    {
+        if (Enum.TryParse(Convert.ToString(eventArgs.Value), out BarcodeKind kind))
+        {
+            State.CaptureEditSnapshot();
+            barcode.Kind = kind;
+            State.MarkChanged();
+        }
+    }
+
+    /// <summary>通过属性编辑事务修改有效的 QR 纠错等级，让撤销和预览失效与其他属性一致。</summary>
+    /// <param name="barcode">当前二维码组件。</param>
+    /// <param name="eventArgs">下拉框提交的等级，忽略未知或未改变的值。</param>
+    private void UpdateQrCorrection(BarcodeObject barcode, ChangeEventArgs eventArgs)
+    {
+        if (Enum.TryParse(Convert.ToString(eventArgs.Value), out QrErrorCorrectionLevel level)
+            && Enum.IsDefined(level) && barcode.QrErrorCorrection != level)
+        {
+            UpdateValue(() => barcode.QrErrorCorrection = level);
+        }
+    }
+
+    private void UpdateBarcodeShowText(BarcodeObject barcode, ChangeEventArgs eventArgs)
+    {
+        if (eventArgs.Value is bool value)
+        {
+            State.CaptureEditSnapshot();
+            barcode.ShowText = value;
+            State.MarkChanged();
+        }
+    }
+
+    private void UpdateCode39Checksum(BarcodeObject barcode, ChangeEventArgs eventArgs)
+    {
+        if (eventArgs.Value is bool value)
+        {
+            State.CaptureEditSnapshot();
+            barcode.Code39CalculateChecksum = value;
+            State.MarkChanged();
+        }
+    }
+
+    private void UpdateCode39Ratio(BarcodeObject barcode, ChangeEventArgs eventArgs)
+    {
+        if (double.TryParse(Convert.ToString(eventArgs.Value), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double value)
+            && double.IsFinite(value) && value is >= 2 and <= 3)
+        {
+            State.CaptureEditSnapshot(); barcode.Code39WideBarRatio = value; State.MarkChanged();
+        }
+    }
+
+    private void UpdateCode39Trim(BarcodeObject barcode, ChangeEventArgs eventArgs)
+    {
+        if (eventArgs.Value is bool value) { State.CaptureEditSnapshot(); barcode.Code39Trim = value; State.MarkChanged(); }
+    }
+
+    private void UpdateChartTitle(ChartObject chart, ChangeEventArgs eventArgs)
+    {
+        State.CaptureEditSnapshot();
+        chart.Title = Convert.ToString(eventArgs.Value) ?? string.Empty;
+        State.MarkChanged();
+    }
+
+    private void UpdateChartKind(ChartObject chart, ChangeEventArgs eventArgs)
+    {
+        if (Enum.TryParse(Convert.ToString(eventArgs.Value), out ChartKind kind))
+        {
+            State.CaptureEditSnapshot();
+            chart.Kind = kind;
+            State.MarkChanged();
+        }
+    }
+
+    private void UpdateChartDataSourceName(ChartObject chart, ChangeEventArgs eventArgs)
+    {
+        State.CaptureEditSnapshot();
+        chart.DataSourceName = NormalizeOptionalText(eventArgs);
+        State.MarkChanged();
+    }
+
+    /// <summary>向图表添加一个带默认名称和颜色的数据系列，并记录一次可撤销编辑。</summary>
+    /// <summary>更新图表可空数值轴参数，空文本表示恢复为自动计算。</summary>
+    private void UpdateChartNullableNumber(ChangeEventArgs eventArgs, Action<double?> update)
+    {
+        string? text = Convert.ToString(eventArgs.Value, System.Globalization.CultureInfo.InvariantCulture);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            UpdateValue(() => update(null));
+            return;
+        }
+
+        if (double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double value) || double.TryParse(text, out value))
+        {
+            UpdateValue(() => update(value));
+        }
+    }
+    private void AddChartSeries(ChartObject chart)
+    {
+        string[] colors = ["#0969da", "#2da44e", "#bf8700", "#cf222e", "#8250df", "#1b7c83"];
+        UpdateValue(() => chart.Series.Add(new ChartSeriesDefinition
+        {
+            Name = $"系列 {chart.Series.Count + 1}",
+            ValueExpression = chart.Series.Count == 0 && !string.IsNullOrWhiteSpace(chart.ValueExpression) ? chart.ValueExpression : DesignerExpressionCatalog.FieldReference(chart.DataSourceName, "Amount"),
+            Color = colors[chart.Series.Count % colors.Length]
+        }));
+    }
+
+    /// <summary>更新系列专用类型；空选项恢复继承图表根类型。</summary>
+    private void UpdateChartSeriesKind(ChartSeriesDefinition series, ChangeEventArgs eventArgs)
+    {
+        string? value = Convert.ToString(eventArgs.Value);
+        UpdateValue(() => series.Kind = Enum.TryParse(value, true, out ChartKind kind) ? kind : null);
+    }
+
+    /// <summary>删除指定图表系列，并通过统一编辑入口保留撤销快照。</summary>
+    private void RemoveChartSeries(ChartObject chart, ChartSeriesDefinition series)
+    {
+        UpdateValue(() => chart.Series.Remove(series));
+    }
+
+    private void AddMatrixCellStyleRule(MatrixObject matrix)
+    {
+        UpdateValue(() => matrix.CellStyleRules.Add(new MatrixCellStyleRule { Name = $"规则 {matrix.CellStyleRules.Count + 1}", MinimumValue = 0, Background = "#fff4cc" }));
+    }
+
+    private void RemoveMatrixCellStyleRule(MatrixObject matrix, MatrixCellStyleRule rule)
+    {
+        UpdateValue(() => matrix.CellStyleRules.Remove(rule));
+    }
+
+    private static double? ParseOptionalDouble(ChangeEventArgs eventArgs)
+    {
+        return double.TryParse(Convert.ToString(eventArgs.Value), out double value) ? value : null;
+    }
+    private void AddMatrixDimension(MatrixObject matrix, bool isRowDimension)
+    {
+        State.CaptureEditSnapshot();
+        List<MatrixDimensionDefinition> dimensions = isRowDimension ? matrix.RowDimensions : matrix.ColumnDimensions;
+        string? legacyExpression = isRowDimension ? matrix.RowExpression : matrix.ColumnExpression;
+        if (dimensions.Count == 0 && !string.IsNullOrWhiteSpace(legacyExpression))
+        {
+            dimensions.Add(new MatrixDimensionDefinition
+            {
+                Expression = legacyExpression,
+                Title = isRowDimension ? matrix.CornerText : null,
+            });
+        }
+
+        dimensions.Add(new MatrixDimensionDefinition { Expression = DesignerExpressionCatalog.FieldReference(matrix.DataSourceName, "Field") });
+        DesignerMatrixRoleTemplates.Synchronize(matrix);
+        State.MarkChanged();
+    }
+
+    /// <summary>维度表达式修改及角色槽位数量同步属于同一撤销事务；清空维度按运行时有效维度规则处理。</summary>
+    private void UpdateMatrixSizedDefinition(MatrixObject matrix, Action update)
+        => UpdateValue(() => { update(); DesignerMatrixRoleTemplates.Synchronize(matrix); });
+
+    private void RemoveMatrixDimension(List<MatrixDimensionDefinition> dimensions, MatrixDimensionDefinition dimension)
+    {
+        State.CaptureEditSnapshot();
+        dimensions.Remove(dimension);
+        if (State.SelectedComponent is MatrixObject matrix) DesignerMatrixRoleTemplates.Synchronize(matrix);
+        State.MarkChanged();
+    }
+
+    private void MoveMatrixDimension(List<MatrixDimensionDefinition> dimensions, MatrixDimensionDefinition dimension, int offset)
+    {
+        int oldIndex = dimensions.IndexOf(dimension);
+        int newIndex = oldIndex + offset;
+        if (oldIndex < 0 || newIndex < 0 || newIndex >= dimensions.Count)
+        {
+            return;
+        }
+
+        State.CaptureEditSnapshot();
+        dimensions.RemoveAt(oldIndex);
+        dimensions.Insert(newIndex, dimension);
+        State.MarkChanged();
+    }
+
+    private void UpdateMatrixDimension(MatrixDimensionDefinition dimension, ChangeEventArgs eventArgs, bool updateExpression)
+    {
+        State.CaptureEditSnapshot();
+        if (updateExpression)
+        {
+            dimension.Expression = Convert.ToString(eventArgs.Value) ?? string.Empty;
+        }
+        else
+        {
+            dimension.Title = NormalizeOptionalText(eventArgs);
+        }
+
+        State.MarkChanged();
+    }
+
+    /// <summary>切换为分组合计排序。此前未指定排序时同时启用升序，仅占一次撤销。</summary>
+    /// <param name="dimension">当前矩阵中的行或列维度。</param>
+    /// <param name="args">复选框的选择状态。</param>
+    private void UpdateMatrixTotalSort(MatrixDimensionDefinition dimension, ChangeEventArgs args)
+        => UpdateValue(() =>
+        {
+            dimension.SortByTotal = Convert.ToBoolean(args.Value);
+            if (dimension.SortByTotal && dimension.SortDirection == ReportSortDirection.None)
+                dimension.SortDirection = ReportSortDirection.Ascending;
+        });
+
+    private void UpdateMatrixDimensionSort(MatrixDimensionDefinition dimension, ChangeEventArgs eventArgs)
+    {
+        if (!Enum.TryParse(Convert.ToString(eventArgs.Value), out ReportSortDirection direction))
+        {
+            return;
+        }
+
+        State.CaptureEditSnapshot();
+        dimension.SortDirection = direction;
+        State.MarkChanged();
+    }
+    private void UpdateMatrixText(MatrixObject matrix, ChangeEventArgs eventArgs, Action<MatrixObject, string?> update)
+    {
+        State.CaptureEditSnapshot();
+        update(matrix, NormalizeOptionalText(eventArgs));
+        State.MarkChanged();
+    }
+
+    private void UpdateMatrixRequiredText(MatrixObject matrix, ChangeEventArgs eventArgs, Action<MatrixObject, string> update)
+    {
+        State.CaptureEditSnapshot();
+        update(matrix, Convert.ToString(eventArgs.Value) ?? string.Empty);
+        State.MarkChanged();
+    }
+
+    private void UpdateMatrixAggregate(MatrixObject matrix, ChangeEventArgs eventArgs)
+    {
+        if (!Enum.TryParse(Convert.ToString(eventArgs.Value), out MatrixAggregateKind kind))
+        {
+            return;
+        }
+
+        State.CaptureEditSnapshot();
+        matrix.AggregateKind = kind;
+        State.MarkChanged();
+    }
+
+    private void UpdateMatrixBoolean(MatrixObject matrix, ChangeEventArgs eventArgs, Action<MatrixObject, bool> update)
+    {
+        if (eventArgs.Value is not bool value)
+        {
+            return;
+        }
+
+        State.CaptureEditSnapshot();
+        update(matrix, value);
+        State.MarkChanged();
+    }
+    private void UpdateSubreportTemplateReference(SubreportObject subreport, ChangeEventArgs eventArgs)
+    {
+        State.CaptureEditSnapshot();
+        subreport.TemplateReference = Convert.ToString(eventArgs.Value) ?? string.Empty;
+        State.MarkChanged();
+    }
+
+    private void UpdateSubreportDataSourceName(SubreportObject subreport, ChangeEventArgs eventArgs)
+    {
+        State.CaptureEditSnapshot();
+        subreport.DataSourceName = NormalizeOptionalText(eventArgs);
+        State.MarkChanged();
+    }
+
+    private void UpdateReportScriptCode(ChangeEventArgs eventArgs)
+    {
+        State.UpdateReportScriptCode(Convert.ToString(eventArgs.Value) ?? string.Empty);
+    }
+
+    /// <summary>保留数量按整数提交到单一状态事务，输入小数不改写源声明。</summary>
+    private void UpdateTableRowKeepCount(TableObject table, TableRow row, ChangeEventArgs args)
+    {
+        if (int.TryParse(Convert.ToString(args.Value), out int count)) State.UpdateTableRowPagination(table, row, row.PageBreak, count);
+    }
+
+    /// <summary>行尺寸约束委托状态事务；输入非法数值时保留原模型。</summary>
+    private void UpdateTableRowMinimum(TableRow row, ChangeEventArgs args)
+    {
+        if (double.TryParse(Convert.ToString(args.Value), out double value)) State.UpdateTableRowSizing(row, row.AutoSize, value, row.MaxHeight);
+    }
+
+    /// <summary>空最大值恢复无限策略，零不与空值混同。</summary>
+    private void UpdateTableRowMaximum(TableRow row, ChangeEventArgs args)
+    {
+        string? text = Convert.ToString(args.Value);
+        if (string.IsNullOrWhiteSpace(text)) State.UpdateTableRowSizing(row, row.AutoSize, row.MinHeight, null);
+        else if (double.TryParse(text, out double value)) State.UpdateTableRowSizing(row, row.AutoSize, row.MinHeight, value);
+    }
+
+    /// <summary>只复制列尺寸配置供编辑回调修改，提交与补齐列定义共用状态事务。</summary>
+    private void UpdateColumnSizing(TableObject table, int index, Action<TableColumn> update)
+    {
+        TableColumn? original = table.Columns.ElementAtOrDefault(index);
+        TableColumn sizing = new() { AutoSize = original?.AutoSize ?? false, MinWidth = original?.MinWidth ?? 0, MaxWidth = original?.MaxWidth };
+        update(sizing); State.UpdateTableColumnSizing(table, index, sizing);
+    }
+
+    /// <summary>保留列数只接受整数，提交复用状态事务，不能因只改分页而归一化列宽。</summary>
+    private void UpdateTableColumnKeepCount(TableObject table, int index, ChangeEventArgs args)
+    {
+        if (int.TryParse(Convert.ToString(args.Value), out int count))
+            State.UpdateTableColumnPagination(table, index, table.Columns.ElementAtOrDefault(index)?.PageBreak ?? false, count);
+    }
+
+    /// <summary>列宽下限的数字解析不绕过状态范围校验。</summary>
+    private void UpdateTableColumnMinimum(TableObject table, int index, ChangeEventArgs args)
+    {
+        if (double.TryParse(Convert.ToString(args.Value), out double value)) UpdateColumnSizing(table, index, sizing => sizing.MinWidth = value);
+    }
+
+    /// <summary>空列宽上限与明确零上限分别提交。</summary>
+    private void UpdateTableColumnMaximum(TableObject table, int index, ChangeEventArgs args)
+    {
+        string? text = Convert.ToString(args.Value);
+        if (string.IsNullOrWhiteSpace(text)) UpdateColumnSizing(table, index, sizing => sizing.MaxWidth = null);
+        else if (double.TryParse(text, out double value)) UpdateColumnSizing(table, index, sizing => sizing.MaxWidth = value);
+    }
+
+    /// <summary>单边颜色只提交到统一状态入口，不在组件中直接修改源覆盖对象。</summary>
+    private void UpdateTableSideColor(TableObject table, TableCell cell, ReportBorderLines line, ChangeEventArgs args)
+    {
+        var side = cell.BorderSides?.GetSide(line)?.Clone() ?? new(); side.Color = NormalizeOptionalText(args);
+        State.UpdateTableCellBorderSide(table, cell, line, side);
+    }
+
+    /// <summary>单边空宽度恢复继承；非法范围由状态校验并保留原值。</summary>
+    private void UpdateTableSideWidth(TableObject table, TableCell cell, ReportBorderLines line, ChangeEventArgs args)
+    {
+        var side = cell.BorderSides?.GetSide(line)?.Clone() ?? new(); string? text = Convert.ToString(args.Value);
+        if (string.IsNullOrWhiteSpace(text)) side.Width = null;
+        else if (double.TryParse(text, out double width)) side.Width = width;
+        else return;
+        State.UpdateTableCellBorderSide(table, cell, line, side);
+    }
+
+    private void UpdateTableRowHeight(TableRow row, ChangeEventArgs eventArgs)
+    {
+        if (double.TryParse(Convert.ToString(eventArgs.Value), out double value))
+        {
+            State.UpdateTableRowHeight(row, value);
+        }
+    }
+
+    /// <summary>说明可用正文变量与产品聚合扩展，不误导为宿主Band字段或完整商业C#上下文。</summary>
+    private static string MatrixConditionHint(MatrixObject matrix) => $"正文序号从0起，含小计总计：{matrix.Name}.RowIndex / {matrix.Name}.ColumnIndex；{matrix.Name}.AggregateValue 为产品聚合扩展。";
+
+    private void UpdateBorderColor(ChangeEventArgs eventArgs)
+    {
+        UpdateValue(() => State.SelectedComponent!.BorderColor = Convert.ToString(eventArgs.Value) ?? "#000000");
+    }
+    private void ToggleBorderLine(ReportBorderLines line, bool enabled)
+    {
+        UpdateValue(() => State.SelectedComponent!.BorderLines = enabled ? State.SelectedComponent.BorderLines | line : State.SelectedComponent.BorderLines & ~line);
+    }
+
+    private static string GetBorderLineText(ReportBorderLines line) => line switch
+    {
+        ReportBorderLines.Left => "左", ReportBorderLines.Top => "上", ReportBorderLines.Right => "右", ReportBorderLines.Bottom => "下", _ => line.ToString(),
+    };
+
+
+    /// <summary>返回线帽样式的中文属性标签。</summary>
+    private static string GetLineCapText(LineCapStyle style) => style switch
+    {
+        LineCapStyle.None => "无",
+        LineCapStyle.Circle => "圆形",
+        LineCapStyle.Square => "方形",
+        LineCapStyle.Diamond => "菱形",
+        LineCapStyle.Arrow => "箭头",
+        _ => style.ToString(),
+    };
+
+    /// <summary>把虚线节奏格式化为便于手工修改的逗号分隔文本。</summary>
+    private static string FormatLineDashPattern(LineObject line) => string.Join(", ", line.DashPattern.Select(value => value.ToString("R", CultureInfo.InvariantCulture)));
+
+    private void UpdateInlineFontSize(ChangeEventArgs eventArgs)
+    {
+        UpdateValue(() => State.SelectedComponent!.FontSize = double.TryParse(Convert.ToString(eventArgs.Value), out double value) && value > 0 ? value : null);
+    }
+
+    private void UpdateInlineBoolean(ChangeEventArgs eventArgs, Action<bool?> update)
+    {
+        string? value = Convert.ToString(eventArgs.Value);
+        UpdateValue(() => update(bool.TryParse(value, out bool parsed) ? parsed : null));
+    }
+    private static string GetTextTrimmingLabel(TextTrimming value) => value switch
+    {
+        TextTrimming.None => "直接裁剪",
+        TextTrimming.Character => "按字符裁剪",
+        TextTrimming.Word => "按单词裁剪",
+        TextTrimming.EllipsisCharacter => "字符省略号",
+        TextTrimming.EllipsisWord => "单词省略号",
+        _ => value.ToString(),
+    };
+    private static string GetNullableBooleanValue(bool? value) => value?.ToString().ToLowerInvariant() ?? string.Empty;
+    /// <summary>更新所选报表带类型，并复用状态层的撤销与通知逻辑。</summary>
+    private void UpdateBandKind(ChangeEventArgs eventArgs)
+    {
+        if (Enum.TryParse(Convert.ToString(eventArgs.Value), out ReportBandKind kind)) State.ChangeSelectedBandKind(kind);
+    }
+
+    private void UpdateBandName(ChangeEventArgs eventArgs)
+    {
+        if (State.SelectedBand is not null)
+        {
+            State.CaptureEditSnapshot();
+            State.SelectedBand.Name = Convert.ToString(eventArgs.Value) ?? string.Empty;
+            State.MarkChanged();
+        }
+    }
+
+    private void UpdateBandDataSource(ChangeEventArgs eventArgs)
+    {
+        if (State.SelectedBand is not null)
+        {
+            State.CaptureEditSnapshot();
+            State.SelectedBand.DataSourceName = Convert.ToString(eventArgs.Value);
+            State.MarkChanged();
+        }
+    }
+
+    private void UpdateBandParentName(ChangeEventArgs eventArgs)
+    {
+        UpdateSelectedBand(band => band.ParentBandName = NormalizeOptionalText(eventArgs));
+    }
+
+    private void UpdateBandRelationName(ChangeEventArgs eventArgs)
+    {
+        UpdateSelectedBand(band => band.RelationName = NormalizeOptionalText(eventArgs));
+    }
+
+    private void UpdateBandParentKey(ChangeEventArgs eventArgs)
+    {
+        UpdateSelectedBand(band => band.ParentKeyExpression = NormalizeOptionalText(eventArgs));
+    }
+
+    private void UpdateBandDetailKey(ChangeEventArgs eventArgs)
+    {
+        UpdateSelectedBand(band => band.DetailKeyExpression = NormalizeOptionalText(eventArgs));
+    }
+    private void UpdateBandFilterExpression(ChangeEventArgs eventArgs)
+    {
+        UpdateSelectedBand(band => band.FilterExpression = NormalizeOptionalText(eventArgs));
+    }
+
+    /// <summary>更新数据带最大记录数；非法值或负数收敛为零（不限）。</summary>
+    private void UpdateBandMaxRows(ChangeEventArgs eventArgs)
+    {
+        int.TryParse(Convert.ToString(eventArgs.Value), out int value);
+        UpdateSelectedBand(band => band.MaxRows = Math.Max(0, value));
+    }
+
+    /// <summary>更新空数据源仍输出一次数据带的商业兼容选项。</summary>
+    private void UpdateBandPrintIfDataSourceEmpty(ChangeEventArgs eventArgs)
+    {
+        UpdateSelectedBand(band => band.PrintIfDataSourceEmpty = Convert.ToBoolean(eventArgs.Value));
+    }
+
+    /// <summary>更新主 DataBand 与全部递归明细尽量保持同页的商业兼容选项。</summary>
+    private void UpdateBandKeepDetail(ChangeEventArgs eventArgs)
+    {
+        UpdateSelectedBand(band => band.KeepDetail = Convert.ToBoolean(eventArgs.Value));
+    }
+
+    /// <summary>更新无数据源 DataBand 的虚拟重复行数；非法值或负数收敛为零。</summary>
+    private void UpdateBandRowCount(ChangeEventArgs eventArgs)
+    {
+        int.TryParse(Convert.ToString(eventArgs.Value), out int value);
+        UpdateSelectedBand(band => band.RowCount = Math.Max(0, value));
+    }
+
+    /// <summary>更新 DataBand 分栏数；至少保留一栏。</summary>
+    private void UpdateBandColumnCount(ChangeEventArgs eventArgs)
+    {
+        int.TryParse(Convert.ToString(eventArgs.Value), out int value);
+        UpdateSelectedBand(band => band.ColumnCount = Math.Max(1, value));
+    }
+
+    /// <summary>更新 DataBand 单栏宽度；零表示由布局引擎自动均分。</summary>
+    /// <summary>提交报表带高度输入，非有效数字交由状态层统一提示。</summary>
+    private void UpdateBandHeight(ChangeEventArgs eventArgs)
+    {
+        string text = Convert.ToString(eventArgs.Value, CultureInfo.InvariantCulture) ?? string.Empty;
+        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value))
+        {
+            State.UpdateSelectedBandHeight(double.NaN);
+            return;
+        }
+        State.UpdateSelectedBandHeight(value);
+    }
+
+    private void UpdateBandColumnWidth(ChangeEventArgs eventArgs)
+    {
+        double.TryParse(Convert.ToString(eventArgs.Value), out double value);
+        UpdateSelectedBand(band => band.ColumnWidth = Math.Max(0, value));
+    }
+
+    /// <summary>更新 DataBand 分栏填充顺序。</summary>
+    private void UpdateBandColumnLayout(ChangeEventArgs eventArgs)
+    {
+        if (Enum.TryParse(Convert.ToString(eventArgs.Value), out DataBandColumnLayout layout)) UpdateSelectedBand(band => band.ColumnLayout = layout);
+    }
+    private void UpdateBandSortExpression(ChangeEventArgs eventArgs)
+    {
+        UpdateSelectedBand(band => band.SortExpression = NormalizeOptionalText(eventArgs));
+    }
+
+    private void UpdateBandSortDirection(ChangeEventArgs eventArgs)
+    {
+        if (Enum.TryParse(Convert.ToString(eventArgs.Value), out ReportSortDirection direction))
+        {
+            UpdateSelectedBand(band => band.SortDirection = direction);
+        }
+    }
+
+    private void AddBandSort()
+    {
+        UpdateSelectedBand(band => band.Sorts.Add(new ReportSortDefinition { Direction = ReportSortDirection.Ascending }));
+    }
+
+    private void RemoveBandSort(ReportSortDefinition sort)
+    {
+        UpdateSelectedBand(band => band.Sorts.Remove(sort));
+    }
+
+    private void MoveBandSort(ReportSortDefinition sort, int offset)
+    {
+        UpdateSelectedBand(band =>
+        {
+            int currentIndex = band.Sorts.IndexOf(sort);
+            int targetIndex = currentIndex + offset;
+            if (currentIndex < 0 || targetIndex < 0 || targetIndex >= band.Sorts.Count) return;
+            band.Sorts.RemoveAt(currentIndex);
+            band.Sorts.Insert(targetIndex, sort);
+        });
+    }
+
+    private void UpdateBandSortExpression(ReportSortDefinition sort, ChangeEventArgs eventArgs)
+    {
+        UpdateSelectedBand(_ => sort.Expression = Convert.ToString(eventArgs.Value) ?? string.Empty);
+    }
+
+    private void UpdateBandSortDirection(ReportSortDefinition sort, ChangeEventArgs eventArgs)
+    {
+        if (Enum.TryParse(Convert.ToString(eventArgs.Value), out ReportSortDirection direction))
+        {
+            UpdateSelectedBand(_ => sort.Direction = direction);
+        }
+    }
+    private static string GetSortDirectionText(ReportSortDirection direction)
+    {
+        return direction switch
+        {
+            ReportSortDirection.Ascending => "升序",
+            ReportSortDirection.Descending => "降序",
+            _ => "保持原顺序",
+        };
+    }
+    private void UpdateBandGroupHeaderName(ChangeEventArgs eventArgs)
+    {
+        UpdateSelectedBand(band => band.GroupHeaderName = NormalizeOptionalText(eventArgs));
+    }
+    private void UpdateBandGroupExpression(ChangeEventArgs eventArgs)
+    {
+        UpdateSelectedBand(band => band.GroupExpression = NormalizeOptionalText(eventArgs));
+    }
+
+    private void UpdateBandKeepTogether(ChangeEventArgs eventArgs)
+    {
+        UpdateSelectedBand(band => band.KeepTogether = Convert.ToBoolean(eventArgs.Value));
+    }
+
+    /// <summary>更新组头或组尾至少与一条数据记录保持同页的商业兼容选项。</summary>
+    private void UpdateBandKeepWithData(ChangeEventArgs eventArgs)
+    {
+        UpdateSelectedBand(band => band.KeepWithData = Convert.ToBoolean(eventArgs.Value));
+    }
+
+    private void UpdateBandRepeatOnEveryPage(ChangeEventArgs eventArgs)
+    {
+        UpdateSelectedBand(band => band.RepeatOnEveryPage = Convert.ToBoolean(eventArgs.Value));
+    }
+
+    private void UpdateBandStartNewPage(ChangeEventArgs eventArgs)
+    {
+        UpdateSelectedBand(band => band.StartNewPage = Convert.ToBoolean(eventArgs.Value));
+    }
+
+    /// <summary>更新分组开始时把逻辑页码重置为 1 的商业兼容选项。</summary>
+    private void UpdateBandResetPageNumber(ChangeEventArgs eventArgs)
+    {
+        UpdateSelectedBand(band => band.ResetPageNumber = Convert.ToBoolean(eventArgs.Value));
+    }
+
+    private void UpdateBandPrintOnBottom(ChangeEventArgs eventArgs)
+    {
+        UpdateSelectedBand(band => band.PrintOnBottom = Convert.ToBoolean(eventArgs.Value));
+    }
+
+    /// <summary>更新 Band 在页面剩余空间不足时是否允许拆分。</summary>
+    private void UpdateBandCanBreak(ChangeEventArgs eventArgs)
+    {
+        UpdateSelectedBand(band => band.CanBreak = Convert.ToBoolean(eventArgs.Value));
+    }
+
+    /// <summary>
+    /// 统一提交分组报表带属性修改，确保属性面板修改均进入撤销栈并刷新未保存状态。
+    /// </summary>
+    private void UpdateSelectedBand(Action<ReportBand> update)
+    {
+        if (State.SelectedBand is null)
+        {
+            return;
+        }
+
+        State.CaptureEditSnapshot();
+        update(State.SelectedBand);
+        State.MarkChanged();
+    }
+    private void UpdatePageName(ChangeEventArgs eventArgs)
+    {
+        if (State.SelectedPage is not null)
+        {
+            State.CaptureEditSnapshot();
+            State.SelectedPage.Name = Convert.ToString(eventArgs.Value) ?? string.Empty;
+            State.MarkChanged();
+        }
+    }
+
+    private void UpdatePageWidth(ChangeEventArgs eventArgs)
+    {
+        UpdatePageNumber(eventArgs, value => State.SelectedPage!.Settings.Width = value);
+    }
+
+    private void UpdatePageHeight(ChangeEventArgs eventArgs)
+    {
+        UpdatePageNumber(eventArgs, value => State.SelectedPage!.Settings.Height = value);
+    }
+
+    private void UpdateLeftMargin(ChangeEventArgs eventArgs)
+    {
+        UpdatePageNumber(eventArgs, value => State.SelectedPage!.Settings.LeftMargin = value);
+    }
+
+    private void UpdateRightMargin(ChangeEventArgs eventArgs)
+    {
+        UpdatePageNumber(eventArgs, value => State.SelectedPage!.Settings.RightMargin = value);
+    }
+
+    private void UpdateTopMargin(ChangeEventArgs eventArgs)
+    {
+        UpdatePageNumber(eventArgs, value => State.SelectedPage!.Settings.TopMargin = value);
+    }
+
+    private void UpdateBottomMargin(ChangeEventArgs eventArgs)
+    {
+        UpdatePageNumber(eventArgs, value => State.SelectedPage!.Settings.BottomMargin = value);
+    }
+
+    private void UpdatePageNumber(ChangeEventArgs eventArgs, Action<double> update)
+    {
+        if (State.SelectedPage is null || !double.TryParse(Convert.ToString(eventArgs.Value), out double value))
+        {
+            return;
+        }
+
+        State.CaptureEditSnapshot();
+        update(value);
+        State.MarkChanged();
+    }
+
+    private void UpdatePageOrientation(ChangeEventArgs eventArgs)
+    {
+        if (State.SelectedPage is null || !Enum.TryParse(Convert.ToString(eventArgs.Value), out PageOrientation orientation))
+        {
+            return;
+        }
+
+        State.CaptureEditSnapshot();
+        State.SelectedPage.Settings.Orientation = orientation;
+        State.MarkChanged();
+    }
+
+    private static string GetOrientationText(PageOrientation orientation)
+    {
+        return orientation switch
+        {
+            PageOrientation.Portrait => "纵向",
+            PageOrientation.Landscape => "横向",
+            _ => orientation.ToString(),
+        };
+    }
+
+    /// <summary>把 FastReport 图片九宫格枚举转换为便于设计人员理解的中文标签。</summary>
+    private static string GetPictureImageAlignLabel(PictureImageAlign alignment) => alignment switch
+    {
+        PictureImageAlign.None => "默认（左上）",
+        PictureImageAlign.Top_Left => "左上",
+        PictureImageAlign.Top_Center => "上居中",
+        PictureImageAlign.Top_Right => "右上",
+        PictureImageAlign.Center_Left => "左居中",
+        PictureImageAlign.Center_Center => "正居中",
+        PictureImageAlign.Center_Right => "右居中",
+        PictureImageAlign.Bottom_Left => "左下",
+        PictureImageAlign.Bottom_Center => "下居中",
+        PictureImageAlign.Bottom_Right => "右下",
+        _ => alignment.ToString(),
+    };
+
+    private static int GetTableColumnCount(TableObject table)
+    {
+        return Math.Max(1, table.Rows.Select(row => row.Cells.Count).DefaultIfEmpty(0).Max());
+    }
+
+    private static string FormatNullableBool(bool? value) => value?.ToString().ToLowerInvariant() ?? string.Empty;
+
+    private static bool? ParseNullableBool(ChangeEventArgs eventArgs)
+    {
+        return bool.TryParse(Convert.ToString(eventArgs.Value), out bool value) ? value : null;
+    }
+
+    private static int? ParseNullableInt(ChangeEventArgs eventArgs)
+    {
+        return int.TryParse(Convert.ToString(eventArgs.Value), out int value) && value >= 0 ? value : null;
+    }
+
+    private static string FormatProviderOptions(IReadOnlyDictionary<string, string> options)
+    {
+        return string.Join(Environment.NewLine, options.OrderBy(option => option.Key, StringComparer.OrdinalIgnoreCase).Select(option => $"{option.Key}={option.Value}"));
+    }
+
+    private static Dictionary<string, string> ParseProviderOptions(ChangeEventArgs eventArgs)
+    {
+        Dictionary<string, string> options = new(StringComparer.OrdinalIgnoreCase);
+        foreach (string line in (Convert.ToString(eventArgs.Value) ?? string.Empty).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            int separator = line.IndexOf('=');
+            if (separator <= 0) continue;
+            string name = line[..separator].Trim();
+            string value = line[(separator + 1)..].Trim();
+            if (!string.IsNullOrWhiteSpace(name)) options[name] = value;
+        }
+        return options;
+    }
+    private static string? NormalizeOptionalText(ChangeEventArgs eventArgs)
+    {
+        string? value = Convert.ToString(eventArgs.Value);
+        return string.IsNullOrWhiteSpace(value) ? null : value;
+    }
+}

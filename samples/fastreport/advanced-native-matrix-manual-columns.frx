@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 官方描述符结构构造的手工列尺寸回归；未包含原生行模板样式，不冒称完整商业视觉等价。宿主提供Rows.R/L/C/V。 -->
+<Report ReportInfo.Name="Matrix手工角色列宽">
+  <ReportPage Name="Page1" PaperWidth="320" PaperHeight="200">
+    <ReportTitleBand Name="Title" Height="30.24">
+      <MatrixObject Name="Manual" Width="226.8" Height="30.24" DataSource="Rows" AutoSize="false" ArtsReport.ExcelNumberFormat="0">
+        <MatrixRows><Header Expression="[Rows.R]" Totals="false" /><Header Expression="[Rows.L]" Totals="false" /></MatrixRows>
+        <MatrixColumns><Header Expression="[Rows.C]" /><Header Expression="[Rows.L]" /></MatrixColumns>
+        <MatrixCells><Cell Expression="[Rows.V]" /></MatrixCells>
+        <TableColumn Name="RowParent" Width="56.7" />
+        <TableColumn Name="RowChild" Width="75.6" />
+        <TableColumn Name="Detail" Width="151.2" MinWidth="94.5" MaxWidth="113.4" />
+        <TableColumn Name="Subtotal" Width="151.2" />
+        <TableColumn Name="Total" Width="189" />
+      </MatrixObject>
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

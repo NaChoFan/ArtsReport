@@ -1,0 +1,111 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:preview="clr-namespace:ArtsReport.Avalonia.Preview"
+        x:Class="ArtsReport.Avalonia.Views.PreviewWindow" x:DataType="preview:PreviewModel"
+        Title="ArtsReport · 报表预览" Width="1000" Height="720" MinWidth="590" MinHeight="480"
+        WindowStartupLocation="CenterOwner">
+    <Window.Styles>
+        <Style Selector="TextBlock.field">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,0,8,4"/>
+        </Style>
+        <Style Selector="TextBox.count">
+            <Setter Property="Width" Value="84"/>
+            <Setter Property="Margin" Value="0,0,16,4"/>
+        </Style>
+        <Style Selector="Button">
+            <Setter Property="Margin" Value="0,0,8,4"/>
+            <Setter Property="Padding" Value="14,5"/>
+        </Style>
+    </Window.Styles>
+    <DockPanel Margin="14">
+        <WrapPanel DockPanel.Dock="Top">
+            <Button Command="{Binding Print}" IsEnabled="{Binding CanPrint}" Content="{Binding PrintCaption}"
+                    ToolTip.Tip="确认范围后由宿主打印当前预览的所有页面"/>
+            <Button Content="断打设置" Command="{Binding BeginEdit}" IsEnabled="{Binding CanContinue}"
+                    ToolTip.Tip="在已印过的纸上定位下一行，重新预览新增记录"/>
+            <Button Content="恢复整单" Command="{Binding Restore}" IsVisible="{Binding IsContinuation}" IsEnabled="{Binding CanOutput}"/>
+            <Button Content="重新取数并刷新" Command="{Binding Refresh}" IsEnabled="{Binding CanRefresh}"/>
+            <StackPanel Orientation="Horizontal" IsEnabled="{Binding CanOutput}">
+                <TextBlock Classes="field" Text="导出格式" Margin="10,0,8,4"/>
+                <ComboBox ItemsSource="{Binding Formats}" SelectedItem="{Binding ExportSettings.Format, Mode=TwoWay}"
+                          AutomationProperties.Name="导出格式" Width="110" Margin="0,0,8,4"/>
+                <Button Content="导出…" Command="{Binding Export}" ToolTip.Tip="导出当前预览的所有页面，断打时只导出新增记录"/>
+            </StackPanel>
+        </WrapPanel>
+        <StackPanel DockPanel.Dock="Top" IsVisible="{Binding !IsEditing}">
+            <Expander Header="表格设置" IsVisible="{Binding ExportSettings.IsSpreadsheet}" IsEnabled="{Binding CanOutput}"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,4">
+                <ScrollViewer MaxHeight="170" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="6">
+                        <WrapPanel>
+                            <TextBlock Classes="field" Text="冻结顶部行数"/>
+                            <TextBox Classes="count" AutomationProperties.Name="冻结顶部行数" Text="{Binding ExportSettings.FrozenRows, Mode=TwoWay}"/>
+                            <TextBlock Classes="field" Text="冻结左侧列数"/>
+                            <TextBox Classes="count" AutomationProperties.Name="冻结左侧列数" Text="{Binding ExportSettings.FrozenColumns, Mode=TwoWay}"/>
+                            <TextBlock Classes="field" Text="留空采用格式默认值，填 0 取消冻结。"/>
+                        </WrapPanel>
+                        <TextBlock TextWrapping="Wrap" Text="单独设置工作表时，每行填写表号,行数,列数。例如 1,2,0 表示第一张表冻结顶部两行，左侧不冻结。"/>
+                        <TextBox Text="{Binding ExportSettings.SheetOverrides, Mode=TwoWay}" AutomationProperties.Name="逐表冻结设置"
+                                 AcceptsReturn="True" Height="60" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+                        <WrapPanel IsVisible="{Binding ExportSettings.IsXlsx}">
+                            <CheckBox Content="打印时适应一页" IsChecked="{Binding ExportSettings.FitToPage, Mode=TwoWay}" Margin="0,0,20,0"/>
+                            <CheckBox Content="留白快照" IsChecked="{Binding ExportSettings.CellPaddingOverlay, Mode=TwoWay}" Margin="0,0,20,0"
+                                      ToolTip.Tip="保留原值并叠加留白快照，修改原值后快照不会自动更新"/>
+                            <CheckBox Content="富文本框" IsChecked="{Binding ExportSettings.RichTextAsDrawing, Mode=TwoWay}"
+                                      ToolTip.Tip="用可编辑富文本框保留字符底色，不再生成对应的原生单元格值"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Expander>
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Summary}" IsVisible="{Binding IsContinuation}"
+                   TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,4"/>
+        <Border DockPanel.Dock="Top" IsVisible="{Binding IsEditing}" Padding="12,8" CornerRadius="5" Margin="0,4"
+                BorderBrush="#8098A9BF" BorderThickness="1">
+            <StackPanel Spacing="5">
+                <StackPanel IsEnabled="{Binding Ready}">
+                    <WrapPanel>
+                        <TextBlock Classes="field" Text="已印记录数"/>
+                        <TextBox Classes="count" Text="{Binding Draft.PrintedRows, Mode=TwoWay}" AutomationProperties.Name="已印记录数"/>
+                        <TextBlock Classes="field" Text="全量数据跳过已印记录。仅传新增时填 0。"/>
+                    </WrapPanel>
+                    <TabControl SelectedIndex="{Binding Draft.PositionMode, Mode=TwoWay}">
+                        <TabItem Header="按纸面行号">
+                            <WrapPanel Margin="0,8,0,0">
+                                <TextBlock Classes="field" Text="起始行号"/>
+                                <TextBox Classes="count" Text="{Binding Draft.StartRow, Mode=TwoWay}" AutomationProperties.Name="起始行号" PlaceholderText="从 1 开始"/>
+                                <TextBlock Classes="field" Text="首行距纸顶 (mm)"/>
+                                <TextBox Classes="count" Text="{Binding Draft.FirstRowTop, Mode=TwoWay}" AutomationProperties.Name="首行距纸顶（毫米）"/>
+                                <TextBlock Classes="field" Text="行距 (mm)"/>
+                                <TextBox Classes="count" Text="{Binding Draft.RowHeight, Mode=TwoWay}" AutomationProperties.Name="行距（毫米）"/>
+                            </WrapPanel>
+                        </TabItem>
+                        <TabItem Header="按距纸顶距离">
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <TextBlock Classes="field" Text="起点距纸顶 (mm)"/>
+                                <TextBox Classes="count" Text="{Binding Draft.StartTop, Mode=TwoWay}" AutomationProperties.Name="起点距纸顶（毫米）"/>
+                            </StackPanel>
+                        </TabItem>
+                    </TabControl>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <Button Content="预览断打" Command="{Binding ApplyContinuation}" IsEnabled="{Binding Ready}"/>
+                    <Button Content="取消" Command="{Binding CancelEdit}"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+        <DockPanel DockPanel.Dock="Top" Margin="0,4,0,10">
+            <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage, Mode=TwoWay}"
+                      MinWidth="128" AutomationProperties.Name="物理页码" Margin="0,0,14,0">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="preview:PreviewPage"><TextBlock Text="{Binding Name}"/></DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Text="{Binding Status}" TextWrapping="Wrap" VerticalAlignment="Center" MaxLines="2" TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{Binding Status}"/>
+        </DockPanel>
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="#3091A0B3">
+            <Image Source="{Binding SelectedPage.Image}" Stretch="None" Margin="10" HorizontalAlignment="Center" VerticalAlignment="Top"/>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

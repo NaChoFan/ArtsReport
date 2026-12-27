@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="多级分组主从分栏样本">
+  <Dictionary>
+    <BusinessObjectDataSource Name="Masters" Alias="Masters" ReferenceName="Masters">
+      <Column Name="Id" DataType="System.Int32" />
+      <Column Name="Region" DataType="System.String" />
+      <Column Name="Category" DataType="System.String" />
+      <Column Name="Name" DataType="System.String" />
+    </BusinessObjectDataSource>
+    <BusinessObjectDataSource Name="Details" Alias="Details" ReferenceName="Details">
+      <Column Name="Id" DataType="System.Int32" />
+      <Column Name="MasterId" DataType="System.Int32" />
+      <Column Name="Name" DataType="System.String" />
+    </BusinessObjectDataSource>
+    <Relation Name="MasterDetails" ParentDataSource="Masters" ChildDataSource="Details" ParentColumns="Id" ChildColumns="MasterId" Enabled="true" />
+  </Dictionary>
+  <ReportPage Name="Page1" PaperWidth="100" PaperHeight="60" LeftMargin="0" RightMargin="0" TopMargin="0" BottomMargin="0">
+    <GroupHeaderBand Name="RegionHeader" Height="11.3385" Condition="[Masters.Region]" KeepTogether="true" RepeatOnEveryPage="true">
+      <TextObject Name="RegionText" Left="0" Top="0" Width="377.952" Height="11.3385" Text="[Masters.Region]" />
+      <GroupHeaderBand Name="CategoryHeader" Height="11.3385" Condition="[Masters.Category]" KeepTogether="true" RepeatOnEveryPage="true">
+        <TextObject Name="CategoryText" Left="0" Top="0" Width="377.952" Height="11.3385" Text="[Masters.Category]" />
+        <DataBand Name="MasterData" Height="15.118" DataSource="Masters" Columns.Count="2" Columns.Width="188.976" Columns.Layout="AcrossThenDown">
+          <TextObject Name="MasterText" Left="0" Top="0" Width="188.976" Height="15.118" Text="[Masters.Name]" />
+          <DataBand Name="DetailData" Height="7.559" DataSource="Details" Relation="MasterDetails">
+            <TextObject Name="DetailText" Left="7.56" Top="0" Width="181.416" Height="7.559" Text="[Details.Name]" />
+          </DataBand>
+        </DataBand>
+        <GroupFooterBand Name="CategoryFooter" Height="11.3385">
+          <TextObject Name="CategoryCount" Left="0" Top="0" Width="188.976" Height="11.3385" Text="[Count()]" />
+        </GroupFooterBand>
+      </GroupHeaderBand>
+      <GroupFooterBand Name="RegionFooter" Height="11.3385">
+        <TextObject Name="RegionCount" Left="0" Top="0" Width="188.976" Height="11.3385" Text="[Count()]" />
+      </GroupFooterBand>
+    </GroupHeaderBand>
+    <ReportSummaryBand Name="Summary1" Height="11.3385">
+      <TextObject Name="SummaryText" Left="0" Top="0" Width="188.976" Height="11.3385" Text="结束" />
+    </ReportSummaryBand>
+  </ReportPage>
+</Report>

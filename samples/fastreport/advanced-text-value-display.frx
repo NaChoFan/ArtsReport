@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="TextObject 值显示与自动宽度回归">
+  <Dictionary>
+    <BusinessObjectDataSource Name="Rows" ReferenceName="Rows" Enabled="true">
+      <Column Name="Amount" DataType="System.Decimal" />
+      <Column Name="Optional" DataType="System.String" />
+      <Column Name="Code" DataType="System.String" />
+      <Column Name="State" DataType="System.String" />
+    </BusinessObjectDataSource>
+  </Dictionary>
+  <ReportPage Name="Page1" PaperWidth="210" PaperHeight="80" LeftMargin="5" RightMargin="5" TopMargin="5" BottomMargin="5">
+    <DataBand Name="Data1" Height="94.5" DataSource="Rows">
+      <TextObject Name="HideZeroText" Left="0" Top="0" Width="151.2" Height="37.8" Text="金额：[Rows.Amount]" HideZeros="true" Border.Lines="All" />
+      <TextObject Name="NullText" Left="160.65" Top="0" Width="151.2" Height="37.8" Text="备注：[Rows.Optional]" NullValue="--" Border.Lines="All" />
+      <TextObject Name="AutoWidthText" Left="321.3" Top="0" Width="18.9" Height="37.8" Text="编号：[Rows.Code]" AutoWidth="true" WordWrap="false" Border.Lines="All" />
+      <TextObject Name="HideValueText" Left="472.5" Top="0" Width="132.3" Height="37.8" Text="状态：[Rows.State]" HideValue="保密" Border.Lines="All" />
+      <TextObject Name="LiteralText" Left="614.25" Top="0" Width="132.3" Height="37.8" Text="原样：[Rows.Code]" AllowExpressions="false" Border.Lines="All" />
+      <TextObject Name="CustomMixedText" Left="0" Top="47.25" Width="189" Height="37.8" Text="客户：{Rows.Code}" Brackets="{,}" Border.Lines="All" />
+      <TextObject Name="CustomPureText" Left="198.45" Top="47.25" Width="132.3" Height="37.8" Text="{Rows.State}" Brackets="{,}" Border.Lines="All" />
+    </DataBand>
+  </ReportPage>
+</Report>

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 仓库构造的兼容回归：Matrix标题/排序/小计使用当前适配层支持的节点，不代表商业格式全集。 -->
+<Report ReportInfo.Name="真实SQL三层交叉表回归">
+  <Dictionary>
+    <SQLiteDataConnection Name="TestDb" ConnectionString="Data Source=:memory:">
+      <TableDataSource Name="Rows" SelectCommand="WITH source(ordinal, Parent, Middle, Child, Amount) AS (VALUES (1, 'B', 'X', 10, 1), (2, 'A', 'X', 2, 2), (3, 'B', 'Y', 2, 4), (4, 'B', 'X', 2, 8), (5, 'A', 'X', 10, 16), (6, 'A', 'Y', 10, 32)) SELECT Parent, Middle, Child, Amount, '固定' AS Fixed FROM source ORDER BY ordinal" />
+    </SQLiteDataConnection>
+  </Dictionary>
+  <ReportPage Name="RowPage" PaperWidth="210" PaperHeight="297" LeftMargin="10" RightMargin="10" TopMargin="10" BottomMargin="10">
+    <ReportTitleBand Name="RowTitle" Height="453.5424">
+      <MatrixObject Name="RowHierarchy" DataSource="Rows" Width="680.3136" Height="415.7472" ShowSubtotal="true" ShowRowTotal="true" ShowColumnTotal="true" TotalText="合计" SubtotalText="小计">
+        <MatrixRow Expression="[Rows.Parent]" Title="父组" Sort="None" />
+        <MatrixRow Expression="[Rows.Middle]" Title="子组" Sort="None" />
+        <MatrixRow Expression="[Rows.Child]" Title="编号" Sort="Ascending" />
+        <MatrixColumn Expression="[Rows.Fixed]" Sort="None" />
+        <MatrixCell Expression="[Rows.Amount]" AggregateFunction="Sum" />
+      </MatrixObject>
+    </ReportTitleBand>
+  </ReportPage>
+  <ReportPage Name="ColumnPage" PaperWidth="210" PaperHeight="297" LeftMargin="10" RightMargin="10" TopMargin="10" BottomMargin="10">
+    <ReportTitleBand Name="ColumnTitle" Height="226.7712">
+      <MatrixObject Name="ColumnHierarchy" DataSource="Rows" Width="680.3136" Height="151.1808" ShowColumnSubtotal="true" ShowRowTotal="true" ShowColumnTotal="true" TotalText="合计" ColumnSubtotalText="小计">
+        <MatrixRow Expression="[Rows.Fixed]" Title="项目" Sort="None" />
+        <MatrixColumn Expression="[Rows.Parent]" Sort="None" />
+        <MatrixColumn Expression="[Rows.Middle]" Sort="None" />
+        <MatrixColumn Expression="[Rows.Child]" Sort="Ascending" />
+        <MatrixCell Expression="[Rows.Amount]" AggregateFunction="Sum" />
+      </MatrixObject>
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

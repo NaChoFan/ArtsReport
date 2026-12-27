@@ -1,0 +1,155 @@
+<details class="@(TopLevel ? "property-section" : "property-sub-section data-source-editor")" data-property-category="@Category">
+    <summary>
+        <span>@Label</span>
+        <span class="property-badge @(Value.Count > 0 ? "active" : "muted")">@(Value.Count > 0 ? $"{Value.Count} 条" : "未设置")</span>
+    </summary>
+    <p class="property-hint">@(string.IsNullOrWhiteSpace(Hint) ? "满足条件时自动覆盖字体、颜色、边框或显隐；留空项保持原样，多条规则按从上到下顺序叠加。" : Hint)</p>
+    @if (!Enabled) { <small role="alert">此区域的条件样式暂不支持编辑；已有规则可删除或清空。</small> }
+    <div class="table-actions">
+        <button type="button" disabled="@(!Enabled)" @onclick="AddAsync">＋ 添加条件</button>
+        <button type="button" disabled="@(Value.Count == 0)" @onclick="ClearAsync">清空全部</button>
+    </div>
+    @foreach (int index in Enumerable.Range(0, Value.Count))
+    {
+        var format = Value[index];
+        var rules = Value;
+        var originalCondition = format.Condition;
+        <details class="property-sub-section data-source-editor" @key="index" open="@(string.IsNullOrWhiteSpace(format.Condition))">
+            <summary>
+                <span>条件 @(index + 1)：@(string.IsNullOrWhiteSpace(format.Condition) ? "未填写条件" : format.Condition)</span>
+            </summary>
+            <fieldset disabled="@(!Enabled)">
+                @if (UseExpressionEditor && Enabled)
+                {
+                    <ExpressionEditor @key="format" Label="触发条件（成立时生效）" Placeholder="例如 [数据源名.金额] > 100" Value="@format.Condition" DataSourceName="@DataSourceName" RequireBooleanSample="true"
+                        ContextDescription="@ContextDescription" MatrixConditionContext="@MatrixConditionContext" ValueChanged="text => CommitExpressionAsync((rules, format, index, originalCondition), text)" />
+                    <small class="property-hint">点击右侧 fx 可选字段和函数；条件须返回真/假（如 [金额] &gt; 0）。</small>
+                }
+                else
+                {
+                    <label>触发条件（成立时生效）<input value="@format.Condition" placeholder="例如 [数据源名.金额] > 100" @onchange="args => CommitAsync(index, nameof(ReportConditionalFormat.Condition), args)" /></label>
+                }
+                <div class="property-grid">
+                    <label>字体<input value="@format.FontFamily" @onchange="args => CommitAsync(index, nameof(ReportConditionalFormat.FontFamily), args)" placeholder="留空不改" /></label>
+                    <label>字号(pt)<input type="number" min="0.1" step="0.5" value="@format.FontSize" placeholder="留空不改" @onchange="args => CommitAsync(index, nameof(ReportConditionalFormat.FontSize), args)" /></label>
+                    <ColorEditor Label="前景色" Value="@format.Foreground" Changed="args => CommitAsync(index, nameof(ReportConditionalFormat.Foreground), args)" Placeholder="留空不改" />
+                    <ColorEditor Label="背景色" Value="@format.Background" Hint="条件样式仅支持改为其他颜色，不能清除原有背景为透明" Changed="args => CommitAsync(index, nameof(ReportConditionalFormat.Background), args)" Placeholder="留空不改" />
+                    <label title="保持原样=不改动；关闭=强制取消粗体">粗体<select value="@format.Bold" @onchange="args => CommitAsync(index, nameof(ReportConditionalFormat.Bold), args)"><option value="">保持原样</option><option value="True">开启</option><option value="False">关闭（取消加粗）</option></select></label>
+                    <label title="保持原样=不改动；关闭=强制取消斜体">斜体<select value="@format.Italic" @onchange="args => CommitAsync(index, nameof(ReportConditionalFormat.Italic), args)"><option value="">保持原样</option><option value="True">开启</option><option value="False">关闭（取消斜体）</option></select></label>
+                    <label>边线<select value="@format.BorderLines" @onchange="args => CommitAsync(index, nameof(ReportConditionalFormat.BorderLines), args)"><option value="">保持原样</option>@foreach (var border in Enum.GetValues<ReportBorderLines>()) { <option value="@border">@border</option> }@if (format.BorderLines is ReportBorderLines selected && !Enum.IsDefined(selected)) { <option value="@selected">@selected（导入组合）</option> }</select></label>
+                    <ColorEditor Label="边框颜色" Value="@format.BorderColor" Changed="args => CommitAsync(index, nameof(ReportConditionalFormat.BorderColor), args)" Placeholder="留空不改" />
+                    <label>边框宽(px)<input type="number" min="0" step="0.25" value="@format.BorderWidth" placeholder="留空不改" @onchange="args => CommitAsync(index, nameof(ReportConditionalFormat.BorderWidth), args)" /></label>
+                    @if (AllowHidden)
+                    {
+                        <label>对象可见性<select value="@format.Visible" @onchange="args => CommitAsync(index, nameof(ReportConditionalFormat.Visible), args)"><option value="">保持原样</option><option value="True">显示</option><option value="False">隐藏</option></select></label>
+                    }
+                </div>
+                <div class="table-actions">
+                    <button type="button" disabled="@(index == 0)" @onclick="() => MoveAsync(index, -1)">上移</button>
+                    <button type="button" disabled="@(index == Value.Count - 1)" @onclick="() => MoveAsync(index, 1)">下移</button>
+                </div>
+            </fieldset>
+            <div class="table-actions">
+                <button type="button" class="danger-button" @onclick="() => RemoveAsync(index)">删除条件</button>
+            </div>
+            @if (!AllowHidden && format.Visible == false) { <small role="alert">导入的隐藏覆盖尚未支持。</small><button type="button" disabled="@(!Enabled)" @onclick="() => CommitAsync(index, nameof(ReportConditionalFormat.Visible), new() { Value = string.Empty })">移除隐藏覆盖</button> }
+        </details>
+    }
+    @if (_error is not null) { <small role="alert">@_error</small> }
+</details>
+
+@code {
+    private string? _error;
+    /// <summary>区分组件级条件与单元格条件，不靠标签推断能力。</summary>
+    [Parameter] public string Label { get; set; } = "条件样式";
+    /// <summary>是否作为属性面板一级分组显示。</summary>
+    [Parameter] public bool TopLevel { get; set; }
+    /// <summary>所属属性面板分类键，默认归入外观。</summary>
+    [Parameter] public string? Category { get; set; } = "appearance";
+    /// <summary>组件级条件允许覆盖对象可见性，单元格保持默认false。</summary>
+    [Parameter] public bool AllowHidden { get; set; }
+    /// <summary>父模型的有序规则；编辑只发送独立副本。</summary>
+    [Parameter] public List<ReportConditionalFormat> Value { get; set; } = [];
+    /// <summary>当前上下文的表达式提示，不声称支持所有原生C#语法。</summary>
+    [Parameter] public string Hint { get; set; } = string.Empty;
+    /// <summary>表头及行标题不允许添加或修改，只提供清理导入规则。</summary>
+    [Parameter] public bool Enabled { get; set; } = true;
+    /// <summary>普通行条件可复用fx草稿/候选/显式样例；矩阵聚合角色默认不启用普通行试算。</summary>
+    [Parameter] public bool UseExpressionEditor { get; set; }
+    /// <summary>宿主明确提供的普通行源，不由条件组件猜测Matrix/Chart独立源。</summary>
+    [Parameter] public string? DataSourceName { get; set; }
+    /// <summary>随fx显示的上下文与试算边界说明，不用于隐式取数。</summary>
+    [Parameter] public string? ContextDescription { get; set; }
+    /// <summary>矩阵正文角色显式身份；默认null保持普通条件模式，不把Matrix数据源借给普通行试算。</summary>
+    [Parameter] public DesignerMatrixConditionContext? MatrixConditionContext { get; set; }
+    /// <summary>合法列表交给父级单一撤销事务。</summary>
+    [Parameter] public EventCallback<List<ReportConditionalFormat>> ValueChanged { get; set; }
+
+    /// <summary>fx迟到草稿只写原列表/物理规则及原条件版本；替换、移动、删除、改条件或禁用后拒绝。</summary>
+    private Task CommitExpressionAsync((List<ReportConditionalFormat> Rules, ReportConditionalFormat Rule, int Index, string Condition) origin, string text)
+    {
+        if (!Enabled || !ReferenceEquals(Value, origin.Rules) || origin.Index < 0 || origin.Index >= Value.Count
+            || !ReferenceEquals(Value[origin.Index], origin.Rule) || !string.Equals(origin.Rule.Condition, origin.Condition, StringComparison.Ordinal)) return Task.CompletedTask;
+        return CommitAsync(origin.Index, nameof(ReportConditionalFormat.Condition), new() { Value = text });
+    }
+
+    /// <summary>复制整个列表后更改单一字段；未知或非法输入不修改父模型。</summary>
+    private async Task CommitAsync(int index, string field, ChangeEventArgs args)
+    {
+        if (!Enabled || index < 0 || index >= Value.Count) return;
+        List<ReportConditionalFormat> copy = Value.Select(DesignerState.CloneConditionalFormat).ToList();
+        var item = copy[index]; string? text = Convert.ToString(args.Value)?.Trim();
+        if (string.IsNullOrEmpty(text)) text = null;
+        _error = null;
+        switch (field)
+        {
+            case nameof(ReportConditionalFormat.Condition): item.Condition = text ?? string.Empty; break;
+            case nameof(ReportConditionalFormat.FontFamily): item.FontFamily = text; break;
+            case nameof(ReportConditionalFormat.Foreground): item.Foreground = text; break;
+            case nameof(ReportConditionalFormat.Background): item.Background = text; break;
+            case nameof(ReportConditionalFormat.BorderColor): item.BorderColor = text; break;
+            case nameof(ReportConditionalFormat.FontSize):
+            case nameof(ReportConditionalFormat.BorderWidth):
+                double? number = null;
+                if (text is not null) { if (!double.TryParse(text, out double parsed)) { _error = "请输入合法数值，留空保持原样。"; return; } number = parsed; }
+                if (field == nameof(ReportConditionalFormat.FontSize)) item.FontSize = number; else item.BorderWidth = number;
+                break;
+            case nameof(ReportConditionalFormat.Bold):
+            case nameof(ReportConditionalFormat.Italic):
+            case nameof(ReportConditionalFormat.Visible):
+                bool? flag = null;
+                if (text is not null) { if (!bool.TryParse(text, out bool parsed)) { _error = "请选择保持原样、开启或关闭。"; return; } flag = parsed; }
+                if (field == nameof(ReportConditionalFormat.Bold)) item.Bold = flag;
+                else if (field == nameof(ReportConditionalFormat.Italic)) item.Italic = flag; else item.Visible = flag;
+                break;
+            case nameof(ReportConditionalFormat.BorderLines):
+                ReportBorderLines? lines = null;
+                if (text is not null) { if (!Enum.TryParse(text, out ReportBorderLines parsed)) { _error = "无效的条件边线。"; return; } lines = parsed; }
+                item.BorderLines = lines; break;
+            default: _error = "无效的条件选项。"; return;
+        }
+        await PublishAsync(copy);
+    }
+
+    /// <summary>统一校验后发送完整列表；清空可修复多个非法导入规则。</summary>
+    private async Task PublishAsync(List<ReportConditionalFormat> copy)
+    {
+        _error = copy.Select(item => item.GetValidationError(AllowHidden)).FirstOrDefault(error => error is not null);
+        if (_error is null) await ValueChanged.InvokeAsync(copy);
+    }
+    /// <summary>空条件是草稿，不执行；不随意植入绑定字段。</summary>
+    private Task AddAsync() => !Enabled ? Task.CompletedTask : PublishAsync(Value.Select(DesignerState.CloneConditionalFormat).Append(new()).ToList());
+    /// <summary>清除全部条件，不改基色和数字格式。</summary>
+    private Task ClearAsync() => PublishAsync([]);
+    /// <summary>只删除目标规则，剩余规则顺序保留。</summary>
+    private Task RemoveAsync(int index) => PublishAsync(Value.Where((_, position) => position != index).Select(DesignerState.CloneConditionalFormat).ToList());
+    /// <summary>顺序决定覆盖优先级，移动不改变规则内容。</summary>
+    private Task MoveAsync(int index, int delta)
+    {
+        int target = index + delta;
+        if (!Enabled || index < 0 || index >= Value.Count || target < 0 || target >= Value.Count) return Task.CompletedTask;
+        var copy = Value.Select(DesignerState.CloneConditionalFormat).ToList();
+        (copy[index], copy[target]) = (copy[target], copy[index]);
+        return PublishAsync(copy);
+    }
+}

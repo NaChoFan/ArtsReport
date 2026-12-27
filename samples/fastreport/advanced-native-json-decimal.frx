@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 人工原生结构回归样本：JSON业务数据必须遵守FRX字典声明的Decimal类型。 -->
+<Report ReportName="JSON Decimal">
+  <Dictionary>
+    <TableDataSource Name="Orders" ReferenceName="Orders" Enabled="true">
+      <Column Name="Amount" DataType="System.Decimal"/>
+    </TableDataSource>
+  </Dictionary>
+  <ReportPage Name="Page1">
+    <DataBand Name="Data1" Height="37.8" DataSource="Orders">
+      <TextObject Name="Amount1" Width="680.4" Height="37.8" Text="[Orders.Amount]"/>
+    </DataBand>
+  </ReportPage>
+</Report>

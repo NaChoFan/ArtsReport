@@ -1,0 +1,85 @@
+@inject DesignerState State
+@inject IJSRuntime JavaScript
+
+<dialog class="file-tools-dialog" aria-label="断打设置" @ref="_dialog">
+    <form method="dialog"><strong>断打设置</strong><button>取消</button></form>
+    <label>已印条数
+        <input type="number" min="0" step="1" required autofocus @bind="_skipRows" aria-describedby="skip-explanation" />
+    </label>
+    <p id="skip-explanation">跳过传入数据中已印的记录。只传了新增数据时填 0。</p>
+    <label>首张起印方式
+        <select @bind="_mode">
+            <option value="row">按纸面行号</option>
+            <option value="offset">按距纸顶毫米数</option>
+        </select>
+    </label>
+    @if (_mode == "row")
+    {
+        <label>纸面起始行（从 1 开始）<input type="number" min="1" step="1" required @bind="_startRow" /></label>
+        <label>行距（毫米）<input type="number" min="0" step="any" required @bind="_rowHeight" /></label>
+        <label>首行距纸顶（毫米）<input type="number" min="0" step="any" required @bind="_firstTop" /></label>
+    }
+    else
+    {
+        <label>起印点距纸顶（毫米）<input type="number" min="0" step="any" required @bind="_directTop" /></label>
+    }
+    <p>断打设置仅用于本次操作，不会写入模板。</p>
+    @if (_problem is not null)
+    {
+        <p class="designer-message error" role="alert">@_problem</p>
+    }
+    <div class="file-dialog-actions">
+        <button type="button" disabled="@State.IsBusy" @onclick="PreviewAsync">断打预览</button>
+    </div>
+</dialog>
+
+@code {
+    private ElementReference _dialog;
+    private string _mode = "row";
+    private int? _skipRows, _startRow;
+    private double? _firstTop, _directTop, _rowHeight;
+    private string? _problem;
+
+    /// <summary>只在用户确认后将本次的已印行数和定位参数交给预览面板。</summary>
+    [Parameter] public EventCallback<PrintContinuation> OnPreview { get; set; }
+
+    /// <summary>每次打开时从当前预览取已确认的值。取消时不修改预览、模板或导出链接。</summary>
+    /// <returns>打开浏览器模态设置窗口的任务。</returns>
+    internal async Task OpenAsync()
+    {
+        var current = State.Continuation;
+        var page = State.Report.Pages.FirstOrDefault(p => p.Visible);
+        var detail = page?.Bands.FirstOrDefault(b => b.Visible && b.Kind == ReportBandKind.Data);
+        _mode = current is { StartRow: null } ? "offset" : "row";
+        _skipRows = current?.SkipRows ?? 0;
+        _startRow = current?.StartRow ?? 1;
+        _rowHeight = current is { StartRow: not null } ? current.RowHeightMillimeters : detail?.Height;
+        _firstTop = current is { StartRow: not null } ? current.TopMillimeters : page?.Settings.TopMargin;
+        _directTop = current?.GetStartMillimeters() ?? page?.Settings.TopMargin;
+        _problem = null;
+        StateHasChanged();
+        await JavaScript.InvokeVoidAsync("artsReportFiles.showDialog", _dialog);
+    }
+
+    /// <summary>使用统一的断打参数校验，空行号不能被误作直接定位。无效输入时保留窗口和当前输出。</summary>
+    /// <returns>关闭设置窗口并请求断打预览的任务。</returns>
+    private async Task PreviewAsync()
+    {
+        bool byRow = _mode == "row";
+        double? top = byRow ? _firstTop : _directTop;
+        if (_skipRows is null || top is null || byRow && (_startRow is null || _rowHeight is null))
+        {
+            _problem = "请填写所有起印参数。";
+            return;
+        }
+        var continuation = new PrintContinuation
+        {
+            SkipRows = _skipRows.Value, StartRow = byRow ? _startRow : null,
+            TopMillimeters = top.Value, RowHeightMillimeters = byRow ? _rowHeight.GetValueOrDefault() : 0,
+        };
+        try { continuation.GetStartMillimeters(); }
+        catch (ArgumentOutOfRangeException error) { _problem = error.Message; return; }
+        await JavaScript.InvokeVoidAsync("artsReportFiles.closeWizard", _dialog);
+        await OnPreview.InvokeAsync(continuation);
+    }
+}

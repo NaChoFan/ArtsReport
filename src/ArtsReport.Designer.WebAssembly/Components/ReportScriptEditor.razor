@@ -1,0 +1,358 @@
+@using ArtsReport.Scripting
+@using ArtsReport.Scripting.LanguageService
+@inject DesignerState State
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+@{
+    ReportScriptAnalysis analysis = State.GetScriptAnalysis();
+    string scriptCode = State.Report.ScriptCode ?? string.Empty;
+    int unresolvedCount = analysis.EventUsages.Count(item => !item.IsResolved);
+}
+
+<section class="script-workspace" aria-label="报表 C# 脚本编辑器">
+    <header class="script-workspace-toolbar">
+        <div class="script-toolbar-group">
+            <button type="button" class="script-back-button" @onclick="CloseEditorAsync">← 返回画布</button>
+            <label class="script-method-picker">
+                <span>跳转方法</span>
+                <select aria-label="跳转脚本方法" value="@(State.FocusedScriptMethod ?? string.Empty)" @onchange="JumpToSelectedMethod">
+                    <option value="">@(analysis.Methods.Count == 0 ? "（暂无方法）" : $"共 {analysis.Methods.Count} 个方法…")</option>
+                    @foreach (ReportScriptMethodInfo method in analysis.Methods)
+                    {
+                        <option value="@method.Name">@method.Name (第 @method.StartLine 行)</option>
+                    }
+                </select>
+            </label>
+            <button type="button" class="script-hint-button" title="弹出报表组件、字段与 C# 成员智能提示 (Ctrl+Space)" @onclick="TriggerCompletionAsync">智能提示 (Ctrl+Space)</button>
+        </div>
+        <div class="script-toolbar-group">
+            <button type="button" class="script-template-button" aria-haspopup="dialog" title="按业务场景选择复选框条件或事件模板，实时预览 C# 代码后再插入" @onclick="OpenSnippetDialogAsync">＋ 插入代码模板…</button>
+        </div>
+    </header>
+
+    <div class="script-status-banner @(analysis.SyntaxIssues.Count > 0 ? "error" : analysis.RuleStatus.HasDisplayRules || analysis.RuleStatus.HasRowAppearanceRules || analysis.RuleStatus.HasImageCacheRules ? "ok" : "info")" role="status">
+        <span class="script-status-pill">
+            @if (analysis.SyntaxIssues.Count > 0)
+            {
+                <text>语法错误 @analysis.SyntaxIssues.Count</text>
+            }
+            else if (analysis.RuleStatus.HasDisplayRules || analysis.RuleStatus.HasRowAppearanceRules || analysis.RuleStatus.HasImageCacheRules)
+            {
+                <text>预览已识别</text>
+            }
+            else
+            {
+                <text>语法正常</text>
+            }
+        </span>
+        <span class="script-status-text">@analysis.RuleStatus.Summary</span>
+        @if (unresolvedCount > 0)
+        {
+            <span class="script-status-warn">存在 @unresolvedCount 处未定义事件方法</span>
+        }
+    </div>
+
+    <div class="script-workspace-body">
+        <div class="script-code-pane">
+            <div @ref="_editorHost"
+                 class="script-cm-host"
+                 data-script-editor="@(_useFallbackTextarea ? "fallback" : "codemirror")"
+                 aria-label="报表 C# 脚本源码"
+                 hidden="@_useFallbackTextarea"></div>
+            @if (_useFallbackTextarea)
+            {
+                <textarea class="script-code-textarea"
+                          aria-label="报表 C# 脚本源码"
+                          spellcheck="false"
+                          wrap="off"
+                          value="@scriptCode"
+                          @oninput="OnFallbackScriptInput"
+                          placeholder="@EditorPlaceholder"></textarea>
+            }
+        </div>
+
+        <aside class="script-outline-pane" aria-label="事件绑定与语法诊断">
+            <section class="script-outline-section">
+                <h3>事件绑定（@analysis.EventUsages.Count）</h3>
+                @if (analysis.EventUsages.Count == 0)
+                {
+                    <p class="script-outline-empty">尚未绑定组件、报表带或报表级事件。可在右侧属性面板「脚本」页签或上方按钮快速创建。</p>
+                }
+                else
+                {
+                    <ul class="script-usage-list">
+                        @foreach (ReportScriptEventUsage usage in analysis.EventUsages)
+                        {
+                            <li class="@(usage.IsResolved ? "resolved" : "missing") @(usage.HandlerName == State.FocusedScriptMethod ? "active" : null)">
+                                <div class="script-usage-header">
+                                    <button type="button" class="script-usage-target" title="在属性面板选中该对象" @onclick="() => State.SelectScriptEventOwner(usage)">
+                                        <strong>@usage.OwnerName</strong><small>.@usage.EventName</small>
+                                    </button>
+                                    <button type="button" class="script-usage-canvas" title="切回画布定位该对象" @onclick="() => SelectEventOwnerAndCloseAsync(usage)">画布</button>
+                                </div>
+                                <div class="script-usage-handler">
+                                    @if (usage.IsResolved)
+                                    {
+                                        <button type="button" class="script-jump-link" title="跳转到方法定义" @onclick="() => State.OpenScriptEditor(usage.HandlerName)">
+                                            <code>@usage.HandlerName</code>
+                                            <span>第 @usage.MethodStartLine 行</span>
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <code class="missing-method">@usage.HandlerName</code>
+                                        <button type="button" class="script-create-missing" @onclick="() => CreateMissingMethod(usage)">补全方法</button>
+                                    }
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+
+            @if (analysis.SyntaxIssues.Count > 0)
+            {
+                <section class="script-outline-section">
+                    <h3>C# 语法诊断（@analysis.SyntaxIssues.Count）</h3>
+                    <ul class="script-issue-list">
+                        @foreach (ReportScriptSyntaxIssue issue in analysis.SyntaxIssues)
+                        {
+                            <li>
+                                <button type="button" @onclick="() => State.FocusScriptRange(issue.StartOffset, Math.Max(1, issue.EndOffset - issue.StartOffset), issue.Line)">
+                                    <code>@issue.Code</code>
+                                    <span>第 @issue.Line 行第 @issue.Column 列：@issue.Message</span>
+                                </button>
+                            </li>
+                        }
+                    </ul>
+                </section>
+            }
+
+            <section class="script-outline-section">
+                <h3>脚本方法（@analysis.Methods.Count）</h3>
+                @if (analysis.Methods.Count == 0)
+                {
+                    <p class="script-outline-empty">脚本中尚未定义方法。</p>
+                }
+                else
+                {
+                    <ul class="script-method-list">
+                        @foreach (ReportScriptMethodInfo method in analysis.Methods)
+                        {
+                            <li class="@(method.Name == State.FocusedScriptMethod ? "active" : null)">
+                                <button type="button" @onclick="() => State.FocusScriptRange(method.StartOffset, method.EndOffset - method.StartOffset, method.StartLine, method.Name)">
+                                    <code>@method.Name</code>
+                                    <small>L@method.StartLine–@method.EndLine</small>
+                                </button>
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+        </aside>
+    </div>
+    <ScriptSnippetDialog @ref="_snippetDialog" />
+</section>
+
+@code {
+    private const string EditorPlaceholder = "在此查看或编辑 ArtsReport C# 报表脚本（ReportScript）…\n支持 C# 语法高亮、输入 . 或 \" 或按 Ctrl+Space 弹出报表组件与字段智能提示。";
+
+    private ElementReference _editorHost;
+    private ScriptSnippetDialog? _snippetDialog;
+    private DotNetObjectReference<ReportScriptEditor>? _dotNetRef;
+    private bool _mounted;
+    private bool _useFallbackTextarea;
+    private int _appliedFocusVersion;
+    private string _lastSyncedCode = string.Empty;
+    private string _lastDiagnosticSignature = string.Empty;
+
+    private sealed record MountOutcome(string? Mode);
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        State.Changed += HandleStateChanged;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        State.Changed -= HandleStateChanged;
+        if (_mounted && !_useFallbackTextarea)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("artsReportScriptEditor.dispose", _editorHost);
+            }
+            catch (JSException) { /* 非浏览器静态渲染测试无需清理 JS。 */ }
+            catch (ObjectDisposedException) { /* 运行时关闭时忽略。 */ }
+        }
+        _dotNetRef?.Dispose();
+        _dotNetRef = null;
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        string currentCode = State.Report.ScriptCode ?? string.Empty;
+        ReportScriptAnalysis analysis = State.GetScriptAnalysis();
+
+        if (!_mounted)
+        {
+            _mounted = true;
+            _dotNetRef = DotNetObjectReference.Create(this);
+            try
+            {
+                MountOutcome? outcome = await JS.InvokeAsync<MountOutcome>(
+                    "artsReportScriptEditor.mount",
+                    _editorHost,
+                    _dotNetRef,
+                    currentCode,
+                    EditorPlaceholder,
+                    analysis.SyntaxIssues);
+                _lastSyncedCode = currentCode;
+                _lastDiagnosticSignature = BuildDiagnosticSignature(analysis.SyntaxIssues);
+                if (outcome is null || !string.Equals(outcome.Mode, "codemirror", StringComparison.Ordinal))
+                {
+                    _useFallbackTextarea = true;
+                    StateHasChanged();
+                    return;
+                }
+            }
+            catch (JSException)
+            {
+                // 非浏览器静态渲染或未加载 CodeMirror 脚本时安全回退。
+                return;
+            }
+        }
+
+        if (_useFallbackTextarea) return;
+
+        if (!string.Equals(_lastSyncedCode, currentCode, StringComparison.Ordinal))
+        {
+            _lastSyncedCode = currentCode;
+            try
+            {
+                await JS.InvokeVoidAsync("artsReportScriptEditor.setValue", _editorHost, currentCode);
+            }
+            catch (JSException) { /* 忽略静态渲染环境异常。 */ }
+        }
+
+        string signature = BuildDiagnosticSignature(analysis.SyntaxIssues);
+        if (!string.Equals(_lastDiagnosticSignature, signature, StringComparison.Ordinal))
+        {
+            _lastDiagnosticSignature = signature;
+            try
+            {
+                await JS.InvokeVoidAsync("artsReportScriptEditor.setDiagnostics", _editorHost, analysis.SyntaxIssues);
+            }
+            catch (JSException) { /* 忽略静态渲染环境异常。 */ }
+        }
+
+        if (State.ScriptFocusVersion != _appliedFocusVersion && State.ScriptSelectionStart is int start)
+        {
+            _appliedFocusVersion = State.ScriptFocusVersion;
+            int length = State.ScriptSelectionLength ?? 0;
+            try
+            {
+                await JS.InvokeVoidAsync("artsReportScriptEditor.focusRange", _editorHost, start, length);
+            }
+            catch (JSException) { /* 非浏览器静态渲染测试无需 JS 滚动。 */ }
+        }
+    }
+
+    /// <summary>供 CodeMirror 6 补全插件回调，查询当前报表脚本光标位置的本地智能提示。</summary>
+    [JSInvokable]
+    public Task<ReportScriptCompletionResult> RequestCompletionsAsync(string code, int cursorOffset, bool explicitTrigger)
+    {
+        return State.GetScriptCompletionsAsync(code ?? string.Empty, cursorOffset, explicitTrigger);
+    }
+
+    /// <summary>供 CodeMirror 6 悬浮提示插件回调，查询当前悬停符号的报表与类型说明。</summary>
+    [JSInvokable]
+    public Task<ReportScriptHoverInfo?> RequestHoverAsync(string code, int cursorOffset)
+    {
+        return State.GetScriptHoverAsync(code ?? string.Empty, cursorOffset);
+    }
+
+    /// <summary>接收 CodeMirror 6 防抖后的脚本文本变更并写回设计器状态。</summary>
+    [JSInvokable]
+    public Task OnEditorContentChangedAsync(string nextCode)
+    {
+        string normalized = nextCode ?? string.Empty;
+        _lastSyncedCode = normalized;
+        State.UpdateReportScriptCode(normalized);
+        return Task.CompletedTask;
+    }
+
+    private void HandleStateChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private void OnFallbackScriptInput(ChangeEventArgs eventArgs)
+    {
+        State.UpdateReportScriptCode(Convert.ToString(eventArgs.Value) ?? string.Empty);
+    }
+
+    private async Task CloseEditorAsync()
+    {
+        await FlushEditorAsync();
+        State.CloseScriptEditor();
+    }
+
+    private async Task SelectEventOwnerAndCloseAsync(ReportScriptEventUsage usage)
+    {
+        await FlushEditorAsync();
+        State.SelectScriptEventOwner(usage, switchToCanvas: true);
+    }
+
+    private async Task TriggerCompletionAsync()
+    {
+        if (_useFallbackTextarea) return;
+        try
+        {
+            await JS.InvokeVoidAsync("artsReportScriptEditor.triggerCompletion", _editorHost);
+        }
+        catch (JSException) { /* 非浏览器测试忽略。 */ }
+    }
+
+    private async Task FlushEditorAsync()
+    {
+        if (!_mounted || _useFallbackTextarea) return;
+        try
+        {
+            await JS.InvokeVoidAsync("artsReportScriptEditor.flush", _editorHost);
+        }
+        catch (JSException) { /* 非浏览器测试忽略。 */ }
+    }
+
+    private void JumpToSelectedMethod(ChangeEventArgs eventArgs)
+    {
+        string? name = Convert.ToString(eventArgs.Value);
+        if (!string.IsNullOrWhiteSpace(name)) State.OpenScriptEditor(name);
+    }
+
+    private async Task OpenSnippetDialogAsync()
+    {
+        await FlushEditorAsync();
+        if (_snippetDialog is not null) await _snippetDialog.OpenAsync();
+    }
+
+    private void CreateMissingMethod(ReportScriptEventUsage usage)
+    {
+        ReportScriptEditResult edit = ReportScriptInspector.EnsureEventHandler(
+            State.Report.ScriptCode,
+            usage.HandlerName,
+            ReportScriptSnippetKind.EmptyEventHandler);
+        if (edit.Inserted)
+        {
+            State.UpdateReportScriptCode(edit.ScriptCode);
+        }
+        State.FocusScriptRange(edit.SelectionStart, edit.SelectionLength, edit.StartLine, edit.HandlerName);
+    }
+
+    private static string BuildDiagnosticSignature(IReadOnlyList<ReportScriptSyntaxIssue> issues)
+    {
+        if (issues.Count == 0) return string.Empty;
+        return string.Join("|", issues.Select(issue => $"{issue.Code}:{issue.StartOffset}-{issue.EndOffset}:{issue.Message}"));
+    }
+}

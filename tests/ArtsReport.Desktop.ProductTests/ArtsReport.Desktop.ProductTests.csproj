@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net8.0-windows</TargetFramework><UseWPF>true</UseWPF><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../src/ArtsReport.Wpf/ArtsReport.Wpf.csproj" /></ItemGroup>
+  <ItemGroup>
+    <None Update="Samples/LegacyReceipt.frx" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../src/ArtsReport.DesktopHost/Protocol/*.cs" Link="Protocol/%(Filename)%(Extension)" />
+    <Compile Include="../ArtsReport.WinForms.ProductTests/Preview/RefreshRegistryChecks.cs" Link="Preview/RefreshRegistryChecks.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="跨两轴单元格的原值归属">
+  <ReportPage Name="Page1" PaperWidth="50" PaperHeight="100" LeftMargin="0" RightMargin="0" TopMargin="0" BottomMargin="0">
+    <DataBand Name="Data1" Height="151.2">
+      <TableObject Name="Values" Width="378" Height="151.2" CanBreak="true" FixedRows="0" FixedColumns="0" RepeatHeaders="false" Layout="AcrossThenDown">
+        <TableColumn Width="189"/><TableColumn Width="189"/>
+        <TableRow Height="37.8"><TableCell Name="Amount" Text="[Parameters.Amount]" RowSpan="4" ColSpan="2" CanBreak="false" Format="Number" Format.UseLocale="false" Format.DecimalDigits="1" Format.DecimalSeparator="." Format.GroupSeparator=""/><TableCell Text="覆盖格0"/></TableRow>
+        <TableRow Height="37.8"><TableCell Text="覆盖格1"/><TableCell Text="覆盖格2"/></TableRow>
+        <TableRow Height="37.8" PageBreak="true"><TableCell Text="覆盖格3"/><TableCell Text="覆盖格4"/></TableRow>
+        <TableRow Height="37.8"><TableCell Text="覆盖格5"/><TableCell Text="覆盖格6"/></TableRow>
+      </TableObject>
+    </DataBand>
+  </ReportPage>
+</Report>

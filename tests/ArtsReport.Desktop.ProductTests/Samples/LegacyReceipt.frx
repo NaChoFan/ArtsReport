@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report>
+  <Dictionary>
+    <TableDataSource Name="Entries" ReferenceName="ds.Items" Enabled="true">
+      <Column Name="Product" DataType="System.String"/>
+      <Column Name="Amount" DataType="System.Int32"/>
+    </TableDataSource>
+  </Dictionary>
+  <ReportPage Name="Page1" PaperWidth="50.8" PaperHeight="25.4" LeftMargin="0" RightMargin="0" TopMargin="0" BottomMargin="0">
+    <DataBand Name="Rows" Height="28" Width="190" DataSource="Entries">
+      <TextObject Name="ItemLabel" Text="[Entries.Product]" Width="90" Height="25"/>
+      <TextObject Name="Price" Text="[Entries.Amount]" Left="92" Width="68" Height="25"/>
+    </DataBand>
+  </ReportPage>
+  <ReportPage Name="Page2" PaperWidth="25.4" PaperHeight="50.8" LeftMargin="0" RightMargin="0" TopMargin="0" BottomMargin="0">
+    <ReportTitleBand Name="Title" Height="25">
+      <TextObject Name="Tail" Text="END" Width="90" Height="25"/>
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

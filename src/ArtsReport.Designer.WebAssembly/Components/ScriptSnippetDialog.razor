@@ -1,0 +1,291 @@
+@using ArtsReport.Scripting
+@inject DesignerState State
+@inject IJSRuntime JS
+
+@{
+    IReadOnlyList<string> fields = State.GetAvailableQualifiedFields();
+    IReadOnlyList<(CheckBoxObject Component, string BandName)> checkBoxes = State.GetAvailableCheckBoxes();
+    bool needsField = _kind != ReportScriptSnippetKind.EmptyEventHandler;
+    bool needsSecondary = _kind is ReportScriptSnippetKind.MutualCheckBoxPair or ReportScriptSnippetKind.SwitchCheckBoxGroup;
+    string previewCode = ReportScriptInspector.PreviewEventHandler(
+        _handlerName,
+        _kind,
+        string.IsNullOrWhiteSpace(_fieldPath) ? fields.FirstOrDefault() : _fieldPath,
+        _primaryCheckBox,
+        needsSecondary ? _secondaryCheckBox : null,
+        _matchValue);
+    CheckBoxObject? selectedPrimaryObject = checkBoxes.FirstOrDefault(item => string.Equals(item.Component.Name, _primaryCheckBox, StringComparison.Ordinal)).Component;
+    string existingPrimaryBinding = selectedPrimaryObject is null
+        ? string.Empty
+        : DesignerState.GetComponentScriptEventCode(selectedPrimaryObject, "BeforePrint").Trim();
+}
+
+<dialog class="file-tools-dialog script-snippet-dialog" aria-label="插入脚本代码模板" @ref="_dialog">
+    <header class="rs-header">
+        <div class="rs-title-group">
+            <DesignerIcon Name="code" />
+            <strong>插入脚本代码模板</strong>
+            <span class="rs-report-badge">所见即所得 · 预览后插入</span>
+        </div>
+        <button type="button" class="rs-close-button" aria-label="关闭代码模板向导" @onclick="CloseAsync">×</button>
+    </header>
+
+    <div class="ss-body">
+        <aside class="ss-catalog" aria-label="选择代码模板场景">
+            <strong class="ss-catalog-title">选择要实现的场景</strong>
+            @foreach (SnippetCard card in Catalog)
+            {
+                bool active = _kind == card.Kind;
+                <button type="button" class="ss-card @(active ? "active" : null)" @onclick="() => SelectKind(card.Kind)">
+                    <div class="ss-card-top">
+                        <strong>@card.Title</strong>
+                        <span class="ss-card-tag @(card.ReadOnlySupported ? "ok" : "custom")">@(card.ReadOnlySupported ? "预览自动生效" : "自定义逻辑")</span>
+                    </div>
+                    <p>@card.Summary</p>
+                    <small>例：@card.Example</small>
+                </button>
+            }
+        </aside>
+
+        <div class="ss-workspace">
+            <section class="ss-config" aria-label="模板参数设置">
+                <div class="ss-config-intro">
+                    <strong>@ActiveCard.Title</strong>
+                    <p>@ActiveCard.Detail</p>
+                </div>
+
+                <div class="rs-form-grid">
+                    @if (needsField)
+                    {
+                        <label class="rs-field">
+                            <span>判断字段（数据源.字段）</span>
+                            @if (fields.Count > 0)
+                            {
+                                <select aria-label="模板判断字段" @bind="_fieldPath">
+                                    @foreach (string field in fields)
+                                    {
+                                        <option value="@field">@field</option>
+                                    }
+                                </select>
+                            }
+                            else
+                            {
+                                <input aria-label="模板判断字段" @bind="_fieldPath" @bind:event="oninput" placeholder="例如：数据源.字段名" />
+                            }
+                        </label>
+                        <label class="rs-field">
+                            <span>匹配值（字段等于该值时勾选）</span>
+                            <input aria-label="模板匹配值" @bind="_matchValue" @bind:event="oninput" placeholder="@ActiveCard.MatchPlaceholder" />
+                        </label>
+                        <label class="rs-field">
+                            <span>@(needsSecondary ? "主复选框（匹配时勾选）" : "目标复选框")</span>
+                            @if (checkBoxes.Count > 0)
+                            {
+                                <select aria-label="主复选框" value="@_primaryCheckBox" @onchange="OnPrimaryCheckBoxChanged">
+                                    @foreach (var item in checkBoxes)
+                                    {
+                                        <option value="@item.Component.Name">@FormatCheckBoxOption(item.Component, item.BandName)</option>
+                                    }
+                                </select>
+                            }
+                            else
+                            {
+                                <input aria-label="主复选框" @bind="_primaryCheckBox" @bind:event="oninput" placeholder="例如：CheckBox1" />
+                            }
+                        </label>
+                        @if (needsSecondary)
+                        {
+                            <label class="rs-field">
+                                <span>@(_kind == ReportScriptSnippetKind.MutualCheckBoxPair ? "互斥复选框（不匹配时勾选）" : "默认兜底复选框（default 分支）")</span>
+                                @if (checkBoxes.Count > 1)
+                                {
+                                    <select aria-label="次复选框" @bind="_secondaryCheckBox">
+                                        @foreach (var item in checkBoxes)
+                                        {
+                                            <option value="@item.Component.Name">@FormatCheckBoxOption(item.Component, item.BandName)</option>
+                                        }
+                                    </select>
+                                }
+                                else
+                                {
+                                    <input aria-label="次复选框" @bind="_secondaryCheckBox" @bind:event="oninput" placeholder="例如：CheckBox2" />
+                                }
+                            </label>
+                        }
+                    }
+
+                    <label class="rs-field @(needsField && !needsSecondary ? string.Empty : "rs-span-2")">
+                        <span>生成的事件方法名</span>
+                        <input aria-label="生成的事件方法名" @bind="_handlerName" @bind:event="oninput" placeholder="例如：CheckBox1_BeforePrint" />
+                    </label>
+                </div>
+
+                @if (needsField && selectedPrimaryObject is not null)
+                {
+                    <label class="ss-bind-toggle">
+                        <input type="checkbox" @bind="_bindBeforePrint" />
+                        <span>自动将 <strong>@selectedPrimaryObject.Name</strong> 的 <code>BeforePrint</code> 事件绑定到此方法</span>
+                    </label>
+                    @if (_bindBeforePrint && !string.IsNullOrWhiteSpace(existingPrimaryBinding))
+                    {
+                        <p class="ss-bind-warn">提示：@selectedPrimaryObject.Name 当前已绑定 <code>@existingPrimaryBinding</code>，确认插入后将改绑为新方法（可 Ctrl+Z 撤销）。</p>
+                    }
+                }
+            </section>
+
+            <section class="ss-preview" aria-label="即将插入的 C# 代码预览">
+                <div class="ss-preview-head">
+                    <strong>即将插入的 C# 代码预览</strong>
+                    <small>插入后可直接继续微调</small>
+                </div>
+                <pre><code>@previewCode</code></pre>
+            </section>
+        </div>
+    </div>
+
+    <footer class="rs-footer">
+        <small>插入后自动定位到新方法并高亮显示，支持 Ctrl+Z 一步撤销。</small>
+        <div class="ss-footer-actions">
+            <button type="button" @onclick="CloseAsync">取消</button>
+            <button type="button" class="rs-done-button" @onclick="InsertAsync">插入到脚本</button>
+        </div>
+    </footer>
+</dialog>
+
+@code {
+    private sealed record SnippetCard(
+        ReportScriptSnippetKind Kind,
+        string Title,
+        string Summary,
+        string Example,
+        string Detail,
+        string MatchPlaceholder,
+        bool ReadOnlySupported);
+
+    private static readonly IReadOnlyList<SnippetCard> Catalog =
+    [
+        new(
+            ReportScriptSnippetKind.SingleCheckBox,
+            "单复选框条件勾选",
+            "字段等于指定值时自动勾选",
+            "字段 == \"已审核\" → 勾选目标复选框",
+            "读取字段值并去除首尾空白，与指定值一致时勾选目标复选框，否则取消勾选。满足内置只读显示规则，设计器预览可直接生效。",
+            "例如：是 / 已审核 / 1",
+            true),
+        new(
+            ReportScriptSnippetKind.MutualCheckBoxPair,
+            "两个复选框互斥二选一",
+            "按字段值在两个选项中勾选其一",
+            "字段 == \"是\" → 勾主项不勾次项",
+            "主复选框在字段等于匹配值时勾选，互斥复选框在不等时勾选，两者始终互斥。适合是/否、启用/停用、开/关等成对选项。",
+            "例如：是 / 启用 / A",
+            true),
+        new(
+            ReportScriptSnippetKind.SwitchCheckBoxGroup,
+            "多复选框分支选择 (switch)",
+            "按多个枚举值分支勾选并兜底",
+            "类型 == \"A\" / \"B\" / 未命中走默认项",
+            "先清空整组复选框，再按 switch 分支勾选对应项，未命中时走 default 默认项；插入后可按需继续追加 case 分支。",
+            "例如：类型A / 待处理",
+            true),
+        new(
+            ReportScriptSnippetKind.EmptyEventHandler,
+            "空白事件方法骨架",
+            "仅插入标准事件签名用于手写 C#",
+            "动态文本、样式控制或自定义条件逻辑",
+            "在 ReportScript 类中追加标准 private void 方法(object sender, EventArgs e) 骨架，适合手写自定义逻辑。",
+            string.Empty,
+            false),
+    ];
+
+    private ElementReference _dialog;
+    private ReportScriptSnippetKind _kind = ReportScriptSnippetKind.MutualCheckBoxPair;
+    private string _fieldPath = string.Empty;
+    private string _matchValue = string.Empty;
+    private string _primaryCheckBox = "CheckBox1";
+    private string _secondaryCheckBox = "CheckBox2";
+    private string _handlerName = string.Empty;
+    private bool _bindBeforePrint = true;
+
+    private SnippetCard ActiveCard => Catalog.First(card => card.Kind == _kind);
+
+    /// <summary>打开「插入脚本代码模板」向导弹窗，按当前选中的组件与报表字段自动预填合理默认值。</summary>
+    internal async Task OpenAsync()
+    {
+        IReadOnlyList<string> fields = State.GetAvailableQualifiedFields();
+        IReadOnlyList<(CheckBoxObject Component, string BandName)> boxes = State.GetAvailableCheckBoxes();
+        ReportComponent? active = State.SelectedCellObject ?? State.SelectedComponent;
+
+        if (string.IsNullOrWhiteSpace(_fieldPath) || !fields.Contains(_fieldPath, StringComparer.Ordinal))
+            _fieldPath = fields.FirstOrDefault() ?? "数据源.字段名";
+
+        if (active is CheckBoxObject selectedBox && !string.IsNullOrWhiteSpace(selectedBox.Name))
+        {
+            _primaryCheckBox = selectedBox.Name;
+            _secondaryCheckBox = boxes.FirstOrDefault(item => !string.Equals(item.Component.Name, selectedBox.Name, StringComparison.Ordinal)).Component?.Name ?? "CheckBox2";
+        }
+        else if (boxes.Count > 0)
+        {
+            _primaryCheckBox = boxes[0].Component.Name;
+            _secondaryCheckBox = boxes.Count > 1 ? boxes[1].Component.Name : "CheckBox2";
+        }
+
+        _bindBeforePrint = boxes.Count > 0;
+        RefreshSuggestedHandlerName();
+        StateHasChanged();
+        await JS.InvokeVoidAsync("artsReportFiles.showDialog", _dialog);
+    }
+
+    /// <summary>关闭模板向导弹窗。</summary>
+    internal async Task CloseAsync()
+    {
+        await JS.InvokeVoidAsync("artsReportFiles.closeWizard", _dialog);
+    }
+
+    private void SelectKind(ReportScriptSnippetKind kind)
+    {
+        _kind = kind;
+        RefreshSuggestedHandlerName();
+    }
+
+    private void OnPrimaryCheckBoxChanged(ChangeEventArgs args)
+    {
+        _primaryCheckBox = Convert.ToString(args.Value) ?? "CheckBox1";
+        if (string.Equals(_primaryCheckBox, _secondaryCheckBox, StringComparison.Ordinal))
+        {
+            string? sibling = State.GetAvailableCheckBoxes()
+                .FirstOrDefault(item => !string.Equals(item.Component.Name, _primaryCheckBox, StringComparison.Ordinal))
+                .Component?.Name;
+            if (!string.IsNullOrWhiteSpace(sibling)) _secondaryCheckBox = sibling;
+        }
+        RefreshSuggestedHandlerName();
+    }
+
+    private void RefreshSuggestedHandlerName()
+    {
+        string? owner = _kind == ReportScriptSnippetKind.EmptyEventHandler
+            ? (State.SelectedCellObject ?? State.SelectedComponent)?.Name ?? State.SelectedBand?.Name
+            : _primaryCheckBox;
+        _handlerName = State.BuildSuggestedScriptHandlerName(_kind, owner);
+    }
+
+    private async Task InsertAsync()
+    {
+        bool needsSecondary = _kind is ReportScriptSnippetKind.MutualCheckBoxPair or ReportScriptSnippetKind.SwitchCheckBoxGroup;
+        State.InsertScriptTemplate(
+            _kind,
+            _handlerName,
+            string.IsNullOrWhiteSpace(_fieldPath) ? null : _fieldPath,
+            _primaryCheckBox,
+            needsSecondary ? _secondaryCheckBox : null,
+            string.IsNullOrWhiteSpace(_matchValue) ? null : _matchValue,
+            _bindBeforePrint);
+        await CloseAsync();
+    }
+
+    private static string FormatCheckBoxOption(CheckBoxObject box, string bandName)
+    {
+        string text = string.IsNullOrWhiteSpace(box.Text) ? string.Empty : $" · {box.Text.Trim()}";
+        return $"{box.Name}{text}（{bandName}）";
+    }
+}

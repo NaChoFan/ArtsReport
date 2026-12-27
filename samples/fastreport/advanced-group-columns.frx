@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="分组 DataBand 分栏样本">
+  <Dictionary>
+    <BusinessObjectDataSource Name="Orders" Alias="Orders" ReferenceName="Orders">
+      <Column Name="Category" DataType="System.String" />
+      <Column Name="Name" DataType="System.String" />
+    </BusinessObjectDataSource>
+  </Dictionary>
+  <ReportPage Name="Page1" PaperWidth="100" PaperHeight="50" LeftMargin="0" RightMargin="0" TopMargin="0" BottomMargin="0">
+    <GroupHeaderBand Name="CategoryHeader" Height="18.9" Condition="[Orders.Category]" RepeatOnEveryPage="true">
+      <TextObject Name="CategoryText" Left="0" Top="0" Width="377.952" Height="18.9" Text="[Orders.Category]" />
+      <DataBand Name="OrdersData" Height="18.9" DataSource="Orders" Columns.Count="2" Columns.Width="188.976" Columns.Layout="AcrossThenDown">
+        <TextObject Name="OrderText" Left="0" Top="0" Width="188.976" Height="18.9" Text="[Orders.Name]" />
+      </DataBand>
+      <GroupFooterBand Name="CategoryFooter" Height="18.9">
+        <TextObject Name="CategoryCount" Left="0" Top="0" Width="188.976" Height="18.9" Text="[Count()]" />
+      </GroupFooterBand>
+    </GroupHeaderBand>
+    <ReportSummaryBand Name="Summary1" Height="18.9">
+      <TextObject Name="SummaryText" Left="0" Top="0" Width="188.976" Height="18.9" Text="结束" />
+    </ReportSummaryBand>
+  </ReportPage>
+</Report>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 固定构造回归：只映射实际bool，真假文字与Excel码独立，不强转字符串或数字。 -->
+<Report><ReportPage Name="Page1"><DataBand Name="Rows" DataSource="Rows" Height="75.6">
+  <TextObject Name="Active" Width="151.2" Height="37.8" Text="[Rows.Active]" Format="Boolean" Format.TrueText="启用" Format.FalseText="停用" />
+  <TableObject Name="Status" Top="37.8" Width="151.2" Height="37.8"><TableColumn Width="151.2"/><TableRow Height="37.8"><TableCell Name="StatusValue" Text="[Rows.Active]" Format="Boolean" Format.TrueText="是" Format.FalseText="否"/></TableRow></TableObject>
+</DataBand></ReportPage></Report>

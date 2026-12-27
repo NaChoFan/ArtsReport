@@ -1,0 +1,55 @@
+<details class="vcard-editor">
+    <summary>生成 vCard 名片二维码</summary>
+    <label>名片版本<select @bind="_draft.Version">
+        <option value="V30">vCard 3.0</option>
+        <option value="V40">vCard 4.0</option>
+    </select></label>
+    <label>显示姓名<input @bind="_draft.FormattedName" maxlength="128" /></label>
+    <label>姓<input @bind="_draft.LastName" maxlength="64" /></label>
+    <label>名<input @bind="_draft.FirstName" maxlength="64" /></label>
+    <label>单位<input @bind="_draft.Organization" maxlength="128" /></label>
+    <label>职务<input @bind="_draft.Title" maxlength="128" /></label>
+    <label>手机<input type="tel" @bind="_draft.Phone" maxlength="64" /></label>
+    <label>电子邮箱<input @bind="_draft.Email" maxlength="254" /></label>
+    <label>网址<input @bind="_draft.Url" maxlength="256" /></label>
+    <label>国家或地区<input @bind="_draft.Country" maxlength="64" /></label>
+    <label>城市<input @bind="_draft.City" maxlength="64" /></label>
+    <label>街道<input @bind="_draft.Street" maxlength="256" /></label>
+    <label>邮编<input @bind="_draft.PostalCode" maxlength="32" /></label>
+    <label>备注<textarea @bind="_draft.Note" maxlength="800"></textarea></label>
+    @if (!string.IsNullOrWhiteSpace(Barcode.Expression))
+    {
+        <small>当前使用动态表达式。如需静态名片，请先移除表达式。</small>
+    }
+    else
+    {
+        <small>写入后将替换条码值并隐藏码下文字。名片信息会保存在模板中。</small>
+        <button type="button" @onclick="ApplyAsync">写入名片</button>
+    }
+    @if (_error is not null) { <p role="alert">@_error</p> }
+</details>
+
+@code {
+    /// <summary>当前二维码的纠错等级用于预检容量，不直接修改设计器模型。</summary>
+    [Parameter, EditorRequired]
+    public BarcodeObject Barcode { get; set; } = default!;
+
+    /// <summary>通知属性面板在统一撤销事务中写入已验证的名片文本。</summary>
+    [Parameter, EditorRequired]
+    public EventCallback<string> ValueChanged { get; set; }
+
+    private readonly VCardPayloadBuilder _draft = new();
+    private string? _error;
+
+    /// <summary>复用核心构建器和正式编码器。名片不完整或码图超限时保留原二维码。</summary>
+    /// <returns>提交模板修改的任务。</returns>
+    private async Task ApplyAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(Barcode.Expression) || Barcode.Kind != BarcodeKind.QrCode) return;
+        string text;
+        try { text = _draft.Build(); }
+        catch (InvalidOperationException error) { _error = error.Message; return; }
+        _error = ReportPrimitiveContentFactory.CreateBarcode(Barcode, text).DiagnosticMessage;
+        if (string.IsNullOrEmpty(_error)) await ValueChanged.InvokeAsync(text);
+    }
+}

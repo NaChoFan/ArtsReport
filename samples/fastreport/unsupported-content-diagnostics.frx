@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="兼容性诊断回归">
+  <ReportPage Name="Page1">
+    <DataBand Name="Data1" Height="120">
+      <Sort><Sort Expression="[Orders.Id]" /></Sort>
+      <TextObject Name="KeptText" Width="100" Height="20" Text="仍保留" />
+      <ContainerObject Name="Card" Width="100" Height="80">
+        <PluginGaugeObject Name="UnsupportedGauge" Secret="不得进入诊断文本" />
+      </ContainerObject>
+      <PluginSummaryBand Name="UnknownBand" Height="20" />
+    </DataBand>
+  </ReportPage>
+  <DialogPage Name="ParametersDialog" />
+</Report>

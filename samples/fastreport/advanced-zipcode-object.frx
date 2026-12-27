@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="ZipCodeObject 商业票据回归">
+  <Dictionary>
+    <TableDataSource Name="Rows" ReferenceName="Rows" Enabled="true">
+      <Column Name="PostalCode" DataType="System.String"/>
+    </TableDataSource>
+  </Dictionary>
+  <ReportPage Name="Page1" PaperWidth="120" PaperHeight="70" LeftMargin="10" TopMargin="10" RightMargin="10" BottomMargin="10">
+    <DataBand Name="Data1" Width="378" Height="151.2" DataSource="Rows">
+      <ZipCodeObject Name="BoundZip" Left="0" Top="0" Width="204.12" Height="37.8" Expression="[Rows.PostalCode]" SegmentCount="6" SegmentWidth="18.9" SegmentHeight="37.8" Spacing="34.02" ShowGrid="true" ShowMarkers="true" Border.Color="Black"/>
+      <ZipCodeObject Name="StaticZip" Left="0" Top="56.7" Width="166.32" Height="37.8" Text="90210" SegmentCount="5" SegmentWidth="18.9" SegmentHeight="37.8" Spacing="34.02" ShowGrid="false" ShowMarkers="false" Border.Color="Navy"/>
+    </DataBand>
+  </ReportPage>
+</Report>

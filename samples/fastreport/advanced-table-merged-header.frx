@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="复杂合并表头样本">
+  <ReportPage Name="Page1" PaperWidth="120" PaperHeight="90" LeftMargin="10" RightMargin="10" TopMargin="10" BottomMargin="10">
+    <DataBand Name="Data1" Height="113.3856" RowCount="1">
+      <TableObject Name="MergedHeaderTable" Left="0" Top="0" Width="340.1568" Height="113.3856" RepeatHeaders="true">
+        <TableColumn Name="RegionColumn" Width="113.3856" />
+        <TableColumn Name="IncomeColumn" Width="113.3856" />
+        <TableColumn Name="CostColumn" Width="113.3856" />
+        <TableRow Height="37.7952">
+          <TableCell Text="销售汇总" ColSpan="3" HorzAlign="Center" VertAlign="Center" />
+        </TableRow>
+        <TableRow Height="37.7952">
+          <TableCell Text="地区" RowSpan="2" HorzAlign="Center" VertAlign="Center" />
+          <TableCell Text="收入" HorzAlign="Center" />
+          <TableCell Text="成本" HorzAlign="Center" />
+        </TableRow>
+        <TableRow Height="37.7952">
+          <TableCell Text="[Fields.Income]" HorzAlign="Right" Format.Format="#,##0.00" />
+          <TableCell Text="[Fields.Cost]" HorzAlign="Right" Format.Format="#,##0.00" />
+        </TableRow>
+      </TableObject>
+    </DataBand>
+  </ReportPage>
+</Report>

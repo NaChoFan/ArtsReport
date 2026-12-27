@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 按公开FPX结构自编的脱敏样例，不是商业程序集生成/互读认证文件。 -->
+<preparedreport ReportInfo.Name="静态准备页接入样例">
+  <pages>
+    <ReportPage Name="Page1" PaperWidth="210" PaperHeight="297" LeftMargin="10" TopMargin="10" RightMargin="10" BottomMargin="10">
+      <PageHeaderBand Name="Header" Height="56.7">
+        <TextObject Name="Title" Width="718.2" Height="37.8" Text="静态准备页接入样例" Font="Arial, 16pt, style=Bold" HorzAlign="Center" />
+      </PageHeaderBand>
+      <DataBand Name="Rows" Top="75.6" Height="113.4">
+        <TextObject Name="Number" Width="340.2" Height="30.24" Text="单号：DEMO-0001" Font="Arial, 11pt" />
+        <TextObject Name="Customer" Top="37.8" Width="340.2" Height="30.24" Text="客户：脱敏演示客户" Font="Arial, 11pt" />
+        <TextObject Name="Amount" Top="75.6" Width="340.2" Height="30.24" Text="金额：123.45" Font="Arial, 11pt" />
+        <TextObject Name="Literal" Left="378" Width="340.2" Height="75.6" Text="[Parameters.Secret] 保持为正文，不查询业务数据。" Font="Arial, 10pt" WordWrap="true" Padding="3.78,3.78,3.78,3.78" Border.Lines="All" Border.Color="#555555" />
+      </DataBand>
+      <PageFooterBand Name="Footer" Top="982.8" Height="18.9">
+        <TextObject Name="Page" Width="718.2" Height="18.9" Text="第 1 页" Font="Arial, 9pt" HorzAlign="Right" />
+      </PageFooterBand>
+    </ReportPage>
+  </pages>
+</preparedreport>

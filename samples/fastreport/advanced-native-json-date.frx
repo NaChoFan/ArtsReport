@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 人工原生结构回归：声明日期/布尔后，由运行时JSON提供实际业务值。 -->
+<Report ReportName="JSON typed date">
+  <Dictionary>
+    <TableDataSource Name="Orders" ReferenceName="Orders" Enabled="true">
+      <Column Name="CreatedAt" DataType="System.DateTime"/>
+      <Column Name="Active" DataType="System.Boolean"/>
+    </TableDataSource>
+  </Dictionary>
+  <ReportPage Name="Page1">
+    <DataBand Name="Data1" Height="37.8" DataSource="Orders">
+      <TextObject Name="Date1" Width="378" Height="37.8" Text="[Orders.CreatedAt]" Format="Date" Format.Format="yyyy-MM-dd HH:mm:ss"/>
+      <TextObject Name="Active1" Left="415.8" Width="151.2" Height="37.8" Text="[Orders.Active]"/>
+    </DataBand>
+  </ReportPage>
+</Report>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="CheckBox 商业符号兼容样本">
+  <ReportPage Name="Page1" PaperWidth="210" PaperHeight="297">
+    <DataBand Name="Data1" Width="718.2" Height="151.2">
+      <CheckBoxObject Name="CheckedCross" Left="18.9" Top="18.9" Width="151.2" Height="37.8" Checked="true" CheckedSymbol="Cross" UncheckedSymbol="None" CheckColor="#b42318" CheckWidthRatio="1.6" Editable="true" Text="交叉选中" />
+      <CheckBoxObject Name="CheckedFill" Left="189" Top="18.9" Width="151.2" Height="37.8" Checked="true" CheckedSymbol="Fill" CheckColor="#0969da" CheckWidthRatio="0.8" Text="填充选中" />
+      <CheckBoxObject Name="UncheckedMinus" Left="18.9" Top="75.6" Width="151.2" Height="37.8" Checked="false" UncheckedSymbol="Minus" CheckColor="#1f883d" CheckWidthRatio="2" Text="减号未选中" />
+      <CheckBoxObject Name="HiddenUnchecked" Left="189" Top="75.6" Width="151.2" Height="37.8" Checked="false" UncheckedSymbol="BackSlash" CheckColor="#8250df" HideIfUnchecked="true" Text="未选中隐藏" />
+    </DataBand>
+  </ReportPage>
+</Report>

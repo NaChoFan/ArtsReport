@@ -1,0 +1,42 @@
+@using ArtsReport.Core
+
+<div style="height:100%;width:100%;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:6px;background:#edf8fc;color:#16485d;border:1px dashed #39748b;overflow:hidden">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+        <rect x="9" y="8" width="6" height="8" rx="1" />
+        <path d="M6 6Q1 12 6 18 M18 6Q23 12 18 18 M3 3Q-4 12 3 21 M21 3Q28 12 21 21" />
+    </svg>
+    <strong>RFID</strong>
+    @if (_error != null)
+    {
+        <span style="color:#b42318" title="@_error">请检查编码</span>
+    }
+    else
+    {
+        <span>@Summary(Label.EpcBank, "EPC") @Summary(Label.UserBank, "用户区")</span>
+    }
+</div>
+
+@code {
+    /// <summary>当前画布中选取的标签定义，设计期不执行表达式。</summary>
+    [Parameter, EditorRequired] public RFIDLabel Label { get; set; } = default!;
+
+    private string? _error;
+
+    /// <summary>使用统一的静态校验规则反馈当前输入状态。</summary>
+    protected override void OnParametersSet()
+    {
+        try { RfidBankEncoder.ValidateDefinition(Label); _error = null; }
+        catch (InvalidDataException error) { _error = error.Message; }
+    }
+
+    /// <summary>只展示绑定状态或静态长度，不显示实际标签数据。</summary>
+    /// <param name="bank">待展示的存储区。</param>
+    /// <param name="title">区域标题。</param>
+    /// <returns>简短的画布提示。</returns>
+    private static string Summary(RfidBank bank, string title)
+    {
+        if (!string.IsNullOrWhiteSpace(bank.DataColumn) || !string.IsNullOrWhiteSpace(bank.Expression)) return $"{title} 绑定";
+        if (string.IsNullOrEmpty(bank.Data)) return "";
+        return $"{title} {bank.Data.Length * (bank.DataFormat == RfidBankFormat.Hex ? 4 : 8)} 位";
+    }
+}

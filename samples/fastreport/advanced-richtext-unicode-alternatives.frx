@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 人工最小upr/ud回归样本，非官方商业版导出；字体名称及正文均含ANSI后备与Unicode分支。 -->
+<Report ReportInfo.Name="RTF Unicode分支回归">
+  <ReportPage Name="Page1" PaperWidth="100" PaperHeight="100" LeftMargin="0" RightMargin="0" TopMargin="0" BottomMargin="0">
+    <ReportTitleBand Name="Title" Height="3.78" CanBreak="true">
+      <RichObject Name="UnicodeBranches" Width="340.2" Height="3.78" CanGrow="true" CanBreak="true" Text="{\rtf1\ansi{\fonttbl{\f0 {\upr{FallbackFont}{\*\ud Arial}};}}\f0\fs24 {\upr{WrongAnsi}{\*\ud \u20013?\u25991?}}\par{\upr{WrongSecond}{\*\ud Second}}}" />
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

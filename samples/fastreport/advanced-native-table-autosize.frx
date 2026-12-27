@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 人工尺寸回归样本，不是官方商业模板；文本用于确定性折行与上下限测试。 -->
+<Report><ReportPage><ReportTitleBand Height="113.4">
+  <TableObject Name="AutoRows" Width="37.8" Height="7.56"><TableColumn Width="37.8"/>
+    <TableRow Height="7.56" AutoSize="true"><TableCell Text="AAAA BBBB CCCC" Padding="0,0,0,0"/></TableRow>
+  </TableObject>
+</ReportTitleBand></ReportPage></Report>

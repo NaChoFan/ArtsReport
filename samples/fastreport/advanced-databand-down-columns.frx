@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="DataBand 先纵后横分栏样本">
+  <ReportPage Name="Page1" PaperWidth="100" PaperHeight="50" LeftMargin="0" RightMargin="0" TopMargin="0" BottomMargin="0">
+    <PageHeaderBand Name="PageHeader1" Height="18.9">
+      <TextObject Name="HeaderText" Left="0" Top="0" Width="377.95" Height="18.9" Text="标签页眉" />
+    </PageHeaderBand>
+    <DataBand Name="LabelBand" Height="37.795" RowCount="10" Columns.Count="2" Columns.Width="188.976" Columns.Layout="DownThenAcross">
+      <TextObject Name="Label" Left="0" Top="0" Width="75.6" Height="37.795" Text="标签" />
+    </DataBand>
+    <ReportSummaryBand Name="Summary1" Height="18.9">
+      <TextObject Name="SummaryText" Left="0" Top="0" Width="188.976" Height="18.9" Text="结束" />
+    </ReportSummaryBand>
+    <PageFooterBand Name="PageFooter1" Height="18.9">
+      <TextObject Name="FooterText" Left="0" Top="0" Width="188.976" Height="18.9" Text="[Count()]" />
+    </PageFooterBand>
+  </ReportPage>
+</Report>

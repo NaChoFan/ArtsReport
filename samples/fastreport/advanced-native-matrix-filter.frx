@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 使用官方Matrix描述符结构构造的最小过滤回归，不冒称商业模板样式已完整映射。宿主提供Rows.R/C/V。 -->
+<Report ReportInfo.Name="Matrix聚合前过滤">
+  <ReportPage Name="Page1">
+    <ReportTitleBand Name="Title" Height="30.24">
+      <MatrixObject Name="FilteredMatrix" DataSource="Rows" Width="226.8" Height="30.24" Filter="[Rows.V] &gt;= 3" ArtsReport.ExcelNumberFormat="0">
+        <MatrixRows><Header Expression="[Rows.R]" Totals="false" /></MatrixRows>
+        <MatrixColumns><Header Expression="[Rows.C]" Totals="false" /></MatrixColumns>
+        <MatrixCells><Cell Expression="[Rows.V]" Function="Sum" /></MatrixCells>
+      </MatrixObject>
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

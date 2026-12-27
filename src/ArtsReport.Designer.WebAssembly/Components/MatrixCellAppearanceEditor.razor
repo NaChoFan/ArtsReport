@@ -1,0 +1,137 @@
+@inject DesignerState State
+@{ var conditionReport = State.Report; var conditionCell = Cell;
+    var conditionContext = MatrixOwner is null || RoleRow is null ? null : new DesignerMatrixConditionContext(MatrixOwner, Cell, RoleRow, RoleProperty); }
+<details class="data-source-editor">
+    <summary>@Label</summary>
+    <div class="property-grid">
+        <label><input type="checkbox" checked="@Cell.WordWrap" @onchange="args => CommitAsync(args, nameof(TableCell.WordWrap))" /> 单元格自动换行</label>
+        <label>字体<input value="@Cell.FontFamily" @onchange="args => CommitAsync(args, nameof(TableCell.FontFamily))" placeholder="留空继承" /></label>
+        <label>字号(pt)<input type="number" min="0.1" step="0.5" value="@Cell.FontSize" @onchange="args => CommitAsync(args, nameof(TableCell.FontSize))" placeholder="留空继承" /></label>
+        <ColorEditor Label="文字颜色" Value="@Cell.Foreground" Changed="args => CommitAsync(args, nameof(TableCell.Foreground))" Placeholder="#RRGGBB，留空继承" />
+        <ColorEditor Label="背景颜色" Value="@Cell.Background" Changed="args => CommitAsync(args, nameof(TableCell.Background))" Placeholder="#RRGGBB，留空继承" />
+        <label>粗体<select value="@Cell.Bold" @onchange="args => CommitAsync(args, nameof(TableCell.Bold))"><option value="">继承</option><option value="True">开启</option><option value="False">关闭</option></select></label>
+        <label>斜体<select value="@Cell.Italic" @onchange="args => CommitAsync(args, nameof(TableCell.Italic))"><option value="">继承</option><option value="True">开启</option><option value="False">关闭</option></select></label>
+        <label>水平对齐<select value="@Cell.HorizontalAlignment" @onchange="args => CommitAsync(args, nameof(TableCell.HorizontalAlignment))">@foreach (var alignment in Enum.GetValues<TextHorizontalAlignment>()) { <option value="@alignment">@alignment</option> }</select></label>
+        <label>垂直对齐<select value="@Cell.VerticalAlignment" @onchange="args => CommitAsync(args, nameof(TableCell.VerticalAlignment))">@foreach (var alignment in Enum.GetValues<TextVerticalAlignment>()) { <option value="@alignment">@alignment</option> }</select></label>
+        <label>边线<select value="@Cell.BorderLines" @onchange="args => CommitAsync(args, nameof(TableCell.BorderLines))"><option value="">继承</option>@foreach (var border in Enum.GetValues<ReportBorderLines>()) { <option value="@border">@border</option> }@if (Cell.BorderLines is ReportBorderLines selected && !Enum.IsDefined(selected)) { <option value="@selected">@selected（导入组合）</option> }</select></label>
+        <ColorEditor Label="边框颜色" Value="@Cell.BorderColor" Changed="args => CommitAsync(args, nameof(TableCell.BorderColor))" Placeholder="#RRGGBB，留空继承" />
+        <label>边框宽(px)<input type="number" min="0" step="0.25" value="@Cell.BorderWidth" @onchange="args => CommitAsync(args, nameof(TableCell.BorderWidth))" placeholder="留空继承" /></label>
+        <label>结构化数字格式<input value="@Cell.FormatString" @onchange="args => CommitAsync(args, nameof(TableCell.FormatString))" placeholder="Excel格式，非.NET格式" /></label>
+    </div>
+    <ReportNumberFormatEditor Value="@Cell.NumberFormat" ValueChanged="CommitNumberFormatAsync" />
+    <ReportPaddingEditor Value="@Cell.Padding" ValueChanged="CommitPaddingAsync" />
+    <ReportValueFormatEditor Value="@Cell.ValueFormat" ValueChanged="CommitValueFormatAsync" />
+    <CellConditionalFormatEditor Value="@Cell.ConditionalFormats" ValueChanged="formats => CommitGuardedConditionsAsync((conditionReport, conditionCell, conditionContext), formats)" Enabled="@ConditionsEnabled" Hint="@ConditionHint"
+        UseExpressionEditor="@(ConditionsEnabled && conditionContext is not null)" MatrixConditionContext="@conditionContext" ContextDescription="@ConditionHint" />
+    <small>交叉表根数值显示格式非空时优先；根或单格Excel格式优先于自动生成格式。</small>
+    @if (_error is not null) { <small role="alert">@_error</small> }
+</details>
+
+@code {
+    private string? _error;
+    /// <summary>留白副本通过同一父事务提交，保留正文、跨度、条件与数字格式。</summary>
+    private async Task CommitPaddingAsync(ReportPadding? padding)
+    {
+        TableCell copy = new() { ColumnSpan = Cell.ColumnSpan, RowSpan = Cell.RowSpan };
+        DesignerState.CopyTableCellContentAndStyle(Cell, copy); copy.Padding = padding?.Clone();
+        await CellChanged.InvokeAsync(copy);
+    }
+    /// <summary>当前列角色中文名称。</summary>
+    [Parameter] public string Label { get; set; } = string.Empty;
+    /// <summary>只读父模型样式；修改通过独立副本发送。</summary>
+    [Parameter] public TableCell Cell { get; set; } = new();
+    /// <summary>合法样式副本交给父级统一撤销事务，非法输入不发送。</summary>
+    [Parameter] public EventCallback<TableCell> CellChanged { get; set; }
+    /// <summary>正文数值角色可编辑条件，表头/行标题只提供清理。</summary>
+    [Parameter] public bool ConditionsEnabled { get; set; }
+    /// <summary>父级提供当前Matrix名称和位置变量说明。</summary>
+    [Parameter] public string ConditionHint { get; set; } = string.Empty;
+    /// <summary>实际矩阵对象，正文角色通过此身份启用专用fx；未提供保持既有外观编辑行为。</summary>
+    [Parameter] public MatrixObject? MatrixOwner { get; set; }
+    /// <summary>正文角色源属性路径，与源格引用共同复核，不使用动态行列号。</summary>
+    [Parameter] public string RoleProperty { get; set; } = string.Empty;
+    /// <summary>源格所属行原型，替换行后即使共享同一Cell也不能借旧父级回执。</summary>
+    [Parameter] public MatrixRowAppearance? RoleRow { get; set; }
+
+    /// <summary>延迟条件回执绑定原报告/角色/源格；原模型替换、移位或选择切换后不写到新角色。</summary>
+    private Task CommitGuardedConditionsAsync((ReportDocument Report, TableCell Cell, DesignerMatrixConditionContext? Context) origin, List<ReportConditionalFormat> formats)
+    {
+        if (!ReferenceEquals(Cell, origin.Cell)) return Task.CompletedTask;
+        if (origin.Context is not null && (!ReferenceEquals(MatrixOwner, origin.Context.Matrix) || !ReferenceEquals(RoleRow, origin.Context.Row) || RoleProperty != origin.Context.Property
+            || !State.CanApplyMatrixConditionDraft(origin.Report, origin.Context) || !ConditionsEnabled && formats.Count > 0)) return Task.CompletedTask;
+        return CommitConditionsAsync(formats);
+    }
+
+    /// <summary>条件列表替换通过完整单元格副本进入原父级事务，保留其他外观和格式。</summary>
+    private async Task CommitConditionsAsync(List<ReportConditionalFormat> formats)
+    {
+        TableCell copy = new() { ColumnSpan = Cell.ColumnSpan, RowSpan = Cell.RowSpan };
+        DesignerState.CopyTableCellContentAndStyle(Cell, copy);
+        copy.ConditionalFormats = formats.Select(DesignerState.CloneConditionalFormat).ToList();
+        await CellChanged.InvokeAsync(copy);
+    }
+
+    /// <summary>合法原生格式通过单元格副本提交，保持字体/正文/跨度与独立Excel格式。</summary>
+    private async Task CommitNumberFormatAsync(ReportNumberFormat? value)
+    {
+        TableCell copy = new() { ColumnSpan = Cell.ColumnSpan, RowSpan = Cell.RowSpan };
+        DesignerState.CopyTableCellContentAndStyle(Cell, copy);
+        copy.NumberFormat = DesignerState.CloneNumberFormat(value);
+        if (value is not null) copy.ValueFormat = null;
+        await CellChanged.InvokeAsync(copy);
+    }
+
+    /// <summary>值显示编辑提交独立单格副本；数字策略互斥，保留其他外观及Excel格式。</summary>
+    private async Task CommitValueFormatAsync(ReportValueFormat? value)
+    {
+        TableCell copy = new() { ColumnSpan = Cell.ColumnSpan, RowSpan = Cell.RowSpan };
+        DesignerState.CopyTableCellContentAndStyle(Cell, copy);
+        copy.ValueFormat = DesignerState.CloneValueFormat(value);
+        if (value is not null) copy.NumberFormat = null;
+        await CellChanged.InvokeAsync(copy);
+    }
+
+    /// <summary>复制现有正文/格式，保留原型跨度；不执行表达式或把数字格式当.NET格式校验。</summary>
+    private async Task CommitAsync(ChangeEventArgs args, string field)
+    {
+        string? text = Convert.ToString(args.Value)?.Trim();
+        if (string.IsNullOrEmpty(text)) text = null;
+        TableCell copy = new() { ColumnSpan = Cell.ColumnSpan, RowSpan = Cell.RowSpan };
+        DesignerState.CopyTableCellContentAndStyle(Cell, copy);
+        _error = null;
+        if (field is nameof(TableCell.FontSize) or nameof(TableCell.BorderWidth))
+        {
+            double? number = null;
+            if (text is not null)
+            {
+                if (!double.TryParse(text, out double value) || !double.IsFinite(value) || value < 0 || (field == nameof(TableCell.FontSize) && value == 0))
+                { _error = "请输入合法有限数值：字号大于零，边框宽不小于零；留空继承。"; return; }
+                number = value;
+            }
+            if (field == nameof(TableCell.FontSize)) copy.FontSize = number; else copy.BorderWidth = number;
+        }
+        else if (field is nameof(TableCell.Foreground) or nameof(TableCell.Background) or nameof(TableCell.BorderColor))
+        {
+            if (text is not null && !System.Text.RegularExpressions.Regex.IsMatch(text, "^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"))
+            { _error = "颜色请使用#RRGGBB或#AARRGGBB，留空继承。"; return; }
+            if (field == nameof(TableCell.Foreground)) copy.Foreground = text;
+            else if (field == nameof(TableCell.Background)) copy.Background = text;
+            else copy.BorderColor = text;
+        }
+        else if (field is nameof(TableCell.Bold) or nameof(TableCell.Italic))
+        {
+            bool? value = null;
+            if (text is not null) { if (!bool.TryParse(text, out bool parsed)) { _error = "请选择继承、开启或关闭。"; return; } value = parsed; }
+            if (field == nameof(TableCell.Bold)) copy.Bold = value; else copy.Italic = value;
+        }
+        else if (field == nameof(TableCell.WordWrap) && bool.TryParse(text, out bool wrap)) copy.WordWrap = wrap;
+        else if (field == nameof(TableCell.HorizontalAlignment) && Enum.TryParse(text, out TextHorizontalAlignment horizontal) && Enum.IsDefined(horizontal)) copy.HorizontalAlignment = horizontal;
+        else if (field == nameof(TableCell.VerticalAlignment) && Enum.TryParse(text, out TextVerticalAlignment vertical) && Enum.IsDefined(vertical)) copy.VerticalAlignment = vertical;
+        else if (field == nameof(TableCell.BorderLines) && text is null) copy.BorderLines = null;
+        else if (field == nameof(TableCell.BorderLines) && Enum.TryParse(text, out ReportBorderLines lines) && (lines & ~ReportBorderLines.All) == 0) copy.BorderLines = lines;
+        else if (field == nameof(TableCell.FontFamily)) copy.FontFamily = text;
+        else if (field == nameof(TableCell.FormatString)) copy.FormatString = text;
+        else { _error = "无效的外观选项。"; return; }
+        await CellChanged.InvokeAsync(copy);
+    }
+}

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="数据带字段示例">
+  <Dictionary>
+    <!-- 两表故意保留同名列，以核对明细只读取 Data1 绑定的当前行。 -->
+    <BusinessObjectDataSource Name="基本信息" Enabled="true"
+      ArtsReport.InlineJson='[{"处方编号":"DEMO-001","药品名称":"页眉占位药名"}]'>
+      <Column Name="处方编号" DataType="System.String" />
+      <Column Name="药品名称" DataType="System.String" />
+    </BusinessObjectDataSource>
+    <BusinessObjectDataSource Name="处方明细" Enabled="true"
+      ArtsReport.InlineJson='[{"药品名称":"示例药品甲","规格":"样品盒装"},{"药品名称":"示例药品乙","规格":"样品袋装"}]'>
+      <Column Name="药品名称" DataType="System.String" />
+      <Column Name="规格" DataType="System.String" />
+    </BusinessObjectDataSource>
+  </Dictionary>
+  <ReportPage Name="Page1" PaperWidth="120" PaperHeight="75" LeftMargin="10" RightMargin="10" TopMargin="10" BottomMargin="10">
+    <PageHeaderBand Name="PageHeader1" Height="113.4">
+      <TextObject Name="Title" Width="378" Height="37.8" Text="处方明细（合成示例）" Font="宋体, 14pt, style=Bold" HorzAlign="Center" VertAlign="Center" />
+      <TextObject Name="NumberLabel" Top="37.8" Width="94.5" Height="37.8" Text="处方编号" VertAlign="Center" />
+      <TextObject Name="Number" Left="94.5" Top="37.8" Width="283.5" Height="37.8" Text="[基本信息.处方编号]" VertAlign="Center" />
+      <TextObject Name="NameLabel" Top="75.6" Width="226.8" Height="37.8" Text="药品名称" Fill.Color="#E7EEF8" VertAlign="Center" />
+      <TextObject Name="SpecLabel" Left="226.8" Top="75.6" Width="151.2" Height="37.8" Text="规格" Fill.Color="#E7EEF8" VertAlign="Center" />
+    </PageHeaderBand>
+    <DataBand Name="Data1" Height="37.8" DataSource="处方明细">
+      <TextObject Name="Text27" Width="226.8" Height="37.8" Text="[处方明细.药品名称]" VertAlign="Center" Border.Lines="Bottom" />
+      <TextObject Name="Text28" Left="226.8" Width="151.2" Height="37.8" Text="[处方明细.规格]" VertAlign="Center" Border.Lines="Bottom" />
+    </DataBand>
+  </ReportPage>
+</Report>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="GrowToBottom 动态 Band 样本">
+  <ReportPage Name="Page1" PaperWidth="100" PaperHeight="100" LeftMargin="5" RightMargin="5" TopMargin="5" BottomMargin="5">
+    <DataBand Name="Data1" Height="37.7952" RowCount="1">
+      <TextObject Name="GrowingText" Left="0" Top="0" Width="37.7952" Height="7.55904" CanGrow="true" WordWrap="true" Text="第一行动态正文&#10;第二行动态正文&#10;第三行动态正文" />
+      <ShapeObject Name="StretchBackground" Left="45.35424" Top="3.77952" Width="37.7952" Height="7.55904" GrowToBottom="true" Shape="Rectangle" Fill="Solid #fff3cd" Border.Lines="All" />
+      <TextObject Name="FixedLabel" Left="90.70848" Top="3.77952" Width="37.7952" Height="7.55904" Text="固定高度" />
+    </DataBand>
+  </ReportPage>
+</Report>

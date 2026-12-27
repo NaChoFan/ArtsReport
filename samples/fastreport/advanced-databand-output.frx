@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="DataBand 商业属性样本">
+  <Dictionary>
+    <TableDataSource Name="Orders" Alias="订单" ReferenceName="Orders">
+      <Column Name="Id" DataType="System.Int32" />
+      <Column Name="Amount" DataType="System.Decimal" />
+    </TableDataSource>
+  </Dictionary>
+  <ReportPage Name="Page1" PaperWidth="210" PaperHeight="297">
+    <DataBand Name="OrdersBand" Height="18.9" DataSource="Orders" Filter="[Orders.Amount] &gt;= 10" MaxRows="2" PrintIfDatasourceEmpty="true">
+      <Sort>
+        <Sort Expression="[Orders.Amount]" Descending="true" />
+      </Sort>
+      <TextObject Name="OrderId" Left="0" Top="0" Width="75.6" Height="18.9" Text="[Orders.Id]" />
+    </DataBand>
+  </ReportPage>
+</Report>

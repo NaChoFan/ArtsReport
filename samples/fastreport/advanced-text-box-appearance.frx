@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="文本框背景边框旋转回归">
+  <ReportPage Name="Page1" PaperWidth="120" PaperHeight="100" LeftMargin="10" RightMargin="10" TopMargin="10" BottomMargin="10">
+    <DataBand Name="Data1" Height="226.7712" RowCount="1">
+      <TextObject Name="HorizontalEdges" Left="0" Top="0" Width="151.1808" Height="37.7952" Text="上下红框" Fill="Solid #ABCDEF" Border.Lines="Top, Bottom" Border.Color="Red" Border.Width="2" />
+      <TextObject Name="VerticalEdges" Left="188.976" Top="0" Width="151.1808" Height="37.7952" Text="左右蓝框" Fill="Solid #DDEEFF" Border.Lines="Left, Right" Border.Color="Blue" Border.Width="1.5" />
+      <TextObject Name="RotatedFrame" Left="0" Top="75.5904" Width="151.1808" Height="75.5904" Text="旋转全框" Fill="Solid #FFEEDD" Border.Lines="All" Border.Color="Green" Border.Width="1" Angle="90" />
+      <TextObject Name="TransparentText" Left="188.976" Top="75.5904" Width="151.1808" Height="75.5904" Text="透明无框" Border.Lines="None" />
+    </DataBand>
+  </ReportPage>
+</Report>

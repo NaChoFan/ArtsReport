@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 基于原生单指标节点结构构造的最小货币回归，不冒称商业版完整导出样本。 -->
+<Report><ReportPage Name="Page1"><ReportTitleBand Name="Title" Height="100">
+  <MatrixObject Name="NativeCurrency" DataSource="Rows" Width="226.8" Height="56.7" AutoSize="false">
+    <MatrixRows><Header Expression="[Rows.R]" Totals="false"/></MatrixRows>
+    <MatrixColumns><Header Expression="[Rows.C]" Totals="false"/></MatrixColumns>
+    <MatrixCells><Cell Expression="[Rows.V]" Function="Sum"/></MatrixCells>
+    <TableColumn Name="Header" Width="113.4" AutoSize="false"/>
+    <TableColumn Name="Detail" Width="113.4" AutoSize="false"/>
+    <TableRow Name="Heading" Height="22.68" AutoSize="false">
+      <TableCell Text="Category"/><TableCell Text="[C]"/>
+    </TableRow>
+    <TableRow Name="Body" Height="34.02" AutoSize="false">
+      <TableCell Text="[R]"/>
+      <TableCell Text="[V]" Format="Currency" Format.UseLocale="false" Format.DecimalDigits="3" Format.DecimalSeparator="." Format.GroupSeparator="," Format.CurrencySymbol="USD" Format.PositivePattern="2" Format.NegativePattern="9" HorzAlign="Right"/>
+    </TableRow>
+  </MatrixObject>
+</ReportTitleBand></ReportPage></Report>

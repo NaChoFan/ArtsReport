@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 人工最小颜色表回归样本，非官方商业模板；注释/ANSI分支不应污染选中表的空索引和省略通道。 -->
+<Report ReportInfo.Name="RTF颜色索引与分支隔离">
+  <ReportPage Name="Page1" PaperWidth="100" PaperHeight="100" LeftMargin="0" RightMargin="0" TopMargin="0" BottomMargin="0">
+    <ReportTitleBand Name="Title" Height="3.78" CanBreak="true">
+      <RichObject Name="Colors" Width="340.2" Height="3.78" CanGrow="true" CanBreak="true" Text="{\rtf1\ansi{\fonttbl{\f0 Arial;}}{\*\comment\red255\green255\blue0;}{\upr{{\colortbl;\red255\green0\blue0;}}{\*\ud{\colortbl;;\blue255;\green128;}}}\f0\fs24\cf2 H\par\cf3 H}" />
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="内部页面子报表">
+  <Dictionary />
+  <ReportPage Name="Page1" PaperWidth="210" PaperHeight="297">
+    <DataBand Name="Data1" Height="94.5" RowCount="1">
+      <TextObject Name="Title" Left="0" Top="0" Width="302.4" Height="18.9" Text="主报表" />
+      <SubreportObject Name="Subreport1" Left="0" Top="22.68" Width="302.4" Height="56.7" ReportPage="Page2" />
+    </DataBand>
+  </ReportPage>
+  <ReportPage Name="Page2" PaperWidth="210" PaperHeight="297">
+    <DataBand Name="DetailData" Height="37.8" RowCount="1">
+      <TextObject Name="DetailText" Left="7.56" Top="7.56" Width="226.8" Height="18.9" Text="来自 Page2 的子报表正文" />
+    </DataBand>
+  </ReportPage>
+</Report>

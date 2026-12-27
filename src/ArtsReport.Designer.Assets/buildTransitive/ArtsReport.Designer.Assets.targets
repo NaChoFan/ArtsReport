@@ -1,0 +1,9 @@
+<Project>
+  <!-- 保留 WASM 发布时的相对路径。宿主直接引用资源包或通过桌面包间接引用时均可用。 -->
+  <ItemGroup>
+    <Content Include="$(MSBuildThisFileDirectory)../tools/designer/**/*"
+             Link="designer/%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+             Pack="false" Visible="false" />
+  </ItemGroup>
+</Project>

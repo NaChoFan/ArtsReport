@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="FastReport 嵌套多系列图表">
+  <Dictionary>
+    <TableDataSource Name="Orders" Alias="订单">
+      <Column Name="Month" DataType="System.String" />
+      <Column Name="Sales" DataType="System.Decimal" />
+      <Column Name="Cost" DataType="System.Decimal" />
+    </TableDataSource>
+  </Dictionary>
+  <ReportPage Name="Page1" PaperWidth="210" PaperHeight="297">
+    <ReportTitleBand Name="ReportTitle1" Height="207.9">
+      <MSChartObject Name="SalesChart" Width="378" Height="189" Title="销售与成本">
+        <SeriesData>
+          <Series Name="销售额" SeriesType="Line" DataSource="Orders" Label="[Orders.Month]" ValueColumn="[Orders.Sales]" Color="#0969DA" MarkerStyle="Circle" />
+          <MSChartSeries Name="成本" LegendText="成本" SeriesType="Bar" ArgumentColumn="[Orders.Month]" YValue="[Orders.Cost]" BorderColor="#2DA44E" UnknownCommercialOption="KeepMeImportable" />
+        </SeriesData>
+      </MSChartObject>
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

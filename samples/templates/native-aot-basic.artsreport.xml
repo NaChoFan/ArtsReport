@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ReportDocument xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Name>原生XML模板回归</Name>
+  <Parameters>
+    <ReportParameter><Name>Caption</Name><DefaultValue>XML模板默认标题</DefaultValue></ReportParameter>
+  </Parameters>
+  <Pages>
+    <ReportPage>
+      <Name>Page1</Name>
+      <Bands>
+        <ReportBand>
+          <Name>Title</Name><Kind>ReportTitle</Kind><Height>15</Height>
+          <Components>
+            <TextObject><Name>CaptionText</Name><Width>150</Width><Height>10</Height><Expression>[Parameters.Caption]</Expression></TextObject>
+          </Components>
+        </ReportBand>
+      </Bands>
+    </ReportPage>
+  </Pages>
+</ReportDocument>

@@ -1,0 +1,123 @@
+{
+  "name": "销售发货单",
+  "parameters": [
+    {
+      "name": "Customer"
+    },
+    {
+      "name": "Caption"
+    }
+  ],
+  "dataSources": [
+    {
+      "name": "Items",
+      "kind": "Object",
+      "fields": [
+        {
+          "name": "Name",
+          "displayName": "商品名称",
+          "dataType": "String"
+        },
+        {
+          "name": "Quantity",
+          "displayName": "数量",
+          "dataType": "Int32"
+        },
+        {
+          "name": "Price",
+          "displayName": "单价",
+          "dataType": "Decimal"
+        },
+        {
+          "name": "Amount",
+          "displayName": "金额",
+          "dataType": "Decimal"
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "Page1",
+      "bands": [
+        {
+          "name": "Title",
+          "kind": "ReportTitle",
+          "height": 20,
+          "components": [
+            {
+              "$type": "text",
+              "name": "Caption",
+              "left": 0,
+              "top": 2,
+              "width": 180,
+              "height": 8,
+              "expression": "[Parameters.Caption]"
+            }
+          ]
+        },
+        {
+          "name": "Header",
+          "kind": "PageHeader",
+          "height": 12,
+          "components": [
+            {
+              "$type": "text",
+              "name": "Columns",
+              "left": 0,
+              "top": 2,
+              "width": 180,
+              "height": 8,
+              "expression": "",
+              "text": "商品名称                          数量             单价                金额"
+            }
+          ]
+        },
+        {
+          "name": "Details",
+          "kind": "Data",
+          "height": 12,
+          "dataSourceName": "Items",
+          "components": [
+            {
+              "$type": "text",
+              "name": "Name",
+              "left": 0,
+              "top": 2,
+              "width": 75,
+              "height": 8,
+              "expression": "[Fields.Name]"
+            },
+            {
+              "$type": "text",
+              "name": "Quantity",
+              "left": 80,
+              "top": 2,
+              "width": 20,
+              "height": 8,
+              "expression": "[Fields.Quantity]"
+            },
+            {
+              "$type": "text",
+              "name": "Price",
+              "left": 110,
+              "top": 2,
+              "width": 30,
+              "height": 8,
+              "expression": "[Fields.Price]"
+            },
+            {
+              "$type": "text",
+              "name": "Amount",
+              "left": 150,
+              "top": 2,
+              "width": 35,
+              "height": 8,
+              "expression": "[Fields.Amount]"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

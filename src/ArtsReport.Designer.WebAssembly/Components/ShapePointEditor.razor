@@ -1,0 +1,70 @@
+<div class="shape-points">
+    <label>编辑顶点（从左上角按百分比定位）
+        <select @bind="_selected">
+            @for (int i = 0; i < Shape.Points.Count; i++)
+            {
+                ShapePoint point = Shape.Points[i];
+                <option value="@i">@(i + 1) · @point.X.ToString("0.##")% ，@point.Y.ToString("0.##")%</option>
+            }
+        </select>
+    </label>
+    @if (Shape.Points.Count > 0)
+    {
+        ShapePoint point = Shape.Points[_selected];
+        <label>横向 X (%)<input type="number" min="0" max="100" step="any" value="@point.X.ToString(CultureInfo.InvariantCulture)" @onchange="e => SetCoordinate(e, true)" /></label>
+        <label>纵向 Y (%)<input type="number" min="0" max="100" step="any" value="@point.Y.ToString(CultureInfo.InvariantCulture)" @onchange="e => SetCoordinate(e, false)" /></label>
+        <button type="button" disabled="@(Shape.Points.Count >= ShapeGeometry.MaximumPoints)" @onclick="Insert">在此点后插入</button>
+        <button type="button" disabled="@(Shape.Points.Count <= (Shape.Kind == ShapeKind.Polygon ? 3 : 2))" @onclick="Remove">删除此点</button>
+    }
+</div>
+
+@code {
+    /// <summary>获取或设置所选开放或闭合路径，所有顶点相对于其外接组件框。</summary>
+    [Parameter, EditorRequired]
+    public ShapeObject Shape { get; set; } = default!;
+
+    /// <summary>获取或设置保存新顶点列表的操作，由属性面板统一处理快照、撤销与预览。</summary>
+    [Parameter, EditorRequired]
+    public EventCallback<List<ShapePoint>> Changed { get; set; }
+
+    private int _selected;
+
+    /// <summary>在撤销或切换组件后校正当前点号，不能访问已删除的点。</summary>
+    protected override void OnParametersSet() => _selected = Math.Clamp(_selected, 0, Math.Max(0, Shape.Points.Count - 1));
+
+    /// <summary>修改当前顶点的一个坐标，忽略非法数值，不提前更改共享模型。</summary>
+    /// <param name="args">数值输入框提交的百分数。</param>
+    /// <param name="horizontal">修改横向位置时为真。</param>
+    /// <returns>提交本次编辑的异步任务。</returns>
+    private Task SetCoordinate(ChangeEventArgs args, bool horizontal)
+    {
+        if (!double.TryParse(args.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+            || !double.IsFinite(value) || value is < 0 or > 100) return Task.CompletedTask;
+        List<ShapePoint> points = [.. Shape.Points];
+        ShapePoint old = points[_selected];
+        points[_selected] = new() { X = horizontal ? value : old.X, Y = horizontal ? old.Y : value };
+        return Changed.InvokeAsync(points);
+    }
+
+    /// <summary>在相邻线段中点插入顶点，开放折线末尾取向组件中心的中点。</summary>
+    /// <returns>提交本次编辑的异步任务。</returns>
+    private Task Insert()
+    {
+        List<ShapePoint> points = [.. Shape.Points];
+        ShapePoint a = points[_selected];
+        ShapePoint b = _selected + 1 < points.Count ? points[_selected + 1]
+            : Shape.Kind == ShapeKind.Polygon ? points[0] : new ShapePoint { X = 50, Y = 50 };
+        points.Insert(++_selected, new() { X = (a.X + b.X) / 2, Y = (a.Y + b.Y) / 2 });
+        return Changed.InvokeAsync(points);
+    }
+
+    /// <summary>移除选中顶点，将编辑位置留在新的相邻点。</summary>
+    /// <returns>提交本次编辑的异步任务。</returns>
+    private Task Remove()
+    {
+        List<ShapePoint> points = [.. Shape.Points];
+        points.RemoveAt(_selected);
+        _selected = Math.Min(_selected, points.Count - 1);
+        return Changed.InvokeAsync(points);
+    }
+}

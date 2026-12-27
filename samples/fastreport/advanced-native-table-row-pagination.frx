@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="普通表行分页与保留组">
+  <ReportPage Name="Page1" PaperWidth="60" PaperHeight="35" LeftMargin="0" RightMargin="0" TopMargin="0" BottomMargin="0">
+    <DataBand Name="Data1" Height="151.2">
+      <TableObject Name="RowPagination" Width="378" Height="151.2" FixedRows="1" FixedColumns="1" RepeatHeaders="true" Layout="AcrossThenDown">
+        <TableColumn Width="75.6"/><TableColumn Width="75.6"/><TableColumn Width="75.6"/><TableColumn Width="75.6"/><TableColumn Width="75.6"/>
+        <TableRow Name="Header" Height="37.8"><TableCell Text="编号"/><TableCell Text="一"/><TableCell Text="二"/><TableCell Text="三"/><TableCell Text="四"/></TableRow>
+        <TableRow Name="Detail1" Height="37.8"><TableCell Text="R1"/><TableCell Text="A1"/><TableCell Text="B1"/><TableCell Text="C1"/><TableCell Text="D1"/></TableRow>
+        <TableRow Name="KeptStart" Height="37.8" PageBreak="true" KeepRows="2"><TableCell Text="R2"/><TableCell Text="A2"/><TableCell Text="B2"/><TableCell Text="C2"/><TableCell Text="D2"/></TableRow>
+        <TableRow Name="KeptEnd" Height="37.8"><TableCell Text="R3"/><TableCell Text="A3"/><TableCell Text="B3"/><TableCell Text="C3"/><TableCell Text="D3"/></TableRow>
+      </TableObject>
+    </DataBand>
+  </ReportPage>
+</Report>

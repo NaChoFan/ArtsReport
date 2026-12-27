@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="验收签署">
+  <ReportPage Name="Review" PaperWidth="210" PaperHeight="297">
+    <ReportTitleBand Name="Title" Width="718.2" Height="250">
+      <TextObject Name="TitleText" Width="690" Height="40" Text="交付验收单" Font="Arial, 16pt, style=Bold" />
+      <TextObject Name="Description" Top="50" Width="660" Height="30" Text="核对交付内容后，请在 PDF 阅读器中分别签署。" />
+      <TextObject Name="Supplier" Top="100" Width="240" Height="28" Text="交付方" />
+      <DigitalSignatureObject Name="SupplierApproval" Top="132.3" Width="226.8" Height="75.6" />
+      <ContainerObject Name="ReviewArea" Left="340.2" Top="94.5" Width="300" Height="132.3">
+        <TextObject Name="Reviewer" Top="5.5" Width="240" Height="28" Text="验收方" />
+        <DigitalSignatureObject Name="Acceptance" Top="37.8" Width="226.8" Height="75.6" />
+      </ContainerObject>
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

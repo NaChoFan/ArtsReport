@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>ArtsReport 桌面与 Web 宿主共用的 WebAssembly 设计器静态资源。</Description>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Update="buildTransitive/$(MSBuildProjectName).targets" Pack="true" PackagePath="buildTransitive/$(MSBuildProjectName).targets" />
+  </ItemGroup>
+
+  <!-- 只读取本次打包显式指定的发布目录。桌面包和 Web 宿主通过同一资源包获得同一份设计器。 -->
+  <Target Name="CollectArtsReportDesignerPackageFiles" BeforeTargets="_GetPackageFiles">
+    <Error Condition="'$(ArtsReportDesignerWwwRoot)' == '' or !Exists('$(ArtsReportDesignerWwwRoot)/index.html') or !Exists('$(ArtsReportDesignerWwwRoot)/_framework/blazor.boot.json')"
+           Text="打包设计器前请将 ArtsReportDesignerWwwRoot 指向已发布的 wwwroot 目录，须包含 index.html 和 _framework/blazor.boot.json。" />
+    <ItemGroup>
+      <_ArtsReportDesignerFile Include="$(ArtsReportDesignerWwwRoot)/**/*" />
+      <None Include="@(_ArtsReportDesignerFile)" Pack="true"
+            PackagePath="tools/designer/%(_ArtsReportDesignerFile.RecursiveDir)%(_ArtsReportDesignerFile.Filename)%(_ArtsReportDesignerFile.Extension)" />
+    </ItemGroup>
+  </Target>
+</Project>

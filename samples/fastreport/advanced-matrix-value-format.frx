@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ArtsReport.*为本产品扩展，不能声称商业原生格式支持。Rows由宿主提供两条0.125/0.25记录。 -->
+<Report ReportInfo.Name="交叉表百分比与原始Excel数值">
+  <ReportPage Name="Page1" PaperWidth="210" PaperHeight="297">
+    <ReportTitleBand Name="Title1" Height="151.1808">
+      <MatrixObject Name="FormatMatrix" DataSource="Rows" Width="453.5424" Height="151.1808" ArtsReport.ValueFormat="0.0%" ArtsReport.ExcelNumberFormat="0.0%">
+        <MatrixRow Expression="[Rows.Row]" Sort="None" />
+        <MatrixColumn Expression="[Rows.Column]" Sort="None" />
+        <MatrixCell Expression="[Rows.Value]" AggregateFunction="Sum" />
+      </MatrixObject>
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

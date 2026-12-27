@@ -1,0 +1,121 @@
+@using ArtsReport.Designer.WebAssembly.State.Wizard
+@inject DesignerState State
+@inject IJSRuntime JS
+
+<dialog class="file-tools-dialog report-wizard" aria-label="报表向导" @ref="_window">
+    <form method="dialog"><strong>报表向导</strong><button type="submit" aria-label="关闭报表向导">关闭</button></form>
+    @if (_draft is { } draft)
+    {
+        <div class="wizard-steps">
+            <strong aria-current="@(_step == 1 ? "step" : null)">1　选择字段</strong>
+            <strong aria-current="@(_step == 2 ? "step" : null)">2　布局与汇总</strong>
+        </div>
+        @if (_step == 1)
+        {
+            <label>数据源
+                <select aria-label="向导数据源" @onchange="Choose">
+                    @foreach (var source in draft.Sources)
+                    {
+                        <option value="@source.Name" selected="@(draft.Source == source)">@source.Name</option>
+                    }
+                </select>
+            </label>
+            @if (draft.Available.Count == 0)
+            {
+                <p>请先在“数据”面板设置数据源和字段。内嵌 JSON 可直接识别简单字段名。</p>
+            }
+            else
+            {
+                <div class="wizard-fields">
+                    <section><strong>可用字段</strong>
+                        @foreach (var item in draft.Available)
+                        {
+                            <label><input type="checkbox" checked="@draft.Selected.Contains(item)" @onchange="() => draft.Toggle(item)" />@draft.Caption(item)</label>
+                        }
+                    </section>
+                    <section><strong>输出顺序（@draft.Selected.Count）</strong>
+                        @foreach (var item in draft.Selected)
+                        {
+                            <div @key="item"><span>@draft.Caption(item)</span>
+                                <button type="button" aria-label="上移 @item" disabled="@(draft.Selected[0] == item)" @onclick="() => draft.Move(item, -1)">↑</button>
+                                <button type="button" aria-label="下移 @item" disabled="@(draft.Selected[^1] == item)" @onclick="() => draft.Move(item, 1)">↓</button>
+                            </div>
+                        }
+                    </section>
+                </div>
+            }
+        }
+        else
+        {
+            <div class="wizard-config">
+                <label>标题<input aria-label="报表标题" @bind="draft.Title" maxlength="120" /></label>
+                <label>布局<select aria-label="报表布局" value="@(draft.Cards ? "cards" : "table")" @onchange='e => draft.Cards = (string?)e.Value == "cards"'><option value="table">明细表</option><option value="cards">标签卡片</option></select></label>
+                <label>纸张<select aria-label="向导纸张" value="@(draft.Landscape ? "landscape" : "portrait")" @onchange='e => draft.Landscape = (string?)e.Value == "landscape"'><option value="portrait">A4 纵向</option><option value="landscape">A4 横向</option></select></label>
+                <label>分组及升序排序<select aria-label="分组字段" @bind="draft.GroupBy"><option value="">不分组</option>
+                    @foreach (var field in draft.Selected) { <option value="@field">@draft.Caption(field)</option> }
+                </select></label>
+                <label>@(draft.GroupBy.Length == 0 ? "合计" : "每组小计")<select aria-label="求和字段" @bind="draft.Sum"><option value="">不汇总</option>
+                    @foreach (var field in draft.Selected) { <option value="@field">@draft.Caption(field)</option> }
+                </select></label>
+            </div>
+            @if (State.CanUseBlankPage)
+            {
+                <label><input type="checkbox" @bind="draft.ReplaceBlank" />替换当前空白页</label>
+            }
+            <p>选择数值字段求和。生成的字段、样式和报表带均可继续编辑，可一次撤销。</p>
+        }
+        @if (_problem.Length > 0) { <p role="alert">@_problem</p> }
+        <div class="file-dialog-actions">
+            @if (_step == 1)
+            {
+                <button type="button" disabled="@(draft.Selected.Count == 0)" @onclick="() => Go(2)">下一步</button>
+            }
+            else
+            {
+                <button type="button" @onclick="() => Go(1)">上一步</button>
+                <button type="button" @onclick="CommitAsync">生成报表页</button>
+            }
+        </div>
+    }
+</dialog>
+
+@code {
+    private ElementReference _window;
+    private ReportWizardModel? _draft;
+    private int _step;
+    private string _problem = "";
+
+    /// <summary>每次从当前模板重建向导草稿，取消或关闭不会改动报表。</summary>
+    /// <returns>浏览器打开模态对话框的任务。</returns>
+    internal async Task OpenAsync()
+    {
+        _draft = new(State.Report) { ReplaceBlank = State.CanUseBlankPage && !State.HasUnsavedChanges };
+        Go(1);
+        StateHasChanged();
+        await JS.InvokeVoidAsync("artsReportFiles.showDialog", _window);
+    }
+
+    /// <summary>选用当前草稿中已登记的源，避免传入任意数据连接。</summary>
+    /// <param name="args">选择框中的源名称。</param>
+    private void Choose(ChangeEventArgs args)
+    {
+        if (_draft?.Sources.FirstOrDefault(s => s.Name == args.Value?.ToString()) is { } source) _draft.Choose(source);
+    }
+
+    /// <summary>切换到选列或版式步骤，并清除过期的字段提示。</summary>
+    /// <param name="step">一为选列，二为版式。</param>
+    private void Go(int step)
+    {
+        _step = step;
+        _problem = "";
+    }
+
+    /// <summary>校验成功后关闭向导，否则留在当前步骤供用户修正。</summary>
+    /// <returns>完成页面创建与对话框关闭的任务。</returns>
+    private async Task CommitAsync()
+    {
+        if (_draft is null) return;
+        _problem = State.ApplyWizard(_draft);
+        if (_problem.Length == 0) await JS.InvokeVoidAsync("artsReportFiles.closeWizard", _window);
+    }
+}

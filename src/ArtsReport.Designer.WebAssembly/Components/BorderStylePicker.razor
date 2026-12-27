@@ -1,0 +1,42 @@
+<label>@Label
+    <select aria-label="@Label" value="@(Value?.ToString() ?? string.Empty)" @onchange="CommitAsync" disabled="@Disabled">
+        @if (!IsLine) { <option value="">继承</option> }
+        <option value="Solid">实线</option>
+        <option value="Dash">虚线</option>
+        <option value="Dot">点线</option>
+        <option value="DashDot">点划线</option>
+        <option value="DashDotDot">双点划线</option>
+        @if (!IsLine) { <option value="Double">双线</option> }
+        @if (Value == ReportBorderStyle.Custom) { <option value="Custom" disabled>自定义</option> }
+    </select>
+</label>
+
+@code {
+    /// <summary>包含用途或边名的中文字段标签。</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+
+    /// <summary>当前线型，单元格或单边使用空值表示继承。</summary>
+    [Parameter] public ReportBorderStyle? Value { get; set; }
+
+    /// <summary>普通直线用节奏描述线型，不能选双线或继承。</summary>
+    [Parameter] public bool IsLine { get; set; }
+
+    /// <summary>锁定组件时禁止更改线型。</summary>
+    [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>将合法选择交给所属组件命令，保留其它边的设置。</summary>
+    [Parameter, EditorRequired] public EventCallback<ReportBorderStyle?> Changed { get; set; }
+
+    /// <summary>仅提交可绘制的选项。已导入的自定义线型保留显示，不能凭空生成其节奏。</summary>
+    /// <param name="args">浏览器传入的线型名称或继承空值。</param>
+    /// <returns>一次属性提交或无需修改的已完成任务。</returns>
+    private Task CommitAsync(ChangeEventArgs args)
+    {
+        string? name = args.Value?.ToString();
+        if (Disabled || name == Value?.ToString()) return Task.CompletedTask;
+        if (string.IsNullOrEmpty(name) && !IsLine) return Changed.InvokeAsync(null);
+        if (!Enum.TryParse(name, out ReportBorderStyle style) || !Enum.IsDefined(style)
+            || style == ReportBorderStyle.Custom || IsLine && style == ReportBorderStyle.Double) return Task.CompletedTask;
+        return Changed.InvokeAsync(style);
+    }
+}

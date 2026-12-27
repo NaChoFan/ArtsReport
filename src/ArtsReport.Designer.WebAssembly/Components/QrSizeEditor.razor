@@ -1,0 +1,41 @@
+@inject DesignerState State
+
+<label><input type="checkbox" checked="@Code.QrAutoZoom.HasValue" disabled="@Code.IsLocked"
+              @onchange="args => SetZoom(args.Value is true ? 1d : null)" /> 二维码自动尺寸</label>
+@if (Code.QrAutoZoom is double zoom)
+{
+    <label>缩放倍数 (Zoom)
+        <input type="number" step="any" disabled="@Code.IsLocked" value="@zoom.ToString("R", CultureInfo.InvariantCulture)"
+               @onchange="ChangeZoom" aria-invalid="@(_invalid ? "true" : "false")" />
+    </label>
+    @if (_invalid) { <small role="alert">请填写大于零的有效缩放倍数。</small> }
+    <label><input type="checkbox" checked="@Code.QrQuietZone" disabled="@Code.IsLocked"
+                  @onchange="args => State.UpdateQrSizing(Code, zoom, args.Value is true)" /> 四周静区（每侧 4 个模块）</label>
+    @if (State.GetQrPreviewSide(Code) is double side)
+    {
+        <small>含静区的总边长为 @side.ToString("0.###") mm。切回固定尺寸将恢复原宽高。</small>
+    }
+    else
+    {
+        <small>画布暂用固定框。按 F5 根据实际内容预览尺寸。</small>
+    }
+}
+else
+{
+    <small>固定尺寸使用上方的宽和高。启用自动尺寸可按模块调整缩放与静区。</small>
+}
+
+@code {
+    /// <summary>当前二维码对象。固定设计框和自动尺寸偏好分别保存。</summary>
+    [Parameter, EditorRequired] public BarcodeObject Code { get; set; } = default!;
+    private bool _invalid;
+
+    private void ChangeZoom(ChangeEventArgs args)
+    {
+        if (double.TryParse(args.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double value))
+            SetZoom(value);
+        else _invalid = true;
+    }
+
+    private void SetZoom(double? zoom) => _invalid = !State.UpdateQrSizing(Code, zoom, Code.QrQuietZone);
+}

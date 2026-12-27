@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="地区金额与笔数">
+  <Dictionary>
+    <BusinessObjectDataSource Name="Sales" ReferenceName="Sales" Enabled="true">
+      <Column Name="Region" DataType="System.String"/>
+      <Column Name="Year" DataType="System.Int32"/>
+      <Column Name="Amount" DataType="System.Decimal"/>
+    </BusinessObjectDataSource>
+  </Dictionary>
+  <ReportPage Name="Page1">
+    <ReportTitleBand Name="Title" Height="211.68">
+      <AdvMatrixObject Name="Amounts" DataSource="Sales" Width="302.4" Height="211.68" AutoSize="false">
+        <Columns>
+          <Descriptor Expression="[Sales.Year]" Sort="Descending" SortByTotal="Sum([Sales.Amount])"/>
+          <Descriptor DisplayText="总计"/>
+        </Columns>
+        <Rows>
+          <Descriptor Expression="[Sales.Region]" SortByTotal="Sum([Sales.Amount])">
+            <Descriptor DisplayText="金额"/>
+            <Descriptor DisplayText="笔数"/>
+            <Descriptor DisplayText="均价"/>
+          </Descriptor>
+          <Descriptor DisplayText="总计">
+            <Descriptor DisplayText="金额"/>
+            <Descriptor DisplayText="笔数"/>
+            <Descriptor DisplayText="均价"/>
+          </Descriptor>
+        </Rows>
+        <TableColumn Width="75.6"/>
+        <TableColumn Width="75.6"/>
+        <TableColumn Width="75.6"/>
+        <TableColumn Width="75.6"/>
+        <TableRow Height="30.24">
+          <TableCell Text="地区"/><TableCell Text="指标"/><TableCell Text="[Year]"/><TableCell Text="总计"/>
+        </TableRow>
+        <TableRow Height="30.24">
+          <TableCell Text="[Region]" RowSpan="3"/>
+          <TableCell Text="金额"/>
+          <TableCell Text="[Sum([Sales.Amount])]" AllowExpressions="false" Format="Number" Format.DecimalDigits="2"/>
+          <TableCell Text="[Sum([Sales.Amount])]" AllowExpressions="false" Format="Number" Format.DecimalDigits="2"/>
+        </TableRow>
+        <TableRow Height="30.24">
+          <TableCell/>
+          <TableCell Text="笔数"/>
+          <TableCell Text="[Count([Sales.Amount])]" AllowExpressions="false" Format="Number" Format.DecimalDigits="0"/>
+          <TableCell Text="[Count([Sales.Amount])]" AllowExpressions="false" Format="Number" Format.DecimalDigits="0"/>
+        </TableRow>
+        <TableRow Height="30.24">
+          <TableCell/>
+          <TableCell Text="均价"/>
+          <TableCell Text="[Avg([Sales.Amount])]" AllowExpressions="false" Format="Number" Format.DecimalDigits="2"/>
+          <TableCell Text="[Avg([Sales.Amount])]" AllowExpressions="false" Format="Number" Format.DecimalDigits="2"/>
+        </TableRow>
+        <TableRow Height="30.24">
+          <TableCell Text="总计" RowSpan="3"/>
+          <TableCell Text="金额"/>
+          <TableCell Text="[Sum([Sales.Amount])]" AllowExpressions="false" Format="Number" Format.DecimalDigits="2"/>
+          <TableCell Text="[Sum([Sales.Amount])]" AllowExpressions="false" Format="Number" Format.DecimalDigits="2"/>
+        </TableRow>
+        <TableRow Height="30.24">
+          <TableCell/>
+          <TableCell Text="笔数"/>
+          <TableCell Text="[Count([Sales.Amount])]" AllowExpressions="false" Format="Number" Format.DecimalDigits="0"/>
+          <TableCell Text="[Count([Sales.Amount])]" AllowExpressions="false" Format="Number" Format.DecimalDigits="0"/>
+        </TableRow>
+        <TableRow Height="30.24">
+          <TableCell/>
+          <TableCell Text="均价"/>
+          <TableCell Text="[Avg([Sales.Amount])]" AllowExpressions="false" Format="Number" Format.DecimalDigits="2"/>
+          <TableCell Text="[Avg([Sales.Amount])]" AllowExpressions="false" Format="Number" Format.DecimalDigits="2"/>
+        </TableRow>
+      </AdvMatrixObject>
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 构造回归：时间与完整时长分离，时长的Excel代码独立保存，不丢弃天数。 -->
+<Report><ReportPage Name="Page1"><DataBand Name="Rows" DataSource="Rows" Height="113.4">
+  <TextObject Name="ClockText" Width="151.2" Height="37.8" Text="[Rows.Clock]" Format="Time" Format.Format="HH:mm:ss" />
+  <TextObject Name="DurationText" Top="37.8" Width="151.2" Height="37.8" Text="[Rows.Duration]" Format="Custom" Format.Format="d\.hh\:mm\:ss" ArtsReport.ExcelFormat="[h]:mm:ss" />
+  <TextObject Name="ShortDurationText" Top="75.6" Width="151.2" Height="37.8" Text="[Rows.ShortDuration]" />
+</DataBand></ReportPage></Report>

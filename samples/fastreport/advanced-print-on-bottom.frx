@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="底部汇总 Band 样本">
+  <ReportPage Name="Page1" PaperWidth="100" PaperHeight="50" LeftMargin="5" RightMargin="5" TopMargin="5" BottomMargin="5">
+    <PageHeaderBand Name="PageHeader1" Height="15.11808">
+      <TextObject Name="HeaderText" Left="0" Top="0" Width="170.0784" Height="15.11808" Text="页眉" />
+    </PageHeaderBand>
+    <ReportTitleBand Name="Title1" Height="37.7952">
+      <TextObject Name="TitleText" Left="0" Top="0" Width="170.0784" Height="37.7952" Text="标题" />
+    </ReportTitleBand>
+    <DataBand Name="Rows" Height="26.45664" RowCount="2">
+      <TextObject Name="RowText" Left="0" Top="0" Width="170.0784" Height="26.45664" Text="明细" />
+    </DataBand>
+    <ReportSummaryBand Name="Summary1" Height="18.8976" PrintOnBottom="true">
+      <TextObject Name="SummaryText" Left="0" Top="0" Width="170.0784" Height="18.8976" Text="底部汇总" />
+    </ReportSummaryBand>
+    <PageFooterBand Name="PageFooter1" Height="18.8976">
+      <TextObject Name="FooterText" Left="0" Top="0" Width="170.0784" Height="18.8976" Text="页脚" />
+    </PageFooterBand>
+  </ReportPage>
+</Report>

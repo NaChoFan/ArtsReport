@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 原生单指标结构构造回归；AggregateValue是产品上下文扩展，不冒称商业原生属性。 -->
+<Report><ReportPage Name="Page1"><ReportTitleBand Name="Title" Height="100">
+  <MatrixObject Name="NativeCurrency" DataSource="Rows" Width="226.8" Height="56.7" AutoSize="false">
+    <MatrixRows><Header Expression="[Rows.R]" Totals="false"/></MatrixRows>
+    <MatrixColumns><Header Expression="[Rows.C]" Totals="false"/></MatrixColumns>
+    <MatrixCells><Cell Expression="[Rows.V]" Function="Sum"/></MatrixCells>
+    <TableColumn Name="Header" Width="113.4" AutoSize="false"/><TableColumn Name="Detail" Width="113.4" AutoSize="false"/>
+    <TableRow Name="Heading" Height="22.68" AutoSize="false"><TableCell Text="Category"/><TableCell Text="[C]"/></TableRow>
+    <TableRow Name="Body" Height="34.02" AutoSize="false">
+      <TableCell Text="[R]"/>
+      <TableCell Text="[V]" Font="Segoe UI, 12pt, style=Bold" Fill.Color="#112233" Format="Currency" Format.UseLocale="false" Format.DecimalDigits="3" Format.DecimalSeparator="." Format.GroupSeparator="," Format.CurrencySymbol="USD" Format.PositivePattern="2" Format.NegativePattern="9" HorzAlign="Right">
+        <Highlight>
+          <Condition Expression="NativeCurrency.RowIndex % 2 != 0" Fill.Color="Gainsboro" ApplyFill="true" ApplyTextFill="false" Font="Arial, 10pt"/>
+          <Condition Expression="NativeCurrency.ColumnIndex == 0 &amp;&amp; NativeCurrency.AggregateValue &gt;= 3" ApplyFont="true" Font="Calibri, 14pt, style=Italic"/>
+        </Highlight>
+      </TableCell>
+    </TableRow>
+  </MatrixObject>
+</ReportTitleBand></ReportPage></Report>

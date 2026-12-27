@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="人工原生业务层级负例">
+  <Dictionary>
+    <BusinessObjectDataSource Name="Header1" ReferenceName="Orders" Alias="表头" Enabled="true">
+      <Column Name="Name" DataType="System.String" />
+      <BusinessObjectDataSource Name="Detail1" Alias="显示明细" PropName="Lines" Enabled="true">
+        <Column Name="Label" DataType="System.String" />
+      </BusinessObjectDataSource>
+    </BusinessObjectDataSource>
+  </Dictionary>
+  <ReportPage Name="Page1" PaperWidth="80" PaperHeight="100">
+    <DataBand Name="Master" DataSource="Header1" Height="18.9">
+      <TextObject Name="HeaderText" Text="[Orders.Name]" Width="200" Height="18.9" />
+      <DataBand Name="Detail" DataSource="Detail1" Height="18.9">
+        <TextObject Name="DetailText" Text="[Orders.显示明细.Label]" Width="200" Height="18.9" />
+      </DataBand>
+    </DataBand>
+  </ReportPage>
+</Report>

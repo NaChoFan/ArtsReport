@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="FastReport Provider 扩展属性">
+  <Dictionary>
+    <OracleDataConnection Name="MainOracle" ConnectionString="Data Source=Sales;User Id=report" ConnectionStringExpression="[Parameters.DbConnection]" LoginPrompt="true" CommandTimeout="120" CanContainProcedures="true" FetchSize="500" UseUnicode="true" CustomPluginMode="Direct" />
+    <TableDataSource Name="Orders" Alias="Orders" Connection="MainOracle" TableName="SALES.ORDERS" SelectCommand="select * from SALES.ORDERS" />
+    <Parameter Name="DbConnection" DataType="System.String" />
+  </Dictionary>
+  <ReportPage Name="Page1" PaperWidth="210" PaperHeight="297">
+    <DataBand Name="Data1" Height="18.9" DataSource="Orders">
+      <TextObject Name="OrderText" Left="0" Top="0" Width="151.2" Height="18.9" Text="[Orders.ID]" />
+    </DataBand>
+  </ReportPage>
+</Report>

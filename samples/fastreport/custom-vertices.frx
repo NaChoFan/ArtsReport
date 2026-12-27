@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ScriptLanguage="CSharp">
+  <ReportPage Name="Paths" PaperWidth="210" PaperHeight="297">
+    <ReportTitleBand Name="Examples" Width="718.2" Height="210">
+      <PolyLineObject Name="Trend" Left="20" Top="20" Width="240" Height="160" CenterX="120" CenterY="80" PolyPoints_v2="-96/48|-48/-32|0/0|60/-64|96/48" Border.Color="#2061A6" Border.Width="4" />
+      <PolygonObject Name="Arrow" Left="330" Top="20" Width="240" Height="160" CenterX="0" CenterY="0" PolyPoints_v2="24/48|144/48|144/16|216/80|144/144|144/112|24/112" Fill="#27A67D" Border.Color="#115C45" Border.Width="4" />
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

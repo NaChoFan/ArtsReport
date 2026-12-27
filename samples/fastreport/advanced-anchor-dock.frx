@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="Anchor 与 Dock 动态容器样本">
+  <ReportPage Name="Page1" PaperWidth="120" PaperHeight="100" LeftMargin="10" RightMargin="10" TopMargin="5" BottomMargin="5">
+    <DataBand Name="Data1" Height="30.23616" RowCount="2" Columns.Count="2" Columns.Width="188.976" Columns.Layout="AcrossThenDown">
+      <TextObject Name="GrowingText" Left="75.5904" Top="0" Width="56.6928" Height="7.55904" CanGrow="true" WordWrap="true" ShiftMode="Never" Text="第一行&#10;第二行&#10;第三行" />
+      <ShapeObject Name="DockTop" Left="0" Top="0" Width="37.7952" Height="5.66928" Dock="Top" ShiftMode="Never" Shape="Rectangle" Fill="Solid #dbeafe" />
+      <ShapeObject Name="DockLeft" Left="0" Top="5.66928" Width="18.8976" Height="7.55904" Dock="Left" ShiftMode="Never" Shape="Rectangle" Fill="Solid #dcfce7" />
+      <ShapeObject Name="DockFill" Left="18.8976" Top="5.66928" Width="18.8976" Height="7.55904" Dock="Fill" ShiftMode="Never" Shape="Rectangle" Fill="Solid #fef3c7" />
+      <TextObject Name="BottomAnchor" Left="75.5904" Top="18.8976" Width="37.7952" Height="7.55904" Anchor="Left, Bottom" ShiftMode="Never" Text="底部锚定" />
+      <TextObject Name="StretchAnchor" Left="113.3856" Top="3.77952" Width="37.7952" Height="15.11808" Anchor="Left, Top, Bottom" ShiftMode="Never" Text="上下拉伸" />
+      <TextObject Name="CenterAnchor" Left="151.1808" Top="7.55904" Width="18.8976" Height="7.55904" Anchor="None" ShiftMode="Never" Text="居中" />
+    </DataBand>
+  </ReportPage>
+</Report>

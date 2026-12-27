@@ -1,0 +1,99 @@
+@using ArtsReport.Scripting
+@inject DesignerState State
+
+@{
+    ReportScriptAnalysis analysis = State.GetScriptAnalysis();
+    string[] eventNames = GetEventNames(Component);
+    string listId = $"script-methods-{Component.Id}";
+}
+
+<section class="script-editor" data-property-category="script">
+    <div class="script-editor-header">
+        <h3>脚本事件</h3>
+        <button type="button" class="script-open-all" @onclick="() => State.OpenScriptEditor()">打开脚本编辑器</button>
+    </div>
+    <datalist id="@listId">
+        @foreach (ReportScriptMethodInfo method in analysis.Methods.Where(item => item.IsEventHandler))
+        {
+            <option value="@method.Name"></option>
+        }
+    </datalist>
+
+    @foreach (string eventName in eventNames)
+    {
+        string handler = DesignerState.GetComponentScriptEventCode(Component, eventName).Trim();
+        ReportScriptMethodInfo? resolved = string.IsNullOrWhiteSpace(handler)
+            ? null
+            : analysis.Methods.FirstOrDefault(m => string.Equals(m.Name, handler, StringComparison.Ordinal));
+        <div class="script-event-row">
+            <label>
+                <span>@eventName</span>
+                <div class="script-event-input-group">
+                    <input list="@listId"
+                           value="@handler"
+                           aria-label="@($"{Component.Name} {eventName} 事件")"
+                           placeholder="选择或输入事件方法名"
+                           @onchange="args => UpdateEvent(eventName, args)" />
+                    @if (resolved is not null)
+                    {
+                        <button type="button" class="script-event-action" title="@($"跳转到脚本第 {resolved.StartLine} 行查看并编辑")"
+                                @onclick="() => State.OpenScriptEditor(resolved.Name)">查看代码</button>
+                    }
+                    else if (!string.IsNullOrWhiteSpace(handler))
+                    {
+                        <button type="button" class="script-event-action warn" title="脚本中未找到此方法，点击自动生成骨架"
+                                @onclick="() => State.EnsureAndOpenComponentEvent(Component, eventName)">生成方法</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="script-event-action" title="自动生成标准事件方法并打开代码编辑器"
+                                @onclick="() => State.EnsureAndOpenComponentEvent(Component, eventName)">新建</button>
+                    }
+                </div>
+            </label>
+            @if (!string.IsNullOrWhiteSpace(handler) && resolved is null)
+            {
+                <small class="script-event-missing">脚本中未找到方法 <code>@handler</code>，可点击“生成方法”补全。</small>
+            }
+        </div>
+    }
+
+    @{
+        List<ReportScriptMethodInfo> boundMethods = eventNames
+            .Select(name => DesignerState.GetComponentScriptEventCode(Component, name).Trim())
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.Ordinal)
+            .Select(name => analysis.Methods.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.Ordinal)))
+            .Where(method => method is not null)
+            .Cast<ReportScriptMethodInfo>()
+            .ToList();
+    }
+    @foreach (ReportScriptMethodInfo method in boundMethods)
+    {
+        <details class="script-method-preview" open>
+            <summary>
+                <code>@method.Name</code>
+                <small>第 @method.StartLine–@method.EndLine 行</small>
+            </summary>
+            <pre><code>@method.SourceText</code></pre>
+            <button type="button" class="script-edit-button" @onclick="() => State.OpenScriptEditor(method.Name)">在代码编辑器中修改</button>
+        </details>
+    }
+</section>
+
+@code {
+    /// <summary>需要编辑事件绑定的报表组件（支持画布组件与单元格内嵌子对象）。</summary>
+    [Parameter, EditorRequired] public ReportComponent Component { get; set; } = default!;
+
+    private void UpdateEvent(string eventName, ChangeEventArgs args)
+    {
+        State.UpdateComponentScriptEvent(Component, eventName, Convert.ToString(args.Value)?.Trim() ?? string.Empty);
+    }
+
+    private static string[] GetEventNames(ReportComponent component) => component switch
+    {
+        ContainerObject => ["BeforePrint", "AfterData", "AfterPrint", "Click", "BeforeLayout", "AfterLayout"],
+        TableObject => ["BeforePrint", "AfterData", "AfterPrint", "Click", "ManualBuild"],
+        _ => ["BeforePrint", "AfterData", "AfterPrint", "Click"],
+    };
+}

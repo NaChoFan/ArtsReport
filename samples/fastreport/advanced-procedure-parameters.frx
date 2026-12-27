@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="存储过程参数方向样本">
+  <Dictionary>
+    <MsSqlDataConnection Name="Database">
+      <TableDataSource Name="ProcedureRows" CommandType="StoredProcedure" ProcedureName="GetSummary">
+        <ProcedureParameter Name="@count" DataType="8" Direction="InputOutput" DefaultValue="7" />
+        <ProcedureParameter Name="@message" DataType="12" Direction="Output" Size="255" />
+        <ProcedureParameter Name="@return" DataType="8" Direction="ReturnValue" />
+      </TableDataSource>
+    </MsSqlDataConnection>
+  </Dictionary>
+  <ReportPage Name="Page1" />
+</Report>

@@ -1,0 +1,404 @@
+@inject DesignerState State
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<aside class="designer-panel palette-panel @(IsCollapsed ? "collapsed" : string.Empty)" style="@(!IsCollapsed ? $"width:{Width:0.#}px" : null)" @onkeydown="HandlePaletteKeyDownAsync">
+    <button type="button" class="dock-toggle" title="@(IsCollapsed ? "展开工具箱" : "折叠工具箱")" @onclick="ToggleCollapsed">@(IsCollapsed != DockedOnRight ? "»" : "«")</button>
+    @if (!IsCollapsed)
+    {
+        <nav class="dock-tabs" aria-label="工具箱分类">
+            <button type="button" class="@(_activePane == "components" ? "active" : null)" aria-pressed="@(_activePane == "components")" @onclick='() => SwitchPane("components")'>组件</button>
+            <button type="button" class="@(_activePane == "data" ? "active" : null)" aria-pressed="@(_activePane == "data")" @onclick='() => SwitchPane("data")'>数据</button>
+            <button type="button" class="@(_activePane == "structure" ? "active" : null)" aria-pressed="@(_activePane == "structure")" @onclick='() => SwitchPane("structure")'>结构</button>
+        </nav>
+        <div class="panel-search">
+            <DesignerIcon Name="search" />
+            <input @ref="_searchInput" value="@_searchText" @oninput="UpdateSearch" aria-label="@SearchPlaceholder" placeholder="@SearchPlaceholder" />
+            @if (_searchText.Length > 0)
+            {
+                <button type="button" class="search-clear" aria-label="清空搜索" title="清空搜索 (Esc)" @onclick="ClearSearchAsync">×</button>
+            }
+        </div>
+
+        <div hidden="@(_activePane != "components")">
+        <div class="palette-tools">
+            @foreach (ToolDescriptor tool in FilteredTools)
+            {
+                <button type="button" @key="tool.Kind" class="tool-button @(State.PendingComponentTool == tool.Kind ? "active-tool" : string.Empty)" aria-pressed="@(State.PendingComponentTool == tool.Kind)" title="@($"{tool.Name} · {tool.Description}。拖到画布，或单击后在画布上绘制。再次单击或按 Esc 取消。")" @onpointerdown="eventArgs => BeginToolPointerDragAsync(tool, eventArgs)" @onpointercancel="CancelTrackedPaletteDrag" @onclick="eventArgs => FinishToolClick(tool.Kind, eventArgs)">
+                    <span class="tool-icon" aria-hidden="true"><DesignerIcon Name="@tool.Kind.ToString()" /></span>
+                    <span class="tool-name">@tool.Name</span>
+                    <small>@tool.Caption</small>
+                </button>
+            }
+        </div>
+        @if (!FilteredTools.Any()) { <p class="hint" role="status">没有匹配的组件。</p> }
+        else { <p class="palette-help">拖到画布，或单击后在画布上绘制。再次单击或按 Esc 取消。</p> }
+        </div>
+
+        <div hidden="@(_activePane != "data")">
+        @{
+            // 搜索框每次输入都会触发渲染，计数、空状态及列表共用本次筛选。
+            var sources = FilteredDataSources;
+            var boundSource = State.SelectedBand is { Kind: ReportBandKind.Data } selectedDataBand
+                ? State.GetDataBandBinding(selectedDataBand).Source : null;
+            int fieldCount = sources.Sum(source => source.Fields.Count);
+        }
+        <div class="data-fields-heading">
+            <strong>可用字段</strong><span>@fieldCount 个字段</span>
+        </div>
+        @if (State.Report.DataSources.Count == 0)
+        {
+            <p class="hint" role="status">请先在“报表设置”中添加数据源。</p>
+        }
+        else if (sources.Count == 0)
+        {
+            <p class="hint" role="status">没有匹配的数据源或字段。</p>
+        }
+        else
+        {
+            string guideText = boundSource is not null
+                ? "单击或拖到画布放置；可在右侧属性更改数据带数据源。"
+                : State.SelectedBand?.Kind is ReportBandKind.PageFooter or ReportBandKind.ColumnFooter
+                    ? "页尾/栏尾字段按表取本页最后一条已打印记录。"
+                    : "单击或拖到画布放置，预览时查看数据。";
+            string guideTitle = boundSource is not null
+                ? "本表字段逐行取值；拖入其他表字段取该表首行，按键匹配请使用关系路径。"
+                : guideText;
+            <p class="field-guide" title="@guideTitle">@guideText</p>
+        }
+        @foreach (DataSourceNode node in sources)
+        {
+            bool expanded = IsDataSourceExpanded(node.Source.Name) || !string.IsNullOrWhiteSpace(_searchText);
+            bool bound = node.Source.Enabled && ReferenceEquals(boundSource, node.Source);
+            <section class="field-source-group @(bound ? "bound-source" : string.Empty) @(!node.Source.Enabled ? "disabled-source" : string.Empty)">
+                <div class="field-source-header">
+                    <button type="button" class="field-source-toggle" aria-expanded="@expanded" title="@(bound ? $"{State.SelectedBand!.Name} 已绑定此数据源，可在右侧属性面板更改" : "单击展开或折叠字段列表")" @onclick="() => ToggleDataSource(node.Source.Name)">
+                        <span class="tree-chevron">@(expanded ? "▼" : "▶")</span>
+                        <strong class="field-source-name">@DesignerState.DisplayDataSourceName(node.Source)</strong>
+                        @if (bound)
+                        {
+                            <span class="field-source-bound-badge" aria-label="@($"{State.SelectedBand!.Name} 当前数据源")">当前表</span>
+                        }
+                        <small>@(node.Fields.Count == node.Source.Fields.Count ? $"{node.Fields.Count} 项" : $"{node.Fields.Count}/{node.Source.Fields.Count}")</small>
+                    </button>
+                </div>
+                @if (expanded)
+                {
+                    @if (node.Fields.Count == 0)
+                    {
+                        <div class="field-source-empty">@(node.Source.Fields.Count == 0 ? "还没有字段，请在“报表设置”中添加。" : "没有匹配字段")</div>
+                    }
+                    @foreach (ReportDataField field in node.Fields)
+                    {
+                        <div class="field-tool-row @(!field.Enabled ? "disabled-field" : string.Empty)">
+                            <button type="button" class="tool-button field-tool-button" disabled="@(!node.Source.Enabled || !field.Enabled)" title="@($"{DisplayFieldName(field)} ({field.Name} · {field.DataType}) — 单击添加，或按住拖到画布指定位置")" @onpointerdown="eventArgs => BeginFieldPointerDragAsync(node.Source, field, eventArgs)" @onpointercancel="State.CancelPaletteDrag" @onclick="() => AddField(node.Source, field)">
+                                <span class="field-tool-glyph" aria-hidden="true">ƒ</span>
+                                <span class="field-tool-meta">
+                                    <span class="field-tool-title">@DisplayFieldName(field)</span>
+                                    <small>@field.Name · @field.DataType</small>
+                                </span>
+                            </button>
+                        </div>
+                    }
+                }
+            </section>
+        }
+        </div>
+        <div hidden="@(_activePane != "structure")">
+        <div class="section-heading"><h2>对象树</h2><span>@VisibleComponentCount 个组件</span></div>
+        @if (!string.IsNullOrWhiteSpace(_searchText) && !State.Report.Pages.Any(MatchesPage))
+        {
+            <p class="hint" role="status">没有匹配的页面、报表带或组件。</p>
+        }
+        <div class="report-object-tree" role="tree" aria-label="报表对象树">
+            <button type="button" role="treeitem" aria-level="1" class="structure-item tree-report @(State.SelectedPage is null && State.SelectedBand is null && State.SelectedComponent is null ? "selected" : string.Empty)" @onclick="State.SelectReport"><span>▣ @State.Report.Name</span><small>报表</small></button>
+            @foreach (ReportPage reportPage in State.Report.Pages.Where(MatchesPage))
+            {
+                bool pageExpanded = IsPageExpanded(reportPage);
+                <div class="object-tree-node page-node" role="group">
+                    <div class="object-tree-row"><button type="button" class="tree-expand" aria-label="@(pageExpanded ? "折叠页面" : "展开页面")" aria-expanded="@pageExpanded" @onclick="() => TogglePage(reportPage)">@(pageExpanded ? "▼" : "▶")</button><button type="button" role="treeitem" aria-level="2" class="structure-item tree-page @(reportPage == State.SelectedPage && State.SelectedBand is null ? "selected" : string.Empty)" @onclick="() => State.SelectPage(reportPage)"><span>@reportPage.Name</span><small>页面 · @(reportPage.Bands.Count) Band</small></button></div>
+                    @if (pageExpanded)
+                    {
+                        @foreach (ReportBand band in reportPage.Bands.Where(MatchesBand))
+                        {
+                            bool bandExpanded = IsBandExpanded(band);
+                            <div class="object-tree-node band-node" role="group">
+                                <div class="object-tree-row"><button type="button" class="tree-expand" aria-label="@(bandExpanded ? "折叠 Band" : "展开 Band")" aria-expanded="@bandExpanded" @onclick="() => ToggleBand(band)">@(bandExpanded ? "▼" : "▶")</button><button type="button" role="treeitem" aria-level="3" class="structure-item tree-band @(band == State.SelectedBand && State.SelectedComponent is null ? "selected" : string.Empty)" @onclick="() => State.SelectBand(band)"><span>@band.Name</span><small>@band.Kind · @band.Components.Count 项</small></button></div>
+                                @if (bandExpanded)
+                                {
+                                    @foreach (ReportComponent component in band.Components.Where(MatchesComponent))
+                                    {
+                                        <ObjectTreeComponentNode @key="component.Id" State="State" Component="component" Level="4" SearchText="@_searchText" />
+                                    }
+                                }
+                            </div>
+                        }
+                    }
+                </div>
+            }
+        </div>
+        </div>
+    }</aside>
+
+@code {
+    /// <summary>获取或设置面板是否停靠在工作区右侧，用于调整折叠按钮方向。</summary>
+    [Parameter] public bool DockedOnRight { get; set; }
+    /// <summary>获取或设置工具箱是否折叠。</summary>
+    [Parameter] public bool IsCollapsed { get; set; }
+    /// <summary>获取或设置工具箱展开宽度。</summary>
+    [Parameter] public double Width { get; set; } = 250;
+    /// <summary>获取或设置工具箱折叠状态变化回调。</summary>
+    [Parameter] public EventCallback<bool> IsCollapsedChanged { get; set; }
+
+    /// <summary>获取或设置已展开的数据源名称。</summary>
+    [Parameter] public IReadOnlySet<string> ExpandedDataSources { get; set; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>获取或设置数据源展开状态变化回调。</summary>
+    [Parameter] public EventCallback<string> DataSourceExpandedChanged { get; set; }
+
+    private readonly Dictionary<string, string> _paneSearches = [];
+    private ElementReference _searchInput;
+    private string _searchText = string.Empty;
+    private string _activePane = "components";
+    private readonly HashSet<ReportPage> _expandedPages = [];
+    private readonly HashSet<ReportBand> _expandedBands = [];
+    private bool _cancelToolOnClick;
+    private DotNetObjectReference<ComponentPalette>? _selfReference;
+
+    private static readonly ToolDescriptor[] Tools =
+    [
+        new(DesignerToolKind.Text, "T", "文本", "文字与字段", "静态文本、字段、表达式"),
+        new(DesignerToolKind.CellularText, "▥", "分格文本", "逐字符填格", "票据、证件号、逐字符格阵"),
+        new(DesignerToolKind.ZipCode, "〒", "邮编", "邮政编码", "数字邮编、顶部标记、分段网格"),
+        new(DesignerToolKind.Picture, "▧", "图片", "文件或链接", "路径、链接、数据字段"),
+        new(DesignerToolKind.Table, "▦", "表格", "行列与单元格", "行、列、单元格表达式"),
+        new(DesignerToolKind.Barcode, "▥", "条码", "一维与二维码", "Code128、Code39、EAN、QR"),
+        new(DesignerToolKind.DigitalSignature, "✎", "签名域", "PDF 待签署", "电子签名、数字签名、PDF、证书"),
+        new(DesignerToolKind.Map, "◎", "地图", "区域与点位", "地理分区、GeoJSON、经纬度"),
+        new(DesignerToolKind.Chart, "▟", "图表", "数据图形", "标题、分类、数值绑定"),
+        new(DesignerToolKind.Matrix, "⊞", "交叉表", "分组汇总", "行列维度、聚合与合计"),
+        new(DesignerToolKind.Gauge, "◴", "仪表", "进度与读数", "半圆、直线、进度条"),
+        new(DesignerToolKind.Rfid, "RF", "RFID 标签", "标签编码", "EPC、用户区、ZPL"),
+        new(DesignerToolKind.Shape, "□", "形状", "矩形与椭圆", "矩形、圆角矩形、椭圆"),
+        new(DesignerToolKind.Line, "╱", "直线", "分隔线", "分隔线和斜线"),
+        new(DesignerToolKind.CheckBox, "☑", "复选框", "勾选标记", "布尔表达式和说明文字"),
+        new(DesignerToolKind.RichText, "¶", "富文本", "文字排版", "安全 HTML 与纯文本"),
+        new(DesignerToolKind.Subreport, "▣", "子报表", "引用报表", "模板引用、数据源绑定"),
+        new(DesignerToolKind.Container, "▤", "容器", "组合组件", "组合对象、嵌套布局")
+    ];
+
+    /// <summary>供画布复用工具箱的中文名称，避免插入提示与按钮名称不一致。</summary>
+    /// <param name="kind">当前待插入的组件类型。</param>
+    /// <returns>工具名称，未登记的新类型使用通用名称。</returns>
+    internal static string GetToolName(DesignerToolKind kind) => Tools.FirstOrDefault(tool => tool.Kind == kind)?.Name ?? "组件";
+
+    private IEnumerable<ToolDescriptor> FilteredTools => Tools.Where(tool => Matches(tool.Name, tool.Caption, tool.Description));
+    private List<DataSourceNode> FilteredDataSources => State.Report.DataSources.Select(source =>
+    {
+        bool sourceMatches = Matches(source.Name, source.Alias, source.ReferenceName, source.Kind.ToString());
+        List<ReportDataField> fields = source.Fields.Where(dataField => sourceMatches || Matches(dataField.Name, dataField.Alias, dataField.DisplayName, dataField.DataType, dataField.Path, dataField.Expression)).ToList();
+        return new DataSourceNode(source, fields, sourceMatches);
+    }).Where(node => node.SourceMatches || node.Fields.Count > 0).ToList();
+
+
+    /// <summary>显示当前页签实际支持的搜索范围，供输入提示和读屏名称共用。</summary>
+    private string SearchPlaceholder => _activePane switch
+    {
+        "data" => "搜索数据源、字段或类型",
+        "structure" => "搜索页面、报表带或组件",
+        _ => "搜索组件名称或说明"
+    };
+
+    /// <summary>切换时保留原页签搜索词，取消即将隐藏的插入工具，避免下一次画布点击误添加。</summary>
+    /// <param name="pane">用户选择的工具箱页签，重复点击当前项保留原状态。</param>
+    private void SwitchPane(string pane)
+    {
+        if (_activePane == pane) return;
+        _paneSearches[_activePane] = _searchText;
+        _activePane = pane;
+        _searchText = _paneSearches.GetValueOrDefault(pane, string.Empty);
+        State.CancelPaletteDrag();
+    }
+
+    /// <summary>折叠时退出插入模式，展开后仍沿用原搜索结果。</summary>
+    /// <returns>宿主应用停靠布局的异步任务。</returns>
+    private Task ToggleCollapsed()
+    {
+        if (!IsCollapsed) State.CancelPaletteDrag();
+        return IsCollapsedChanged.InvokeAsync(!IsCollapsed);
+    }
+
+    /// <summary>修改当前页签的筛选词时退出插入模式，防止过滤掉工具后仍在绘制。</summary>
+    /// <param name="eventArgs">输入框的新值，清空时按空字符串处理。</param>
+    private void UpdateSearch(ChangeEventArgs eventArgs)
+    {
+        _searchText = Convert.ToString(eventArgs.Value) ?? string.Empty;
+        State.CancelPaletteDrag();
+    }
+
+    /// <summary>仅清空当前页签，清除按钮消失后让用户可以直接继续输入。</summary>
+    /// <returns>输入框重新获得焦点的异步任务。</returns>
+    private async Task ClearSearchAsync()
+    {
+        _searchText = string.Empty;
+        await _searchInput.FocusAsync(preventScroll: true);
+    }
+
+    /// <summary>工具箱内按 Esc 优先退出当前插入操作，避免同时丢失用来定位该工具的搜索词。</summary>
+    /// <param name="eventArgs">来自工具箱的键盘事件，忽略长按重复事件。</param>
+    /// <returns>清理指针跟踪或恢复搜索框焦点的异步任务。</returns>
+    private async Task HandlePaletteKeyDownAsync(KeyboardEventArgs eventArgs)
+    {
+        if (eventArgs.Key != "Escape" || eventArgs.Repeat || IsCollapsed) return;
+        if (State.HasPendingPaletteItem)
+        {
+            CancelTrackedPaletteDrag();
+            await JS.InvokeVoidAsync("artsReportDesigner.stopPalettePointerTracking");
+        }
+        else if (_searchText.Length > 0)
+        {
+            await ClearSearchAsync();
+        }
+    }
+
+    private bool IsDataSourceExpanded(string name) => ExpandedDataSources.Contains(name);
+    private Task ToggleDataSource(string name) => DataSourceExpandedChanged.InvokeAsync(name);
+    private bool Matches(params string?[] values) => string.IsNullOrWhiteSpace(_searchText) || values.Any(value => value?.Contains(_searchText.Trim(), StringComparison.OrdinalIgnoreCase) == true);
+    private int VisibleComponentCount => State.Report.Pages.SelectMany(page => page.Bands).SelectMany(band => EnumerateComponents(band.Components)).Count(component => Matches(component.Name, GetComponentTypeText(component)));
+    private bool MatchesPage(ReportPage page) => Matches(page.Name) || page.Bands.Any(MatchesBand);
+    /// <summary>允许用报表带内部名、枚举值或画布上的中文类型检索，并保留命中子组件的祖先。</summary>
+    /// <param name="band">对象树待筛选的报表带。</param>
+    /// <returns>自身或其下任意组件匹配时返回真。</returns>
+    private bool MatchesBand(ReportBand band) => Matches(band.Name, band.Kind.ToString(), DesignerState.GetBandKindText(band.Kind)) || band.Components.Any(MatchesComponent);
+    private bool MatchesComponent(ReportComponent component) => Matches(component.Name, GetComponentTypeText(component))
+        || component is ContainerObject container && container.Components.Any(MatchesComponent);
+    private static IEnumerable<ReportComponent> EnumerateComponents(IEnumerable<ReportComponent> components)
+    {
+        foreach (ReportComponent component in components)
+        {
+            yield return component;
+            if (component is not ContainerObject container) continue;
+            foreach (ReportComponent child in EnumerateComponents(container.Components)) yield return child;
+        }
+    }
+    private bool IsPageExpanded(ReportPage page) => !string.IsNullOrWhiteSpace(_searchText) || page == State.SelectedPage || _expandedPages.Contains(page);
+    private bool IsBandExpanded(ReportBand band) => !string.IsNullOrWhiteSpace(_searchText) || band == State.SelectedBand || _expandedBands.Contains(band);
+    private void TogglePage(ReportPage page) { if (!_expandedPages.Add(page)) _expandedPages.Remove(page); }
+    private void ToggleBand(ReportBand band) { if (!_expandedBands.Add(band)) _expandedBands.Remove(band); }
+    private void ToggleComponentVisibility(ReportComponent component)
+    {
+        State.SelectComponent(component);
+        State.UpdateComponentProtection(component, isVisible: !component.IsVisible);
+    }
+    private void ToggleComponentLock(ReportComponent component)
+    {
+        State.SelectComponent(component);
+        State.UpdateComponentProtection(component, isLocked: !component.IsLocked);
+    }
+    private void ChangeComponentLayer(ReportComponent component, ComponentLayerOperation operation)
+    {
+        State.SelectComponent(component);
+        State.ChangeSelectedComponentLayer(operation);
+    }
+    private static string DisplayFieldName(ReportDataField field) => string.IsNullOrWhiteSpace(field.DisplayName) ? field.Name : field.DisplayName;
+
+
+    /// <summary>
+    /// 在按下鼠标时建立跨工具箱和画布的窗口级拖动会话。
+    /// Pointer 监听不依赖 HTML5 drag/drop，因此在 WebView、触摸板和触控笔环境中也能稳定命中目标。
+    /// </summary>
+    private async Task BeginToolPointerDragAsync(ToolDescriptor tool, PointerEventArgs eventArgs)
+    {
+        if (eventArgs.Button != 0) return;
+        // 再按当前工具也可能是要直接拖入画布，只有确定为单击后才取消选择。
+        _cancelToolOnClick = State.PendingComponentTool == tool.Kind;
+        if (!_cancelToolOnClick) State.BeginComponentToolDrag(tool.Kind);
+        _selfReference ??= DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("artsReportDesigner.startPalettePointerTracking", _selfReference, eventArgs.PointerId, eventArgs.ClientX, eventArgs.ClientY, tool.Icon, tool.Name);
+    }
+
+    /// <summary>指针按下时已准备拖放，只有重复点击才取消。键盘激活没有按下阶段，直接切换工具。</summary>
+    /// <param name="tool">按钮对应的组件类型。</param>
+    /// <param name="eventArgs">浏览器单击事件，键盘和辅助技术激活时点击次数为零。</param>
+    private void FinishToolClick(DesignerToolKind tool, MouseEventArgs eventArgs)
+    {
+        if (eventArgs.Detail == 0)
+        {
+            if (State.PendingComponentTool == tool) State.CancelPaletteDrag();
+            else State.BeginComponentToolDrag(tool);
+        }
+        else if (_cancelToolOnClick && State.PendingComponentTool == tool)
+        {
+            State.CancelPaletteDrag();
+        }
+        _cancelToolOnClick = false;
+    }
+
+    /// <summary>按下数据字段时建立待放置状态；松手发生在 Band 上时由画布按坐标放置。</summary>
+    private async Task BeginFieldPointerDragAsync(ReportDataSource dataSource, ReportDataField field, PointerEventArgs eventArgs)
+    {
+        if (eventArgs.Button != 0) return;
+        State.BeginDataFieldDrag(dataSource, field);
+        _selfReference ??= DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("artsReportDesigner.startPalettePointerTracking", _selfReference, eventArgs.PointerId, eventArgs.ClientX, eventArgs.ClientY, "ƒ", DisplayFieldName(field));
+    }
+
+    /// <summary>接收浏览器窗口级拖动命中结果，并把工具或字段放入最深层目标容器。</summary>
+    /// <param name="bandId">目标 Band 标识。</param>
+    /// <param name="containerId">目标容器标识；为空时直接放入 Band。</param>
+    /// <param name="left">目标局部横坐标，单位为毫米。</param>
+    /// <param name="top">目标局部纵坐标，单位为毫米。</param>
+    [JSInvokable]
+    public void CompletePalettePointerDrag(string bandId, string? containerId, double left, double top)
+    {
+        _cancelToolOnClick = false;
+        if (!State.HasPendingPaletteItem) return;
+        ReportBand? band = State.Report.Pages.SelectMany(page => page.Bands).FirstOrDefault(item => item.Id == bandId);
+        if (band is null)
+        {
+            State.CancelPaletteDrag();
+            return;
+        }
+
+        ContainerObject? container = string.IsNullOrWhiteSpace(containerId)
+            ? null
+            : EnumerateComponents(band.Components).OfType<ContainerObject>().FirstOrDefault(item => item.Id == containerId);
+        if (container is null) State.DropPaletteItem(band, left, top);
+        else State.DropPaletteItem(band, container, left, top);
+    }
+
+    /// <summary>拖动越出全部可放置区域时清理待放置状态。</summary>
+    [JSInvokable]
+    public void CancelTrackedPaletteDrag()
+    {
+        _cancelToolOnClick = false;
+        State.CancelPaletteDrag();
+    }
+
+    /// <summary>单击字段时直接添加；画布拖放状态会先清理，避免普通点击遗留待放置字段。</summary>
+    private void AddField(ReportDataSource dataSource, ReportDataField field)
+    {
+        State.CancelPaletteDrag();
+        State.AddDataFieldText(dataSource, field);
+    }
+
+    private static string GetComponentTypeText(ReportComponent component) => component switch
+    {
+        ZipCodeObject => "邮编", CellularTextObject => "分格文本", TextObject => "文本", PictureObject => "图片", TableObject => "表格", BarcodeObject => "条码", DigitalSignatureObject => "签名域", MapObject => "地图", ChartObject => "图表",
+        MatrixObject => "交叉表", SubreportObject => "子报表", GaugeObject => "仪表", RFIDLabel => "RFID 标签", ShapeObject => "形状", LineObject => "直线",
+        CheckBoxObject => "复选框", RichTextObject => "富文本", ContainerObject => "容器", _ => component.GetType().Name,
+    };
+
+    /// <summary>描述工具箱图标、名称和搜索说明，避免在 Razor 标记中重复维护类型映射。</summary>
+    private sealed record ToolDescriptor(DesignerToolKind Kind, string Icon, string Name, string Caption, string Description);
+
+    /// <summary>保存一次数据字典筛选后的数据源及可见字段，确保零字段数据源仍能显示和拖动。</summary>
+    private sealed record DataSourceNode(ReportDataSource Source, List<ReportDataField> Fields, bool SourceMatches);
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        await JS.InvokeVoidAsync("artsReportDesigner.stopPalettePointerTracking");
+        _selfReference?.Dispose();
+    }
+}

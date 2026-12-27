@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report>
+  <ReportPage Name="Page1" PaperWidth="210" PaperHeight="297">
+    <PageHeaderBand Name="PageHeader1" Height="37.8">
+      <TextObject Name="TitleText" Left="37.8" Top="9.45" Width="302.4" Height="18.9" Text="FRX 导入示例" />
+    </PageHeaderBand>
+    <DataBand Name="Data1" Height="75.6" DataSource="Items">
+      <TextObject Name="NameText" Left="37.8" Top="18.9" Width="151.2" Height="18.9" Text="[Items.Name]" />
+      <PictureObject Name="Logo" Left="226.8" Top="9.45" Width="75.6" Height="56.7" ImageLocation="logo.png" />
+    </DataBand>
+  </ReportPage>
+</Report>

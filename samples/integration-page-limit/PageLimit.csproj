@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <ArtsReportDllDirectory Condition="'$(ArtsReportDllDirectory)' == ''">$(MSBuildThisFileDirectory)../../src/ArtsReport.Integration/bin/$(Configuration)/net8.0</ArtsReportDllDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 普通宿主直接引用16个产品DLL，不经过Demo框架、HTTP或源码项目引用。 -->
+    <_ProductAssembly Include="Integration;Application;Core;Data;Serialization;Compatibility.FastReport;Layout;Scripting;Imaging;Rendering;Export.Common;Export.Pdf;Export.Excel;Export.Word;Printing.Core;Printing.Platform" />
+    <Reference Include="@(_ProductAssembly->'$(ArtsReportDllDirectory)/ArtsReport.%(Identity).dll')" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" Version="5.3.0" />
+    <PackageReference Include="SkiaSharp" Version="2.88.9" />
+    <PackageReference Include="SkiaSharp.HarfBuzz" Version="2.88.9" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="7.3.0.3" />
+  </ItemGroup>
+  <Target Name="CheckProductDll" BeforeTargets="ResolveReferences" Condition="!Exists('$(ArtsReportDllDirectory)/ArtsReport.Integration.dll')">
+    <Error Text="请提供包含限页准备增量的产品DLL目录；独立20261031.4包不含这个新重载。" />
+  </Target>
+</Project>

@@ -1,0 +1,11 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ArtsReport.Avalonia.Preview.PrintConfirmation" x:DataType="x:String"
+        Title="确认打印" Width="440" SizeToContent="Height" WindowStartupLocation="CenterOwner" CanResize="False">
+    <StackPanel Margin="22" Spacing="18">
+        <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
+        <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+            <Button Content="取消" Click="Cancel"/>
+            <Button Content="确认打印" Click="Confirm"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

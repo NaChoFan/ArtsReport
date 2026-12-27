@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 合成兼容回归样例：只改写代码中的字段，不改写字符串里的同形文字。 -->
+<Report>
+  <Dictionary>
+    <TableDataSource Name="Rows" ReferenceName="Rows">
+      <Column Name="N" DataType="System.Decimal" />
+    </TableDataSource>
+  </Dictionary>
+  <ReportPage Name="Page1">
+    <DataBand Name="Data1" DataSource="Rows" Height="37.8">
+      <TextObject Name="Literal1" Width="600" Height="37.8" Text="结果：[IIf([Rows.N] &gt; 0, &quot;[Rows.Keep]&quot;, @&quot;[Rows.Keep]&quot;)]|[Rows.N]">
+        <Formats>
+          <GeneralFormat />
+          <NumberFormat UseLocale="false" DecimalDigits="2" DecimalSeparator="." GroupSeparator="," />
+        </Formats>
+      </TextObject>
+    </DataBand>
+  </ReportPage>
+</Report>

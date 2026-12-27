@@ -1,0 +1,36 @@
+<section class="data-source-editor">
+    <strong>@Label</strong>
+    <div class="property-grid">
+        <label>设计宽度(mm)<input type="number" min="0" step="0.5" value="@Size.Width" @onchange="args => CommitAsync(args, 0)" /></label>
+        <label>最小宽度(mm)<input type="number" min="0" step="0.5" value="@Size.MinWidth" @onchange="args => CommitAsync(args, 1)" /></label>
+        <label>最大宽度(mm)<input type="number" min="0" step="0.5" value="@Size.MaxWidth" @onchange="args => CommitAsync(args, 2)" /></label>
+    </div>
+    @if (_error is not null) { <small role="alert">@_error</small> }
+</section>
+
+@code {
+    private string? _error;
+    /// <summary>列角色的中文标签。</summary>
+    [Parameter] public string Label { get; set; } = string.Empty;
+    /// <summary>当前毫米尺寸；子编辑器不直接修改父模型。</summary>
+    [Parameter] public MatrixColumnSize Size { get; set; } = new();
+    /// <summary>角色全局下限，参与输入范围检查。</summary>
+    [Parameter] public double Minimum { get; set; }
+    /// <summary>合法修改后发送独立尺寸副本，父级通过统一事务提交。</summary>
+    [Parameter] public EventCallback<MatrixColumnSize> SizeChanged { get; set; }
+
+    /// <summary>非法数值或冲突区间显示诊断但不修改模型/撤销链，零最大宽度表示不限。</summary>
+    private async Task CommitAsync(ChangeEventArgs args, int field)
+    {
+        if (!double.TryParse(Convert.ToString(args.Value), out double value) || !double.IsFinite(value) || value < 0)
+        { _error = "请输入非负有限毫米数值。"; return; }
+        MatrixColumnSize candidate = new() { Width = Size.Width, MinWidth = Size.MinWidth, MaxWidth = Size.MaxWidth };
+        if (field == 0) candidate.Width = value;
+        else if (field == 1) candidate.MinWidth = value;
+        else candidate.MaxWidth = value;
+        if (candidate.MaxWidth > 0 && candidate.MaxWidth < Math.Max(Minimum, candidate.MinWidth))
+        { _error = "最大宽度不能小于逐列或全局最小宽度。"; return; }
+        _error = null;
+        await SizeChanged.InvokeAsync(candidate);
+    }
+}

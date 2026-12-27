@@ -1,0 +1,1058 @@
+@using ArtsReport.Data.Database
+@using ArtsReport.Scripting
+@inject DesignerState State
+@inject IJSRuntime JS
+@implements IDisposable
+
+<dialog class="file-tools-dialog report-settings-dialog" aria-label="报表设置" @ref="_dialog">
+    <header class="rs-header">
+        <div class="rs-title-group">
+            <DesignerIcon Name="report" />
+            <strong>报表设置</strong>
+            <span class="rs-report-badge" title="@State.Report.Name">@State.Report.Name</span>
+        </div>
+        <button type="button" class="rs-close-button" aria-label="关闭报表设置" @onclick="CloseAsync">×</button>
+    </header>
+
+    <div class="rs-body">
+        <nav class="rs-nav" aria-label="报表设置分类">
+            <button type="button" class="@(_activeSection == SettingsSection.General ? "active" : null)" @onclick="() => _activeSection = SettingsSection.General">
+                <span>基本信息</span>
+            </button>
+            <button type="button" class="@(_activeSection == SettingsSection.Execution ? "active" : null)" @onclick="() => _activeSection = SettingsSection.Execution">
+                <span>运行与脚本</span>
+                @if (State.Report.DoublePass)
+                {
+                    <small class="rs-nav-badge">双遍</small>
+                }
+            </button>
+            <button type="button" class="@(_activeSection == SettingsSection.Data ? "active" : null)" @onclick="() => _activeSection = SettingsSection.Data">
+                <span>数据与连接</span>
+                <small class="rs-nav-badge">@State.Report.DataSources.Count</small>
+            </button>
+            <button type="button" class="@(_activeSection == SettingsSection.Styles ? "active" : null)" @onclick="() => _activeSection = SettingsSection.Styles">
+                <span>全局样式</span>
+                <small class="rs-nav-badge">@State.Report.Styles.Count</small>
+            </button>
+        </nav>
+
+        <div class="rs-content">
+            @if (_activeSection == SettingsSection.General)
+            {
+                <section class="rs-panel" aria-label="报表基本信息">
+                    <h3>基本信息</h3>
+                    <p class="rs-desc">设置报表的标题与文档元数据，保存模板与导出文档时保留这些信息。</p>
+                    <div class="rs-form-grid">
+                        <label class="rs-field rs-span-2">
+                            <span>报表名称</span>
+                            <input value="@State.Report.Name" @oninput="e => State.UpdateReportName(Convert.ToString(e.Value) ?? string.Empty)" placeholder="输入报表名称" />
+                        </label>
+                        <label class="rs-field">
+                            <span>作者</span>
+                            <input value="@State.Report.Author" @onchange="e => State.UpdateReportMetadata(r => r.Author = NormalizeOptionalText(e))" placeholder="例如：作者或团队名称" />
+                        </label>
+                        <label class="rs-field">
+                            <span>创建程序</span>
+                            <input value="@State.Report.Creator" @onchange="e => State.UpdateReportMetadata(r => r.Creator = NormalizeOptionalText(e))" placeholder="ArtsReport" />
+                        </label>
+                        <label class="rs-field rs-span-2">
+                            <span>关键字</span>
+                            <input value="@State.Report.Keywords" @onchange="e => State.UpdateReportMetadata(r => r.Keywords = NormalizeOptionalText(e))" placeholder="销售, 月报" />
+                        </label>
+                        <label class="rs-field rs-span-2">
+                            <span>说明</span>
+                            <textarea rows="4" value="@State.Report.Description" @onchange="e => State.UpdateReportMetadata(r => r.Description = NormalizeOptionalText(e))" placeholder="补充模板用途、适用业务或注意事项"></textarea>
+                        </label>
+                    </div>
+                </section>
+            }
+            else if (_activeSection == SettingsSection.Execution)
+            {
+                ReportScriptAnalysis scriptAnalysis = State.GetScriptAnalysis();
+                <section class="rs-panel" aria-label="运行与脚本设置">
+                    <h3>运行与分页</h3>
+                    <div class="rs-card">
+                        <label class="rs-check-row">
+                            <input type="checkbox" checked="@State.Report.DoublePass" @onchange="e => State.UpdateReportMetadata(r => r.DoublePass = e.Value is true)" />
+                            <div>
+                                <strong>双遍渲染（DoublePass）</strong>
+                                <small>第一遍预先计算总页数和运行汇总，第二遍再正式排版输出；适合需要在页眉提前显示总页数的报表。</small>
+                            </div>
+                        </label>
+                        <div class="rs-inline-field">
+                            <label class="rs-field">
+                                <span>最大准备页数</span>
+                                <input type="number" min="0" step="1" value="@State.Report.MaxPages" @onchange="UpdateMaxPages" />
+                            </label>
+                            <small class="rs-field-hint">0 表示不限制；仅限制生成页数，不限制业务数据读取量。</small>
+                        </div>
+                    </div>
+
+                    <h3>报表级生命周期事件</h3>
+                    <div class="rs-card">
+                        <div class="rs-event-grid">
+                            <label class="rs-field">
+                                <span>StartReport（开始报表事件）</span>
+                                <div class="script-event-input-group">
+                                    <input value="@State.Report.StartReportEvent" @onchange="e => State.UpdateReportLifecycleEvent(false, Convert.ToString(e.Value))" placeholder="可选方法名" />
+                                    <button type="button" class="script-event-action" @onclick="() => OpenReportEventAsync(false)">@(string.IsNullOrWhiteSpace(State.Report.StartReportEvent) ? "新建" : "查看代码")</button>
+                                </div>
+                            </label>
+                            <label class="rs-field">
+                                <span>FinishReport（结束报表事件）</span>
+                                <div class="script-event-input-group">
+                                    <input value="@State.Report.FinishReportEvent" @onchange="e => State.UpdateReportLifecycleEvent(true, Convert.ToString(e.Value))" placeholder="可选方法名" />
+                                    <button type="button" class="script-event-action" @onclick="() => OpenReportEventAsync(true)">@(string.IsNullOrWhiteSpace(State.Report.FinishReportEvent) ? "新建" : "查看代码")</button>
+                                </div>
+                            </label>
+                        </div>
+                        <div class="rs-script-summary-bar">
+                            <span>
+                                @if (!scriptAnalysis.HasScriptCode)
+                                {
+                                    <text>当前模板尚未编写 C# 脚本。</text>
+                                }
+                                else
+                                {
+                                    <text>当前脚本共 @scriptAnalysis.Methods.Count 个方法、@scriptAnalysis.EventUsages.Count 处事件绑定</text>
+                                    @if (scriptAnalysis.SyntaxIssues.Count > 0)
+                                    {
+                                        <text>（含 @scriptAnalysis.SyntaxIssues.Count 处语法错误）</text>
+                                    }
+                                    <text>。</text>
+                                }
+                            </span>
+                            <button type="button" class="script-open-all" @onclick="OpenScriptCodeViewAsync">切到「代码」页签编辑</button>
+                        </div>
+                    </div>
+                </section>
+            }
+            else if (_activeSection == SettingsSection.Data)
+            {
+                <section class="rs-panel rs-panel-fill" aria-label="数据与连接管理">
+                    <div class="rs-subtabs" role="tablist" aria-label="数据配置分类">
+                        <button type="button" role="tab" aria-selected="@(_dataTab == DataSubTab.Sources)" class="@(_dataTab == DataSubTab.Sources ? "active" : null)" @onclick="() => _dataTab = DataSubTab.Sources">数据源 (@State.Report.DataSources.Count)</button>
+                        <button type="button" role="tab" aria-selected="@(_dataTab == DataSubTab.Relations)" class="@(_dataTab == DataSubTab.Relations ? "active" : null)" @onclick="() => _dataTab = DataSubTab.Relations">数据关系 (@State.Report.DataRelations.Count)</button>
+                        <button type="button" role="tab" aria-selected="@(_dataTab == DataSubTab.Connections)" class="@(_dataTab == DataSubTab.Connections ? "active" : null)" @onclick="() => _dataTab = DataSubTab.Connections">数据连接 (@State.Report.DataConnections.Count)</button>
+                    </div>
+
+                    @if (_dataTab == DataSubTab.Sources)
+                    {
+                        ReportDataSource? activeSource = ResolveSelectedDataSource();
+                        <div class="rs-master-detail">
+                            <div class="rs-master-list">
+                                <div class="rs-list-toolbar">
+                                    <strong>数据源列表</strong>
+                                    <button type="button" @onclick="AddDataSourceAndSelect">＋ 添加</button>
+                                </div>
+                                <div class="rs-list-items">
+                                    @foreach (ReportDataSource source in State.Report.DataSources)
+                                    {
+                                        bool isSelected = ReferenceEquals(source, activeSource);
+                                        <button type="button" class="rs-list-item @(isSelected ? "active" : null)" @onclick="() => SelectDataSource(source)">
+                                            <span class="rs-item-title">@(string.IsNullOrWhiteSpace(source.Alias) ? source.Name : source.Alias)</span>
+                                            <small class="rs-item-meta">@source.Kind · @source.Fields.Count 字段 · @(source.Enabled ? "启用" : "停用")</small>
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+
+                            <div class="rs-detail-pane">
+                                <GreenplumQueryEditor />
+                                @if (activeSource is not null)
+                                {
+                                    <div class="rs-detail-header">
+                                        <strong>@(string.IsNullOrWhiteSpace(activeSource.Alias) ? activeSource.Name : activeSource.Alias)</strong>
+                                        <button type="button" class="danger-button" disabled="@(State.Report.DataSources.Count <= 1)" @onclick="() => RemoveDataSource(activeSource)">删除数据源</button>
+                                    </div>
+                                    <div class="rs-form-grid">
+                                        <label class="rs-field">
+                                            <span>内部名称</span>
+                                            <input value="@activeSource.Name" @onchange="e => RenameDataSource(activeSource, e)" />
+                                        </label>
+                                        <label class="rs-field">
+                                            <span>显示别名</span>
+                                            <input value="@activeSource.Alias" @oninput="e => State.UpdateDataSourceMetadata(activeSource, item => item.Alias = NormalizeOptionalText(e))" placeholder="为空时使用内部名称" />
+                                        </label>
+                                        <label class="rs-field">
+                                            <span>宿主引用名</span>
+                                            <input value="@activeSource.ReferenceName" @oninput="e => State.UpdateDataSourceMetadata(activeSource, item => item.ReferenceName = NormalizeOptionalText(e))" placeholder="业务对象或注册表引用" />
+                                        </label>
+                                        <label class="rs-field">
+                                            <span>类型</span>
+                                            <select value="@activeSource.Kind" @onchange="e => UpdateDataSourceKind(activeSource, e)">
+                                                @foreach (ReportDataSourceKind kind in Enum.GetValues<ReportDataSourceKind>())
+                                                {
+                                                    <option value="@kind">@kind</option>
+                                                }
+                                            </select>
+                                        </label>
+                                        <label class="rs-field">
+                                            <span>数据连接</span>
+                                            <select value="@activeSource.ConnectionName" @onchange="e => State.UpdateDataSourceConnection(activeSource, Convert.ToString(e.Value))">
+                                                <option value="">不指定</option>
+                                                @foreach (ReportDataConnection connection in State.Report.DataConnections)
+                                                {
+                                                    <option value="@connection.Name">@connection.Name</option>
+                                                }
+                                            </select>
+                                        </label>
+                                        <label class="rs-field">
+                                            <span>表/视图</span>
+                                            <input value="@activeSource.TableName" @oninput="e => State.UpdateDataSourceTableName(activeSource, Convert.ToString(e.Value))" />
+                                        </label>
+                                        <label class="rs-field rs-span-2">
+                                            <span>Query（SQL 查询语句）</span>
+                                            <textarea rows="3" value="@activeSource.Query" @oninput="e => State.UpdateDataSourceQuery(activeSource, Convert.ToString(e.Value))" placeholder="例如：SELECT * FROM Orders WHERE Status = @@status"></textarea>
+                                        </label>
+                                        @if (activeSource.Kind != ReportDataSourceKind.Sql)
+                                        {
+                                            <label class="rs-field rs-span-2">
+                                                <span>Source（内联数据/来源配置）</span>
+                                                <textarea rows="2" value="@activeSource.Source" @oninput="e => State.UpdateDataSourceSource(activeSource, Convert.ToString(e.Value) ?? string.Empty)"></textarea>
+                                            </label>
+                                        }
+                                    </div>
+                                    <div class="rs-check-inline">
+                                        <label><input type="checkbox" checked="@activeSource.Enabled" @onchange="e => State.UpdateDataSourceMetadata(activeSource, item => item.Enabled = Convert.ToBoolean(e.Value))" /> 在 Dictionary 中启用</label>
+                                        <label><input type="checkbox" checked="@activeSource.IsStoredProcedure" @onchange="e => State.UpdateDataSourceStoredProcedure(activeSource, Convert.ToBoolean(e.Value))" /> 存储过程</label>
+                                    </div>
+
+                                    @if (activeSource.Kind == ReportDataSourceKind.Sql)
+                                    {
+                                        <div class="db-action-bar">
+                                            <button type="button" disabled="@_dbBusy" @onclick="() => SyncSqlFieldsAsync(activeSource)">从 SQL 提取字段架构</button>
+                                            <button type="button" disabled="@_dbBusy" @onclick="() => PreviewSqlAsync(activeSource)">试运行预览数据（前 50 行）</button>
+                                            @if (_sqlPreviewResult is not null && string.Equals(_sqlPreviewSourceName, activeSource.Name, StringComparison.OrdinalIgnoreCase))
+                                            {
+                                                <button type="button" class="db-primary-btn" disabled="@_dbBusy" @onclick="() => ApplySqlPreviewToDesignerAsync(activeSource)">加载为 F5 预览数据</button>
+                                            }
+                                        </div>
+                                        @if (!string.IsNullOrWhiteSpace(_sqlPreviewMessage))
+                                        {
+                                            <div class="db-banner @(_sqlPreviewIsError ? "error" : "ok")" role="status">@_sqlPreviewMessage</div>
+                                        }
+                                        @if (_sqlPreviewResult is { } preview && string.Equals(_sqlPreviewSourceName, activeSource.Name, StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            <div class="db-preview-panel">
+                                                <div class="db-preview-meta">
+                                                    <strong>查询结果预览</strong>
+                                                    <span>@preview.Columns.Count 列 · @preview.Rows.Count 行@(preview.Truncated ? "（已截断至预览上限）" : string.Empty) · 耗时 @preview.ElapsedMilliseconds ms</span>
+                                                </div>
+                                                @if (preview.Columns.Count > 0)
+                                                {
+                                                    <div class="db-preview-table-wrap">
+                                                        <table class="db-preview-table">
+                                                            <thead>
+                                                                <tr>
+                                                                    @foreach (DatabaseColumnInfo col in preview.Columns)
+                                                                    {
+                                                                        <th title="@col.ClrTypeName">@col.Name</th>
+                                                                    }
+                                                                </tr>
+                                                            </thead>
+                                                            <tbody>
+                                                                @if (preview.Rows.Count == 0)
+                                                                {
+                                                                    <tr><td colspan="@preview.Columns.Count" class="db-empty-cell">查询成功，但当前结果集为空（0 行）。</td></tr>
+                                                                }
+                                                                else
+                                                                {
+                                                                    @foreach (Dictionary<string, object?> row in preview.Rows.Take(20))
+                                                                    {
+                                                                        <tr>
+                                                                            @foreach (DatabaseColumnInfo col in preview.Columns)
+                                                                            {
+                                                                                row.TryGetValue(col.Name, out object? val);
+                                                                                <td>@(val is null ? "NULL" : Convert.ToString(val))</td>
+                                                                            }
+                                                                        </tr>
+                                                                    }
+                                                                }
+                                                            </tbody>
+                                                        </table>
+                                                    </div>
+                                                }
+                                            </div>
+                                        }
+                                    }
+
+                                    <details class="rs-subcard" open>
+                                        <summary>
+                                            <span>字段架构（@activeSource.Fields.Count）</span>
+                                            <button type="button" @onclick:stopPropagation="true" @onclick="() => State.AddDataField(activeSource)">＋ 添加字段</button>
+                                        </summary>
+                                        @if (activeSource.Fields.Count == 0)
+                                        {
+                                            <p class="rs-empty">暂无字段定义，可点击上方“从 SQL 提取字段架构”或“添加字段”。</p>
+                                        }
+                                        else
+                                        {
+                                            <div class="rs-field-list">
+                                                @foreach (ReportDataField field in activeSource.Fields)
+                                                {
+                                                    <div class="rs-field-item" @key="field">
+                                                        <div class="rs-field-item-head">
+                                                            <strong>@field.Name</strong>
+                                                            <div class="rs-field-item-actions">
+                                                                <button type="button" @onclick="() => AddFieldToCanvasAndCloseAsync(activeSource, field)">添加到画布</button>
+                                                                <button type="button" class="danger-button" @onclick="() => State.RemoveDataField(activeSource, field)">删除</button>
+                                                            </div>
+                                                        </div>
+                                                        <div class="rs-form-grid compact">
+                                                            <label class="rs-field"><span>名称</span><input value="@field.Name" @onchange="e => State.UpdateDataFieldName(activeSource, field, Convert.ToString(e.Value) ?? string.Empty)" /></label>
+                                                            <label class="rs-field"><span>显示名</span><input value="@field.DisplayName" @oninput="e => State.UpdateDataField(field, item => item.DisplayName = Convert.ToString(e.Value) ?? string.Empty)" /></label>
+                                                            <label class="rs-field"><span>类型</span><input value="@field.DataType" @oninput="e => State.UpdateDataField(field, item => item.DataType = Convert.ToString(e.Value) ?? string.Empty)" /></label>
+                                                            <label class="rs-field"><span>字段路径</span><input value="@field.Path" @oninput="e => State.UpdateDataField(field, item => item.Path = NormalizeOptionalText(e))" placeholder="Customer.Address.City" /></label>
+                                                            <label class="rs-field rs-span-2"><span>计算表达式</span><input value="@field.Expression" @oninput="e => State.UpdateDataField(field, item => item.Expression = NormalizeOptionalText(e))" placeholder="[数据源名.Price] * [数据源名.Quantity]" /></label>
+                                                        </div>
+                                                    </div>
+                                                }
+                                            </div>
+                                        }
+                                    </details>
+
+                                    <details class="rs-subcard" open="@(activeSource.Parameters.Count > 0)">
+                                        <summary>
+                                            <span>查询参数（@activeSource.Parameters.Count）</span>
+                                            <button type="button" @onclick:stopPropagation="true" @onclick="() => State.AddDataParameter(activeSource)">＋ 添加参数</button>
+                                        </summary>
+                                        @if (activeSource.Parameters.Count == 0)
+                                        {
+                                            <p class="rs-empty">当前数据源未配置查询参数。</p>
+                                        }
+                                        else
+                                        {
+                                            <div class="rs-field-list">
+                                                @foreach (ReportDataParameter parameter in activeSource.Parameters)
+                                                {
+                                                    <div class="rs-field-item" @key="parameter">
+                                                        <div class="rs-field-item-head">
+                                                            <strong>@parameter.Name</strong>
+                                                            <button type="button" class="danger-button" @onclick="() => State.RemoveDataParameter(activeSource, parameter)">删除</button>
+                                                        </div>
+                                                        <div class="rs-form-grid compact">
+                                                            <label class="rs-field"><span>名称</span><input value="@parameter.Name" @onchange="e => State.UpdateDataParameter(parameter, item => item.Name = Convert.ToString(e.Value) ?? string.Empty)" /></label>
+                                                            <label class="rs-field"><span>类型（CLR 名或编码）</span><input value="@parameter.DataType" @onchange="e => State.UpdateDataParameter(parameter, item => item.DataType = Convert.ToString(e.Value) ?? string.Empty)" /></label>
+                                                            <label class="rs-field"><span>参数方向</span>
+                                                                <select value="@parameter.Direction" @onchange="e => { if (Enum.TryParse(Convert.ToString(e.Value), out System.Data.ParameterDirection dir)) State.UpdateDataParameter(parameter, item => item.Direction = dir); }">
+                                                                    <option value="Input">输入</option><option value="Output">输出</option><option value="InputOutput">输入输出</option><option value="ReturnValue">返回值</option>
+                                                                </select>
+                                                            </label>
+                                                            <ParameterSizeInput Value="@parameter.Size" ValueChanged="value => State.UpdateDataParameter(parameter, item => item.Size = value)" />
+                                                            <OptionalByteInput Label="数值精度" Value="@parameter.Precision" ValueChanged="value => State.UpdateDataParameter(parameter, item => item.Precision = value)" />
+                                                            <OptionalByteInput Label="小数位数" Value="@parameter.Scale" ValueChanged="value => State.UpdateDataParameter(parameter, item => item.Scale = value)" />
+                                                        </div>
+                                                        <ExpressionEditor Value="@parameter.Expression" ValueChanged="value => State.UpdateDataParameter(parameter, item => item.Expression = value)" />
+                                                        <ParameterDefaultValueInput Value="@parameter.DefaultValue" ValueChanged="value => State.UpdateDataParameter(parameter, item => item.DefaultValue = value)" />
+                                                    </div>
+                                                }
+                                            </div>
+                                        }
+                                    </details>
+                                }
+                            </div>
+                        </div>
+                    }
+                    else if (_dataTab == DataSubTab.Relations)
+                    {
+                        <div class="rs-section-toolbar">
+                            <p class="rs-desc">定义主从数据源之间的关联键，供主从明细带和跨表关系路径取值使用。</p>
+                            <button type="button" @onclick="State.AddDataRelation">＋ 添加关系</button>
+                        </div>
+                        @if (State.Report.DataRelations.Count == 0)
+                        {
+                            <p class="rs-empty">尚未配置数据关系。</p>
+                        }
+                        else
+                        {
+                            <div class="rs-card-stack">
+                                @foreach (ReportDataRelation relation in State.Report.DataRelations)
+                                {
+                                    <div class="rs-card" @key="relation">
+                                        <div class="rs-detail-header">
+                                            <strong>@relation.Name</strong>
+                                            <button type="button" class="danger-button" @onclick="() => State.RemoveDataRelation(relation)">删除</button>
+                                        </div>
+                                        <div class="rs-form-grid">
+                                            <label class="rs-field"><span>名称</span><input value="@relation.Name" @oninput="e => State.UpdateDataRelation(relation, item => item.Name = Convert.ToString(e.Value) ?? string.Empty)" /></label>
+                                            <label class="rs-field"><span>注册引用名</span><input value="@relation.ReferenceName" @oninput="e => State.UpdateDataRelation(relation, item => item.ReferenceName = Convert.ToString(e.Value) ?? string.Empty)" /></label>
+                                            <label class="rs-field"><span>主数据源</span>
+                                                <select value="@relation.ParentDataSourceName" @onchange="e => State.UpdateDataRelation(relation, item => item.ParentDataSourceName = Convert.ToString(e.Value) ?? string.Empty)">
+                                                    <option value="">请选择</option>
+                                                    @foreach (ReportDataSource source in State.Report.DataSources)
+                                                    {
+                                                        <option value="@source.Name">@(string.IsNullOrWhiteSpace(source.Alias) ? source.Name : $"{source.Alias} ({source.Name})")</option>
+                                                    }
+                                                </select>
+                                            </label>
+                                            <label class="rs-field"><span>从数据源</span>
+                                                <select value="@relation.ChildDataSourceName" @onchange="e => State.UpdateDataRelation(relation, item => item.ChildDataSourceName = Convert.ToString(e.Value) ?? string.Empty)">
+                                                    <option value="">请选择</option>
+                                                    @foreach (ReportDataSource source in State.Report.DataSources)
+                                                    {
+                                                        <option value="@source.Name">@(string.IsNullOrWhiteSpace(source.Alias) ? source.Name : $"{source.Alias} ({source.Name})")</option>
+                                                    }
+                                                </select>
+                                            </label>
+                                            <label class="rs-field"><span>主列</span><input value="@relation.ParentColumns" @oninput="e => State.UpdateDataRelation(relation, item => item.ParentColumns = Convert.ToString(e.Value) ?? string.Empty)" /></label>
+                                            <label class="rs-field"><span>从列</span><input value="@relation.ChildColumns" @oninput="e => State.UpdateDataRelation(relation, item => item.ChildColumns = Convert.ToString(e.Value) ?? string.Empty)" /></label>
+                                        </div>
+                                        <label class="rs-check-inline"><input type="checkbox" checked="@relation.Enabled" @onchange="e => State.UpdateDataRelation(relation, item => item.Enabled = Convert.ToBoolean(e.Value))" /> 启用关系</label>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        ReportDataConnection? activeConnection = ResolveSelectedConnection();
+                        <p class="rs-desc">支持 SQL Server、MySQL、PostgreSQL、SQLite 与 Oracle；通过桌面宿主或 Server 代理完成连接测试、库表导入与数据预览。</p>
+                        <div class="rs-master-detail">
+                            <div class="rs-master-list">
+                                <div class="rs-list-toolbar">
+                                    <strong>数据连接</strong>
+                                    <button type="button" @onclick="AddConnectionAndSelect">＋ 添加</button>
+                                </div>
+                                @if (State.Report.DataConnections.Count == 0)
+                                {
+                                    <p class="rs-empty">暂无数据连接。</p>
+                                }
+                                else
+                                {
+                                    <div class="rs-list-items">
+                                        @foreach (ReportDataConnection connection in State.Report.DataConnections)
+                                        {
+                                            bool isSelected = ReferenceEquals(connection, activeConnection);
+                                            string providerLabel = DatabaseProviderCatalog.TryParse(connection.Provider, out DatabaseProviderKind parsedKind)
+                                                ? DatabaseProviderCatalog.GetDescriptor(parsedKind).DisplayName
+                                                : connection.Provider;
+                                            <button type="button" class="rs-list-item @(isSelected ? "active" : null)" @onclick="() => SelectConnection(connection)">
+                                                <span class="rs-item-title">@(string.IsNullOrWhiteSpace(connection.Alias) ? connection.Name : connection.Alias)</span>
+                                                <small class="rs-item-meta">@providerLabel · @(connection.Enabled ? "启用" : "停用")</small>
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                            </div>
+
+                            <div class="rs-detail-pane">
+                                @if (activeConnection is null)
+                                {
+                                    <p class="rs-empty">点击左侧「＋ 添加」新建数据库连接，支持 SQL Server / MySQL / PostgreSQL / SQLite / Oracle。</p>
+                                }
+                                else
+                                {
+                                    DatabaseProviderKind activeKind = DatabaseProviderCatalog.TryParse(activeConnection.Provider, out DatabaseProviderKind k)
+                                        ? k
+                                        : DatabaseProviderKind.SqlServer;
+                                    DatabaseProviderDescriptor activeDescriptor = DatabaseProviderCatalog.GetDescriptor(activeKind);
+                                    DatabaseConnectionFormModel connForm = GetConnectionForm(activeConnection, activeKind);
+
+                                    <div class="rs-detail-header">
+                                        <strong>@activeConnection.Name（@activeDescriptor.DisplayName）</strong>
+                                        <button type="button" class="danger-button" @onclick="() => RemoveConnection(activeConnection)">删除连接</button>
+                                    </div>
+
+                                    <div class="rs-form-grid">
+                                        <label class="rs-field">
+                                            <span>连接名称</span>
+                                            <input value="@activeConnection.Name" @oninput="e => RenameConnection(activeConnection, e)" />
+                                        </label>
+                                        <label class="rs-field">
+                                            <span>数据库类型（提供程序）</span>
+                                            <select aria-label="数据库类型" value="@activeDescriptor.ProviderName" @onchange="e => ChangeConnectionProvider(activeConnection, e)">
+                                                @foreach (DatabaseProviderDescriptor descriptor in DatabaseProviderCatalog.All)
+                                                {
+                                                    <option value="@descriptor.ProviderName">@descriptor.DisplayName（@descriptor.ProviderName）</option>
+                                                }
+                                            </select>
+                                        </label>
+                                        <label class="rs-field">
+                                            <span>显示别名</span>
+                                            <input value="@activeConnection.Alias" @oninput="e => State.UpdateDataConnection(activeConnection, item => item.Alias = NormalizeOptionalText(e))" placeholder="为空时使用名称" />
+                                        </label>
+                                        <label class="rs-field">
+                                            <span>宿主引用名</span>
+                                            <input value="@activeConnection.ReferenceName" @oninput="e => State.UpdateDataConnection(activeConnection, item => item.ReferenceName = NormalizeOptionalText(e))" placeholder="可选的注册连接引用" />
+                                        </label>
+                                    </div>
+
+                                    <div class="db-builder-card">
+                                        <div class="db-builder-head">
+                                            <strong>可视化连接配置（@activeDescriptor.DisplayName）</strong>
+                                            <small>填写下方参数将自动生成标准连接字符串</small>
+                                        </div>
+                                        <div class="rs-form-grid compact">
+                                            @if (activeKind == DatabaseProviderKind.Sqlite)
+                                            {
+                                                <label class="rs-field rs-span-2">
+                                                    <span>SQLite 数据库文件路径</span>
+                                                    <input aria-label="SQLite 文件路径" value="@connForm.FilePath" @oninput="e => UpdateFormAndConnectionString(activeConnection, connForm, f => f.FilePath = Convert.ToString(e.Value) ?? string.Empty)" placeholder="例如：D:\Data\report.db 或 :memory:" />
+                                                </label>
+                                            }
+                                            else
+                                            {
+                                                <label class="rs-field">
+                                                    <span>服务器 / 主机地址</span>
+                                                    <input aria-label="服务器地址" value="@connForm.Host" @oninput="e => UpdateFormAndConnectionString(activeConnection, connForm, f => f.Host = Convert.ToString(e.Value) ?? string.Empty)" placeholder="127.0.0.1" />
+                                                </label>
+                                                <label class="rs-field">
+                                                    <span>端口（默认 @(activeDescriptor.DefaultPort?.ToString() ?? "-")）</span>
+                                                    <input aria-label="端口" value="@connForm.Port" @oninput="e => UpdateFormAndConnectionString(activeConnection, connForm, f => f.Port = Convert.ToString(e.Value) ?? string.Empty)" placeholder="@activeDescriptor.DefaultPort" />
+                                                </label>
+                                                <label class="rs-field">
+                                                    <span>@(activeKind == DatabaseProviderKind.Oracle ? "服务名（Service Name / SID）" : "数据库名称")</span>
+                                                    <input aria-label="数据库名称" value="@connForm.Database" @oninput="e => UpdateFormAndConnectionString(activeConnection, connForm, f => f.Database = Convert.ToString(e.Value) ?? string.Empty)" placeholder="@(activeKind == DatabaseProviderKind.Oracle ? "ORCLPDB1" : "ReportDb")" />
+                                                </label>
+                                                <label class="rs-field">
+                                                    <span>用户名</span>
+                                                    <input aria-label="用户名" value="@connForm.UserName" @oninput="e => UpdateFormAndConnectionString(activeConnection, connForm, f => f.UserName = Convert.ToString(e.Value) ?? string.Empty)" placeholder="@(activeKind == DatabaseProviderKind.SqlServer ? "留空则使用 Windows 集成认证" : "用户名")" />
+                                                </label>
+                                                <label class="rs-field">
+                                                    <span>密码</span>
+                                                    <input aria-label="密码" type="@(_showConnectionPassword ? "text" : "password")" value="@connForm.Password" @oninput="e => UpdateFormAndConnectionString(activeConnection, connForm, f => f.Password = Convert.ToString(e.Value) ?? string.Empty)" autocomplete="new-password" />
+                                                </label>
+                                                <label class="rs-field">
+                                                    <span>附加参数</span>
+                                                    <input aria-label="附加参数" value="@connForm.AdditionalParameters" @oninput="e => UpdateFormAndConnectionString(activeConnection, connForm, f => f.AdditionalParameters = Convert.ToString(e.Value) ?? string.Empty)" placeholder="例如：SslMode=Require" />
+                                                </label>
+                                            }
+                                        </div>
+
+                                        <label class="rs-field">
+                                            <span class="db-connstr-label">
+                                                <span>完整连接字符串</span>
+                                                <button type="button" class="db-link-btn" @onclick="() => _showConnectionPassword = !_showConnectionPassword">@(_showConnectionPassword ? "隐藏密码" : "显示明文")</button>
+                                            </span>
+                                            <input aria-label="完整连接字符串" type="@(_showConnectionPassword ? "text" : "password")" value="@activeConnection.ConnectionString" @oninput="e => UpdateRawConnectionString(activeConnection, activeKind, e)" placeholder="@activeDescriptor.ConnectionStringExample" autocomplete="new-password" />
+                                        </label>
+
+                                        <div class="db-action-bar">
+                                            <button type="button" class="db-primary-btn" disabled="@_dbBusy" @onclick="() => TestConnectionAsync(activeConnection)">@(_dbBusy ? "处理中…" : "测试连接")</button>
+                                            <button type="button" disabled="@_dbBusy" @onclick="() => LoadTablesAsync(activeConnection)">拉取表和视图</button>
+                                        </div>
+
+                                        @if (_connectionTestResult is { } testResult && string.Equals(_connectionTestOwnerName, activeConnection.Name, StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            <div class="db-banner @(testResult.Success ? "ok" : "error")" role="status">@testResult.Message</div>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(_tableBrowseMessage) && string.Equals(_tableBrowseOwnerName, activeConnection.Name, StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            <div class="db-banner @(_tableBrowseIsError ? "error" : "ok")" role="status">@_tableBrowseMessage</div>
+                                        }
+                                    </div>
+
+                                    @if (_discoveredTables.Count > 0 && string.Equals(_tableBrowseOwnerName, activeConnection.Name, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        IEnumerable<DatabaseTableInfo> filteredTables = string.IsNullOrWhiteSpace(_tableFilter)
+                                            ? _discoveredTables
+                                            : _discoveredTables.Where(t => t.QualifiedName.Contains(_tableFilter.Trim(), StringComparison.OrdinalIgnoreCase));
+                                        <div class="db-table-browser">
+                                            <div class="db-table-browser-head">
+                                                <strong>选择要导入为数据源的表/视图（共 @_discoveredTables.Count 项）</strong>
+                                                <input class="db-table-search" value="@_tableFilter" @oninput="e => _tableFilter = Convert.ToString(e.Value) ?? string.Empty" placeholder="按表名搜索…" />
+                                            </div>
+                                            <div class="db-table-checklist">
+                                                @foreach (DatabaseTableInfo table in filteredTables)
+                                                {
+                                                    bool checkedItem = _selectedTableKeys.Contains(table.QualifiedName);
+                                                    <label class="db-table-option">
+                                                        <input type="checkbox" checked="@checkedItem" @onchange="e => ToggleTableSelection(table.QualifiedName, e.Value is true)" />
+                                                        <span class="db-table-name">@table.QualifiedName</span>
+                                                        <small class="db-table-kind">@(table.Kind == "View" ? "视图" : "表")</small>
+                                                    </label>
+                                                }
+                                            </div>
+                                            <div class="db-table-browser-foot">
+                                                <small>已选 @_selectedTableKeys.Count 项，导入时自动拉取每张表的字段名和数据类型。</small>
+                                                <button type="button" class="db-primary-btn" disabled="@(_dbBusy || _selectedTableKeys.Count == 0)" @onclick="() => ImportSelectedTablesAsync(activeConnection)">导入所选表为数据源 (@_selectedTableKeys.Count)</button>
+                                            </div>
+                                        </div>
+                                    }
+
+                                    <details class="rs-subcard">
+                                        <summary><span>高级连接选项（表达式、超时与扩展属性）</span></summary>
+                                        <div class="rs-form-grid compact" style="margin-top:8px;">
+                                            <label class="rs-field"><span>连接表达式</span><input value="@activeConnection.ConnectionStringExpression" @oninput="e => State.UpdateDataConnection(activeConnection, item => item.ConnectionStringExpression = NormalizeOptionalText(e))" placeholder="[Parameters.Connection]" /></label>
+                                            <label class="rs-field"><span>命令超时（秒）</span><input type="number" min="0" value="@activeConnection.CommandTimeout" @onchange="e => State.UpdateDataConnection(activeConnection, item => item.CommandTimeout = ParseNullableInt(e))" placeholder="Provider 默认" /></label>
+                                            <label class="rs-field"><span>登录提示</span>
+                                                <select value="@FormatNullableBool(activeConnection.LoginPrompt)" @onchange="e => State.UpdateDataConnection(activeConnection, item => item.LoginPrompt = ParseNullableBool(e))">
+                                                    <option value="">Provider 默认</option><option value="true">启用</option><option value="false">禁用</option>
+                                                </select>
+                                            </label>
+                                            <label class="rs-field"><span>允许存储过程</span>
+                                                <select value="@FormatNullableBool(activeConnection.CanContainProcedures)" @onchange="e => State.UpdateDataConnection(activeConnection, item => item.CanContainProcedures = ParseNullableBool(e))">
+                                                    <option value="">Provider 默认</option><option value="true">启用</option><option value="false">禁用</option>
+                                                </select>
+                                            </label>
+                                            <label class="rs-field rs-span-2"><span>Provider 扩展属性</span><textarea rows="2" value="@FormatProviderOptions(activeConnection.ProviderOptions)" @onchange="e => State.UpdateDataConnection(activeConnection, item => item.ProviderOptions = ParseProviderOptions(e))" placeholder="每行 名称=值，例如 Schema=Sales"></textarea></label>
+                                        </div>
+                                        <label class="rs-check-inline" style="margin-top:8px;"><input type="checkbox" checked="@activeConnection.Enabled" @onchange="e => State.UpdateDataConnection(activeConnection, item => item.Enabled = Convert.ToBoolean(e.Value))" /> 在 Dictionary 中启用</label>
+                                    </details>
+                                }
+                            </div>
+                        </div>
+                    }
+                </section>
+            }
+            else
+            {
+                ReportStyle? activeStyle = ResolveSelectedStyle();
+                <section class="rs-panel rs-panel-fill" aria-label="全局样式管理">
+                    <div class="rs-master-detail">
+                        <div class="rs-master-list">
+                            <div class="rs-list-toolbar">
+                                <strong>样式列表</strong>
+                                <button type="button" @onclick="AddStyleAndSelect">＋ 添加</button>
+                            </div>
+                            @if (State.Report.Styles.Count == 0)
+                            {
+                                <p class="rs-empty">暂无全局样式。</p>
+                            }
+                            else
+                            {
+                                <div class="rs-list-items">
+                                    @foreach (ReportStyle style in State.Report.Styles)
+                                    {
+                                        bool isSelected = ReferenceEquals(style, activeStyle);
+                                        <button type="button" class="rs-style-list-item @(isSelected ? "active" : null)" @onclick="() => _selectedStyleName = style.Name">
+                                            <span class="style-preview" style="@DesignerComponentVisualBuilder.BuildReportStylePreview(style)">Aa 字段 123</span>
+                                            <strong>@style.Name</strong>
+                                        </button>
+                                    }
+                                </div>
+                            }
+                        </div>
+
+                        <div class="rs-detail-pane">
+                            @if (activeStyle is null)
+                            {
+                                <p class="rs-empty">点击左侧“添加”创建可复用的全局样式，并可在画布组件属性中一键应用。</p>
+                            }
+                            else
+                            {
+                                <div class="rs-detail-header">
+                                    <strong>@activeStyle.Name</strong>
+                                    <button type="button" class="danger-button" @onclick="() => RemoveStyle(activeStyle)">删除样式</button>
+                                </div>
+                                <div class="rs-style-stage" style="@DesignerComponentVisualBuilder.BuildReportStylePreview(activeStyle)">示例文字 Aa 123.45</div>
+                                <div class="rs-form-grid">
+                                    <label class="rs-field rs-span-2"><span>样式名称</span><input value="@activeStyle.Name" @oninput="e => RenameStyle(activeStyle, e)" /></label>
+                                    <label class="rs-field"><span>字体</span><input value="@activeStyle.FontFamily" @oninput="e => State.UpdateReportStyle(activeStyle, item => item.FontFamily = Convert.ToString(e.Value) ?? string.Empty)" /></label>
+                                    <label class="rs-field"><span>字号</span><input type="number" min="1" step="any" value="@activeStyle.FontSize" @oninput="e => UpdateStyleFontSize(activeStyle, e)" /></label>
+                                    <ColorEditor Label="前景色" Value="@activeStyle.Foreground" Changed="e => State.UpdateReportStyle(activeStyle, item => item.Foreground = Convert.ToString(e.Value) ?? string.Empty)" />
+                                    <ColorEditor Label="背景色" Value="@activeStyle.Background" Changed="e => State.UpdateReportStyle(activeStyle, item => item.Background = NormalizeOptionalText(e))" />
+                                </div>
+                                <div class="rs-check-inline">
+                                    <label><input type="checkbox" checked="@activeStyle.Bold" @onchange="e => State.UpdateReportStyle(activeStyle, item => item.Bold = Convert.ToBoolean(e.Value))" /> 粗体</label>
+                                    <label><input type="checkbox" checked="@activeStyle.Italic" @onchange="e => State.UpdateReportStyle(activeStyle, item => item.Italic = Convert.ToBoolean(e.Value))" /> 斜体</label>
+                                    <label><input disabled="@(!activeStyle.ApplyFont)" type="checkbox" checked="@activeStyle.Underline" @onchange="e => State.UpdateReportStyle(activeStyle, item => item.Underline = Convert.ToBoolean(e.Value))" /> 普通文本下划线</label>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </section>
+            }
+        </div>
+    </div>
+
+    <footer class="rs-footer">
+        <small>修改即时生效并自动纳入撤销记录（Ctrl+Z）。</small>
+        <button type="button" class="rs-done-button" @onclick="CloseAsync">完成</button>
+    </footer>
+</dialog>
+
+@code {
+    private enum SettingsSection { General, Execution, Data, Styles }
+    private enum DataSubTab { Sources, Relations, Connections }
+
+    private ElementReference _dialog;
+    private SettingsSection _activeSection = SettingsSection.General;
+    private DataSubTab _dataTab = DataSubTab.Sources;
+    private string? _selectedDataSourceName;
+    private string? _selectedConnectionName;
+    private string? _selectedStyleName;
+    private bool _showConnectionPassword;
+    private bool _dbBusy;
+
+    private readonly Dictionary<ReportDataConnection, DatabaseConnectionFormModel> _connectionForms = [];
+    private DatabaseConnectionTestResult? _connectionTestResult;
+    private string? _connectionTestOwnerName;
+    private List<DatabaseTableInfo> _discoveredTables = [];
+    private string? _tableBrowseOwnerName;
+    private string? _tableBrowseMessage;
+    private bool _tableBrowseIsError;
+    private string _tableFilter = string.Empty;
+    private readonly HashSet<string> _selectedTableKeys = new(StringComparer.OrdinalIgnoreCase);
+
+    private DatabaseQueryPreviewResult? _sqlPreviewResult;
+    private string? _sqlPreviewSourceName;
+    private string? _sqlPreviewMessage;
+    private bool _sqlPreviewIsError;
+
+    /// <inheritdoc />
+    protected override void OnInitialized() => State.Changed += HandleStateChanged;
+
+    /// <inheritdoc />
+    public void Dispose() => State.Changed -= HandleStateChanged;
+
+    /// <summary>打开独立的「报表设置」模态窗口，不改变当前画布页面选区。</summary>
+    internal async Task OpenAsync()
+    {
+        _selectedDataSourceName ??= State.Report.DataSources.FirstOrDefault()?.Name;
+        _selectedConnectionName ??= State.Report.DataConnections.FirstOrDefault()?.Name;
+        _selectedStyleName ??= State.Report.Styles.FirstOrDefault()?.Name;
+        StateHasChanged();
+        await JS.InvokeVoidAsync("artsReportFiles.showDialog", _dialog);
+    }
+
+    /// <summary>关闭「报表设置」模态窗口。</summary>
+    internal async Task CloseAsync()
+    {
+        await JS.InvokeVoidAsync("artsReportFiles.closeWizard", _dialog);
+    }
+
+    private void HandleStateChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private ReportDataSource? ResolveSelectedDataSource() =>
+        State.Report.DataSources.FirstOrDefault(item => string.Equals(item.Name, _selectedDataSourceName, StringComparison.Ordinal))
+        ?? State.Report.DataSources.FirstOrDefault();
+
+    private ReportDataConnection? ResolveSelectedConnection() =>
+        State.Report.DataConnections.FirstOrDefault(item => string.Equals(item.Name, _selectedConnectionName, StringComparison.Ordinal))
+        ?? State.Report.DataConnections.FirstOrDefault();
+
+    private ReportStyle? ResolveSelectedStyle() =>
+        State.Report.Styles.FirstOrDefault(item => string.Equals(item.Name, _selectedStyleName, StringComparison.Ordinal))
+        ?? State.Report.Styles.FirstOrDefault();
+
+    private DatabaseConnectionFormModel GetConnectionForm(ReportDataConnection connection, DatabaseProviderKind kind)
+    {
+        if (!_connectionForms.TryGetValue(connection, out DatabaseConnectionFormModel? form) || form.Kind != kind)
+        {
+            form = DatabaseConnectionStringHelper.Parse(kind, connection.ConnectionString);
+            _connectionForms[connection] = form;
+        }
+        return form;
+    }
+
+    private void SelectDataSource(ReportDataSource source)
+    {
+        _selectedDataSourceName = source.Name;
+        _sqlPreviewMessage = null;
+    }
+
+    private void SelectConnection(ReportDataConnection connection)
+    {
+        _selectedConnectionName = connection.Name;
+    }
+
+    private void AddDataSourceAndSelect()
+    {
+        State.AddDataSource();
+        _selectedDataSourceName = State.Report.DataSources.LastOrDefault()?.Name;
+    }
+
+    private void RemoveDataSource(ReportDataSource source)
+    {
+        State.RemoveDataSource(source);
+        _selectedDataSourceName = State.Report.DataSources.FirstOrDefault()?.Name;
+    }
+
+    private void RenameDataSource(ReportDataSource source, ChangeEventArgs eventArgs)
+    {
+        string next = Convert.ToString(eventArgs.Value) ?? string.Empty;
+        State.UpdateDataSourceName(source, next);
+        _selectedDataSourceName = source.Name;
+    }
+
+    private void AddConnectionAndSelect()
+    {
+        State.AddDataConnection();
+        _selectedConnectionName = State.Report.DataConnections.LastOrDefault()?.Name;
+    }
+
+    private void RemoveConnection(ReportDataConnection connection)
+    {
+        _connectionForms.Remove(connection);
+        State.RemoveDataConnection(connection);
+        _selectedConnectionName = State.Report.DataConnections.FirstOrDefault()?.Name;
+    }
+
+    private void RenameConnection(ReportDataConnection connection, ChangeEventArgs eventArgs)
+    {
+        string next = Convert.ToString(eventArgs.Value) ?? string.Empty;
+        State.UpdateDataConnection(connection, item => item.Name = next);
+        _selectedConnectionName = connection.Name;
+    }
+
+    private void ChangeConnectionProvider(ReportDataConnection connection, ChangeEventArgs eventArgs)
+    {
+        string nextProvider = Convert.ToString(eventArgs.Value) ?? "MsSqlDataConnection";
+        DatabaseProviderKind nextKind = DatabaseProviderCatalog.TryParse(nextProvider, out DatabaseProviderKind parsed)
+            ? parsed
+            : DatabaseProviderKind.SqlServer;
+        DatabaseConnectionFormModel form = DatabaseConnectionStringHelper.Parse(nextKind, connection.ConnectionString);
+        form.Kind = nextKind;
+        form.Port = DatabaseProviderCatalog.GetDescriptor(nextKind).DefaultPort?.ToString() ?? string.Empty;
+        _connectionForms[connection] = form;
+        State.UpdateDataConnection(connection, item => item.Provider = nextProvider);
+    }
+
+    private void UpdateFormAndConnectionString(ReportDataConnection connection, DatabaseConnectionFormModel form, Action<DatabaseConnectionFormModel> mutate)
+    {
+        mutate(form);
+        string built = DatabaseConnectionStringHelper.Build(form);
+        State.UpdateDataConnection(connection, item => item.ConnectionString = built);
+    }
+
+    private void UpdateRawConnectionString(ReportDataConnection connection, DatabaseProviderKind kind, ChangeEventArgs eventArgs)
+    {
+        string raw = Convert.ToString(eventArgs.Value) ?? string.Empty;
+        _connectionForms[connection] = DatabaseConnectionStringHelper.Parse(kind, raw);
+        State.UpdateDataConnection(connection, item => item.ConnectionString = raw);
+    }
+
+    private async Task TestConnectionAsync(ReportDataConnection connection)
+    {
+        _dbBusy = true;
+        _connectionTestOwnerName = connection.Name;
+        _connectionTestResult = null;
+        try
+        {
+            _connectionTestResult = await State.TestDatabaseConnectionAsync(connection);
+        }
+        finally
+        {
+            _dbBusy = false;
+        }
+    }
+
+    private async Task LoadTablesAsync(ReportDataConnection connection)
+    {
+        _dbBusy = true;
+        _tableBrowseOwnerName = connection.Name;
+        _tableBrowseMessage = null;
+        _tableBrowseIsError = false;
+        _discoveredTables = [];
+        _selectedTableKeys.Clear();
+        _tableFilter = string.Empty;
+        try
+        {
+            IReadOnlyList<DatabaseTableInfo> tables = await State.ListDatabaseTablesAsync(connection);
+            _discoveredTables = tables.ToList();
+            _tableBrowseMessage = _discoveredTables.Count == 0
+                ? "连接成功，但当前数据库中未发现可访问的用户表或视图。"
+                : $"已加载 {_discoveredTables.Count} 张表/视图，勾选后点击“导入所选表为数据源”。";
+        }
+        catch (Exception error)
+        {
+            _tableBrowseIsError = true;
+            _tableBrowseMessage = error.Message;
+        }
+        finally
+        {
+            _dbBusy = false;
+        }
+    }
+
+    private void ToggleTableSelection(string qualifiedName, bool selected)
+    {
+        if (selected) _selectedTableKeys.Add(qualifiedName);
+        else _selectedTableKeys.Remove(qualifiedName);
+    }
+
+    private async Task ImportSelectedTablesAsync(ReportDataConnection connection)
+    {
+        List<DatabaseTableInfo> chosen = _discoveredTables
+            .Where(item => _selectedTableKeys.Contains(item.QualifiedName))
+            .ToList();
+        if (chosen.Count == 0) return;
+
+        _dbBusy = true;
+        _tableBrowseOwnerName = connection.Name;
+        _tableBrowseIsError = false;
+        _tableBrowseMessage = null;
+        try
+        {
+            List<(DatabaseTableInfo Table, DatabaseColumnsResponse Schema)> imported = [];
+            foreach (DatabaseTableInfo table in chosen)
+            {
+                DatabaseColumnsResponse schema = await State.ListDatabaseColumnsAsync(connection, table.Schema, table.Name);
+                imported.Add((table, schema));
+            }
+            IReadOnlyList<string> created = State.ImportDatabaseTables(connection, imported);
+            _selectedTableKeys.Clear();
+            if (created.Count > 0)
+            {
+                _selectedDataSourceName = created[0];
+                _dataTab = DataSubTab.Sources;
+            }
+        }
+        catch (Exception error)
+        {
+            _tableBrowseIsError = true;
+            _tableBrowseMessage = "导入表失败：" + error.Message;
+        }
+        finally
+        {
+            _dbBusy = false;
+        }
+    }
+
+    private async Task SyncSqlFieldsAsync(ReportDataSource source)
+    {
+        _dbBusy = true;
+        _sqlPreviewSourceName = source.Name;
+        _sqlPreviewIsError = false;
+        _sqlPreviewMessage = null;
+        try
+        {
+            DatabaseQueryPreviewResult preview = await State.PreviewSqlDataSourceAsync(source, maxRows: 1);
+            int changed = State.SyncDataSourceFieldsFromColumns(source, preview.Columns);
+            _sqlPreviewMessage = $"已提取 {preview.Columns.Count} 个字段架构（新增/更新 {changed} 项）。";
+        }
+        catch (Exception error)
+        {
+            _sqlPreviewIsError = true;
+            _sqlPreviewMessage = error.Message;
+        }
+        finally
+        {
+            _dbBusy = false;
+        }
+    }
+
+    private async Task PreviewSqlAsync(ReportDataSource source)
+    {
+        _dbBusy = true;
+        _sqlPreviewSourceName = source.Name;
+        _sqlPreviewIsError = false;
+        _sqlPreviewMessage = null;
+        _sqlPreviewResult = null;
+        try
+        {
+            _sqlPreviewResult = await State.PreviewSqlDataSourceAsync(source, maxRows: 50);
+            _sqlPreviewMessage = $"查询成功：返回 {_sqlPreviewResult.Columns.Count} 列、{_sqlPreviewResult.Rows.Count} 行（耗时 {_sqlPreviewResult.ElapsedMilliseconds} ms）。";
+        }
+        catch (Exception error)
+        {
+            _sqlPreviewIsError = true;
+            _sqlPreviewMessage = error.Message;
+        }
+        finally
+        {
+            _dbBusy = false;
+        }
+    }
+
+    private async Task ApplySqlPreviewToDesignerAsync(ReportDataSource source)
+    {
+        if (_sqlPreviewResult is null) return;
+        _dbBusy = true;
+        _sqlPreviewIsError = false;
+        try
+        {
+            bool ok = await State.ApplyDatabasePreviewDataAsync(source, _sqlPreviewResult);
+            _sqlPreviewIsError = !ok;
+            _sqlPreviewMessage = ok
+                ? $"已将 {_sqlPreviewResult.Rows.Count} 行真实数据加载为 F5 预览数据，关闭设置后按 F5 即可预览。"
+                : State.ErrorMessage ?? "加载预览数据失败。";
+        }
+        finally
+        {
+            _dbBusy = false;
+        }
+    }
+
+    private void AddStyleAndSelect()
+    {
+        State.AddReportStyle();
+        _selectedStyleName = State.Report.Styles.LastOrDefault()?.Name;
+    }
+
+    private void RemoveStyle(ReportStyle style)
+    {
+        State.RemoveReportStyle(style);
+        _selectedStyleName = State.Report.Styles.FirstOrDefault()?.Name;
+    }
+
+    private void RenameStyle(ReportStyle style, ChangeEventArgs eventArgs)
+    {
+        string next = Convert.ToString(eventArgs.Value) ?? string.Empty;
+        State.UpdateReportStyle(style, item => item.Name = next);
+        _selectedStyleName = style.Name;
+    }
+
+    private async Task OpenReportEventAsync(bool isFinishEvent)
+    {
+        await CloseAsync();
+        State.EnsureAndOpenReportEvent(isFinishEvent);
+    }
+
+    private async Task OpenScriptCodeViewAsync()
+    {
+        await CloseAsync();
+        State.OpenScriptEditor();
+    }
+
+    private async Task AddFieldToCanvasAndCloseAsync(ReportDataSource source, ReportDataField field)
+    {
+        State.AddDataFieldText(source, field);
+        await CloseAsync();
+    }
+
+    private void UpdateMaxPages(ChangeEventArgs eventArgs)
+    {
+        if (ParseNullableInt(eventArgs) is int maximum)
+            State.UpdateReportMetadata(report => report.MaxPages = Math.Max(0, maximum));
+    }
+
+    private void UpdateDataSourceKind(ReportDataSource source, ChangeEventArgs eventArgs)
+    {
+        if (Enum.TryParse(Convert.ToString(eventArgs.Value), out ReportDataSourceKind kind))
+            State.UpdateDataSourceKind(source, kind);
+    }
+
+    private void UpdateStyleFontSize(ReportStyle style, ChangeEventArgs eventArgs)
+    {
+        if (double.TryParse(Convert.ToString(eventArgs.Value), out double value) && value > 0)
+            State.UpdateReportStyle(style, item => item.FontSize = value);
+    }
+
+    private static string? NormalizeOptionalText(ChangeEventArgs eventArgs)
+    {
+        string? value = Convert.ToString(eventArgs.Value)?.Trim();
+        return string.IsNullOrWhiteSpace(value) ? null : value;
+    }
+
+    private static int? ParseNullableInt(ChangeEventArgs eventArgs) =>
+        int.TryParse(Convert.ToString(eventArgs.Value), out int value) ? value : null;
+
+    private static string FormatNullableBool(bool? value) => value switch { true => "true", false => "false", _ => string.Empty };
+
+    private static bool? ParseNullableBool(ChangeEventArgs eventArgs) => Convert.ToString(eventArgs.Value) switch
+    {
+        "true" => true,
+        "false" => false,
+        _ => null,
+    };
+
+    private static string FormatProviderOptions(IReadOnlyDictionary<string, string> options) =>
+        string.Join(Environment.NewLine, options.OrderBy(option => option.Key, StringComparer.OrdinalIgnoreCase).Select(option => $"{option.Key}={option.Value}"));
+
+    private static Dictionary<string, string> ParseProviderOptions(ChangeEventArgs eventArgs)
+    {
+        Dictionary<string, string> options = new(StringComparer.OrdinalIgnoreCase);
+        foreach (string line in (Convert.ToString(eventArgs.Value) ?? string.Empty).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            int separator = line.IndexOf('=');
+            if (separator <= 0) continue;
+            string name = line[..separator].Trim();
+            string value = line[(separator + 1)..].Trim();
+            if (!string.IsNullOrWhiteSpace(name)) options[name] = value;
+        }
+        return options;
+    }
+}

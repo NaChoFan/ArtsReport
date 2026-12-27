@@ -1,0 +1,20 @@
+<Project>
+  <!-- 在主程序完成裁剪和原生编译后加入发布清单，宿主的 CoreCLR、Roslyn 和本地化资源必须保持独立。 -->
+  <Target Name="PublishArtsReportScriptHost" BeforeTargets="ComputeFilesToPublish"
+          Condition="'$(PublishAot)' == 'true' and '$(ArtsReportIncludeScriptHost)' != 'false' and '$(RuntimeIdentifier)' != ''">
+    <PropertyGroup>
+      <_ArtsReportScriptHostDirectory>$(MSBuildThisFileDirectory)../tools/ScriptHost/$(RuntimeIdentifier)</_ArtsReportScriptHostDirectory>
+    </PropertyGroup>
+    <ItemGroup Condition="Exists('$(_ArtsReportScriptHostDirectory)/ArtsReport.ScriptHost.dll')">
+      <_ArtsReportScriptHostPublishFile Include="$(_ArtsReportScriptHostDirectory)/**/*" />
+      <ResolvedFileToPublish Include="@(_ArtsReportScriptHostPublishFile)"
+                             RelativePath="ScriptHost/%(_ArtsReportScriptHostPublishFile.RecursiveDir)%(_ArtsReportScriptHostPublishFile.Filename)%(_ArtsReportScriptHostPublishFile.Extension)"
+                             CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    </ItemGroup>
+  </Target>
+  <!-- NuGet 解包后可能丢失执行权限。只在 Unix 主机为本次实际发布的 Unix 入口恢复权限。 -->
+  <Target Name="SetArtsReportScriptHostPermissions" AfterTargets="CopyFilesToPublishDirectory"
+          Condition="!$([MSBuild]::IsOSPlatform('Windows')) and '@(_ArtsReportScriptHostPublishFile)' != '' and Exists('$(_ArtsReportScriptHostDirectory)/ArtsReport.ScriptHost')">
+    <Exec WorkingDirectory="$(PublishDir)ScriptHost" Command="/bin/chmod +x ./ArtsReport.ScriptHost" />
+  </Target>
+</Project>

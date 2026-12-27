@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 负向人工回归：当前尚未贯通的通用虚线边框必须诊断，运行时严格拒绝，不能冒充可支持模板。 -->
+<Report><ReportPage Name="Page1"><DataBand Name="Data1" Height="37.8"><TableObject Name="Table1" Width="151.2" Height="37.8"><TableColumn Width="151.2"/><TableRow Height="37.8"><TableCell Name="Cell1" Text="不能丢弃的虚线" Border.Lines="All" Border.Style="Dash"/></TableRow></TableObject></DataBand></ReportPage></Report>

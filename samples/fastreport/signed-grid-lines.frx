@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report>
+  <ReportPage Name="Grid" PaperWidth="70" PaperHeight="50" LeftMargin="5" TopMargin="5" RightMargin="5" BottomMargin="5">
+    <DataBand Name="Rows" Height="37.8" RowCount="3">
+      <LineObject Name="LeftEdge" Height="37.8"/>
+      <LineObject Name="Divider" Left="94.5" Top="37.8" Height="-37.8"/>
+      <LineObject Name="RightEdge" Left="226.8" Height="37.8"/>
+      <LineObject Name="Upper" Width="226.8"/>
+      <LineObject Name="Lower" Left="226.8" Top="37.8" Width="-226.8"/>
+      <TextObject Name="Code" Width="94.5" Height="37.8" Text="A12" VertAlign="Center" Font="Arial, 9pt"/>
+      <TextObject Name="Stamp" Left="94.5" Width="132.3" Height="37.8" Text="2026-06-15 09:30:00" WordWrap="false" HorzAlign="Center" VertAlign="Center" Font="Arial, 9pt"/>
+    </DataBand>
+  </ReportPage>
+</Report>

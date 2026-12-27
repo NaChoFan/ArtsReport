@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 合成原生二维角区回归样本，不是官方商业快照；覆盖文字保留在模板内。 -->
+<Report><ReportPage Name="P" PaperWidth="90" PaperHeight="38"><ReportTitleBand Name="B" Height="22.68">
+  <MatrixObject Name="M" Width="113.4" Height="22.68" DataSource="Rows" AutoSize="false" ArtsReport.ExcelNumberFormat="0">
+    <MatrixRows><Header Expression="[Rows.P]" Totals="false"/><Header Expression="[Rows.Q]" Totals="false"/></MatrixRows>
+    <MatrixColumns><Header Expression="[Rows.C1]" Totals="false"/><Header Expression="[Rows.C2]" Totals="false"/></MatrixColumns>
+    <MatrixCells><Cell Expression="[Rows.V]"/></MatrixCells>
+    <TableColumn Width="37.8"/><TableColumn Width="37.8"/><TableColumn Width="37.8"/>
+    <TableRow Height="22.68"><TableCell Text="corner [Rows.P]" AllowExpressions="false" ColSpan="2" RowSpan="2" Fill.Color="10, 20, 30"/><TableCell Text="hidden"/><TableCell Text="[C1]" AllowExpressions="false"/></TableRow>
+    <TableRow Height="22.68"><TableCell Text="[Parameters.Hidden]"/><TableCell Text="hidden2"/><TableCell Text="[C2]" AllowExpressions="false"/></TableRow>
+    <TableRow Height="22.68"><TableCell Text="[P]" AllowExpressions="false"/><TableCell Text="[Q]" AllowExpressions="false"/><TableCell Text="[V]" AllowExpressions="false"/></TableRow>
+  </MatrixObject>
+</ReportTitleBand></ReportPage></Report>

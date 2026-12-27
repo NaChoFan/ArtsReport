@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 构造回归：原生显示格式与Excel代码分离；日期、时间及自定义值各自只求值一次。 -->
+<Report><ReportPage Name="Page1"><DataBand Name="Rows" DataSource="Rows" Height="113.4">
+  <TextObject Name="DateText" Width="151.2" Height="37.8" Text="[Rows.Date]" Format="Date" Format.Format="yyyy-MM-dd" />
+  <CellularTextObject Name="TimeText" Top="37.8" Width="302.4" Height="37.8" CellWidth="18.9" CellHeight="37.8" Text="[Rows.Date]" Format="Time" Format.Format="HH:mm:ss" />
+  <TextObject Name="CustomText" Top="75.6" Width="151.2" Height="37.8" Text="[Rows.Value]" Format="Custom" Format.Format="0.00%" ArtsReport.ExcelFormat="0.000%" />
+</DataBand></ReportPage></Report>

@@ -1,0 +1,8 @@
+<Project>
+  <!-- 直接编译同一批教学文件，无需引用其他 Demo 程序集；快速入门和外部模板示例仅依赖 Integration 包。 -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Demo.Smoke' or '$(MSBuildProjectName)' == 'Demo.Web' or '$(MSBuildProjectName)' == 'Demo.WinForms' or '$(MSBuildProjectName)' == 'Demo.Wpf' or '$(MSBuildProjectName)' == 'Demo.Avalonia'">
+    <Compile Include="$(MSBuildThisFileDirectory)Examples/**/*.cs" Link="Examples/%(RecursiveDir)%(Filename).cs" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)Examples/*/*.cs" Exclude="$(MSBuildThisFileDirectory)Examples/Catalog/*.cs" LogicalName="Examples.%(Filename).cs" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.7" />
+  </ItemGroup>
+</Project>

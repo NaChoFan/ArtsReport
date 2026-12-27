@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <ArtsReportDllDirectory Condition="'$(ArtsReportDllDirectory)' == ''">$(MSBuildThisFileDirectory)../../src/ArtsReport.Integration/bin/$(Configuration)/net8.0</ArtsReportDllDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 完整DLL接入，不依赖Demo/MVVM/ASP.NET，也不通过产品源码ProjectReference获得能力。 -->
+    <Reference Include="$(ArtsReportDllDirectory)/ArtsReport.*.dll" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" Version="5.3.0" />
+    <PackageReference Include="SkiaSharp" Version="2.88.9" />
+    <PackageReference Include="SkiaSharp.HarfBuzz" Version="2.88.9" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="7.3.0.3" />
+  </ItemGroup>
+  <Target Name="CheckProductDll" BeforeTargets="ResolveReferences" Condition="!Exists('$(ArtsReportDllDirectory)/ArtsReport.Integration.dll')">
+    <Error Text="请先构建本轮产品Integration项目，或显式提供完整产品DLL目录；独立.65不含复杂容器增量。" />
+  </Target>
+</Project>

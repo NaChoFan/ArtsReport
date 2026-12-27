@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report>
+  <ReportPage Name="Page1" PaperWidth="100" PaperHeight="100" LeftMargin="0" RightMargin="0" TopMargin="0" BottomMargin="0">
+    <DataBand Name="Rows" Height="151.2">
+      <TextObject Name="Before" Width="160" Height="30" Text="screen" Printable="false" Exportable="false" Bookmark="top"/>
+      <TableObject Name="Items" Top="37.8" Width="189" Height="75.6" FixedRows="0" RepeatHeaders="false"
+                   VisibleExpression="1 == 1" PrintableExpression="2 &gt; 1" ExportableExpression="3 &lt; 1"
+                   Bookmark="items" Hyperlink.Kind="Url" Hyperlink.Value="https://example.org/order" Hyperlink.OpenLinkInNewTab="true">
+        <TableColumn Width="189"/>
+        <TableRow Name="First" Height="37.8"><TableCell Text="row-one"/></TableRow>
+        <TableRow Name="Second" Height="37.8" PageBreak="true"><TableCell Text="row-two"/></TableRow>
+      </TableObject>
+      <TextObject Name="After" Top="117" Width="160" Height="30" Text="download" Printable="false" Hyperlink.Kind="Bookmark" Hyperlink.Value="top"/>
+    </DataBand>
+  </ReportPage>
+</Report>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 人工最小编码回归样本，非官方/商业版导出文件；覆盖GBK、字体字符集和显式字体代码页。 -->
+<Report ReportInfo.Name="RTF旧代码页正文回归">
+  <ReportPage Name="Page1" PaperWidth="100" PaperHeight="100" LeftMargin="0" RightMargin="0" TopMargin="0" BottomMargin="0">
+    <ReportTitleBand Name="Title" Height="3.78">
+      <RichObject Name="CodePages" Width="340.2" Height="3.78" CanGrow="true" Text="{\rtf1\ansi\ansicpg936\deff0{\fonttbl{\f0\fcharset134 Arial;}{\f1\fcharset204 Arial;}{\f2\cpg932 Arial;}}\f0\fs24 \'d6\'d0\'ce\'c4\par\f1 \'cf\'f0\'e8\'e2\'e5\'f2\par\f2 \'93\'fa\'96\'7b}" />
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 合成回归样本：三层原生列标题树，非官方商业模板快照。设计跨度不代表运行数据行列数。 -->
+<Report ScriptLanguage="CSharp">
+  <Dictionary>
+    <TableDataSource Name="Rows" Enabled="true">
+      <Column Name="R" DataType="System.String"/><Column Name="P" DataType="System.String"/>
+      <Column Name="Q" DataType="System.String"/><Column Name="L" DataType="System.String"/><Column Name="V" DataType="System.Double"/>
+    </TableDataSource>
+  </Dictionary>
+  <ReportPage Name="P" PaperWidth="120" PaperHeight="50">
+    <ReportTitleBand Name="D" Width="378" Height="90.72">
+      <MatrixObject Name="M" Width="189" Height="90.72" DataSource="Rows" AutoSize="false" ArtsReport.ExcelNumberFormat="0">
+        <MatrixRows><Header Expression="[Rows.R]" Totals="false"/></MatrixRows>
+        <MatrixColumns><Header Expression="[Rows.P]"/><Header Expression="[Rows.Q]"/><Header Expression="[Rows.L]"/></MatrixColumns>
+        <MatrixCells><Cell Expression="[Rows.V]"/></MatrixCells>
+        <TableColumn Width="37.8"/><TableColumn Width="37.8"/><TableColumn Width="37.8"/><TableColumn Width="37.8"/><TableColumn Width="37.8"/>
+        <TableRow Height="22.68">
+          <TableCell/><TableCell Text="[P]" AllowExpressions="false" ColSpan="4"/><TableCell/><TableCell/><TableCell Text="All" RowSpan="3"/>
+        </TableRow>
+        <TableRow Height="22.68">
+          <TableCell/><TableCell Text="[Q]" AllowExpressions="false" ColSpan="3"/><TableCell/><TableCell Text="Parent total" RowSpan="2"/><TableCell/>
+        </TableRow>
+        <TableRow Height="22.68">
+          <TableCell Text="Row"/><TableCell Text="[L]" AllowExpressions="false"/><TableCell Text="Child total"/><TableCell/><TableCell/>
+        </TableRow>
+        <TableRow Height="22.68">
+          <TableCell Text="[R]" AllowExpressions="false"/><TableCell Text="[V]" AllowExpressions="false"/><TableCell/><TableCell/><TableCell/>
+        </TableRow>
+      </MatrixObject>
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

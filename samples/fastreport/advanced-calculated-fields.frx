@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="计算字段订单明细">
+  <Dictionary>
+    <BusinessObjectDataSource Name="Items" Alias="Items" ReferenceName="Items">
+      <Column Name="Name" Alias="商品" DataType="System.String" />
+      <Column Name="Price" Alias="单价" DataType="System.Decimal" />
+      <Column Name="Quantity" Alias="数量" DataType="System.Int32" />
+      <CalculatedColumn Name="Total" Alias="金额" DataType="System.Decimal" Expression="[Items.Price] * [Items.Quantity]" />
+      <CalculatedColumn Name="Tax" Alias="税额" DataType="System.Decimal" Expression="[Items.Total] * 0.1" />
+    </BusinessObjectDataSource>
+  </Dictionary>
+  <ReportPage Name="Page1" PaperWidth="210" PaperHeight="297">
+    <DataBand Name="ItemsData" Height="18.9" DataSource="Items" Filter="[Items.Total] &gt;= 10">
+      <Sort>
+        <Sort Expression="[Items.Total]" Descending="true" />
+        <Sort Expression="[Items.Name]" Descending="false" />
+      </Sort>
+      <TextObject Name="NameText" Width="75.6" Height="18.9" Text="[Items.Name]" />
+      <TextObject Name="TotalText" Left="75.6" Width="75.6" Height="18.9" Text="[Items.Total]" Format.Format="#0.00" />
+      <TextObject Name="TaxText" Left="151.2" Width="75.6" Height="18.9" Text="[Items.Tax]" Format.Format="#0.00" />
+    </DataBand>
+  </ReportPage>
+</Report>

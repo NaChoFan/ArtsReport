@@ -1,0 +1,46 @@
+bin/
+obj/
+.vs/
+.vscode/
+*.user
+*.suo
+TestResults/
+artifacts/
+packages/
+__pycache__/
+*.pyc
+node_modules/
+
+# 本地验证产物、临时运行目录和日志
+.artifacts/
+.codex-temp/
+output/
+# Windows 上 output/ 也会匹配源码中的 Output 命名空间。
+!/src/ArtsReport.Layout/Output/
+!/tests/ArtsReport.Tests/Output/
+tmp/
+*.log
+
+# 本地凭据与环境配置
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+
+# 本地协作、设计资料和运行数据
+**/AGENTS.md
+/.agents/
+/.codex/
+/docs/
+/design/
+/designs/
+/.agent/
+*.sqlite
+*.sqlite-*
+*.db
+*.key
+*.pem
+*.slnLaunch.user
+**/appsettings.Local.json
+**/appsettings.Development.json

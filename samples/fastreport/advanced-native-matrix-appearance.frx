@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 原生单指标手工模板外观回归，宿主提供Rows.R/C/V；无事件/子对象/跨行或自动尺寸，不冒称全部商业模板。 -->
+<Report ReportInfo.Name="Matrix原生模板外观">
+  <ReportPage Name="Page1">
+    <ReportTitleBand Name="Title" Height="30.24">
+      <MatrixObject Name="Styled" Width="226.8" Height="30.24" DataSource="Rows" AutoSize="false" ArtsReport.ExcelNumberFormat="0.00">
+        <MatrixRows><Header Expression="[Rows.R]" /></MatrixRows>
+        <MatrixColumns><Header Expression="[Rows.C]" /></MatrixColumns>
+        <MatrixCells><Cell Expression="[Rows.V]" /></MatrixCells>
+        <TableColumn Width="56.7"/><TableColumn Width="94.5"/><TableColumn Width="113.4"/>
+        <TableRow Height="22.68">
+          <TableCell Text="Category" Fill.Color="#112233" Font="Arial, 11pt, style=Bold" Border.Lines="All" Border.Color="#abcdef" Border.Width="2" HorzAlign="Center" VertAlign="Center"/>
+          <TableCell Text="[C]" Fill.Color="#223344" Font="Arial, 12pt, style=Italic" HorzAlign="Right" VertAlign="Center"/>
+          <TableCell Text="Total" Fill.Color="#334455" Font="Arial, 13pt, style=Bold" />
+        </TableRow>
+        <TableRow Height="34.02">
+          <TableCell Text="[R]" Fill.Color="#445566" />
+          <TableCell Text="[V]" Fill.Color="#556677" TextFill.Color="#aa0000" Font="Arial, 14pt, style=Italic" Border.Lines="Bottom" Border.Color="#abcdef" Border.Width="2.5" HorzAlign="Right" VertAlign="Center" />
+          <TableCell Text="ignored-total-placeholder" Fill.Color="#667788" Font="Arial, 15pt, style=Bold" />
+        </TableRow>
+        <TableRow Height="45.36">
+          <TableCell Text="Total" Fill.Color="#778899" />
+          <TableCell Fill.Color="#8899aa" Font="Arial, 16pt, style=Bold" />
+          <TableCell Text="do-not-replace-numeric-value" Fill.Color="#99aabb" Font="Arial, 17pt, style=Bold" />
+        </TableRow>
+      </MatrixObject>
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

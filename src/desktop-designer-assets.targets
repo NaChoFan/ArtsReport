@@ -1,0 +1,34 @@
+<Project>
+  <!-- 三种窗口使用同一套 WASM 源码。按宿主隔离中间文件与发布目录，避免并行重建时争写同一文件。 -->
+  <PropertyGroup>
+    <_DesignerHostPath>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../.artifacts/desktop-ui/$(MSBuildProjectName)/'))</_DesignerHostPath>
+    <ArtsReportDesignerRoot>$(_DesignerHostPath)assets/</ArtsReportDesignerRoot>
+    <ArtsReportDesignerBuild>$(_DesignerHostPath)build/</ArtsReportDesignerBuild>
+  </PropertyGroup>
+  <!-- 制包时由独立资源包传递设计器；直接引用源码的宿主仍各自发布到隔离目录。 -->
+  <ItemGroup Condition="'$(ArtsReportUseDesignerPackage)' == 'true'">
+    <PackageReference Include="ArtsReport.Designer.Assets" Version="$(Version)" PrivateAssets="contentfiles;analyzers" />
+    <!-- 只有 NuGet 宿主可同时接收产品的 WebView2 引用筛选规则。源码项目引用维持原有隔离。 -->
+    <PackageReference Update="Microsoft.Web.WebView2" PrivateAssets="contentfiles;analyzers" />
+  </ItemGroup>
+  <Target Name="CheckArtsReportDesignerPackageReference" BeforeTargets="_IntermediatePack;_GetPackageFiles"
+          Condition="'$(ArtsReportUseDesignerPackage)' != 'true'">
+    <Error Text="请使用 scripts/pack-nuget.ps1 打包桌面组件。手工打包时须先生成同版本的 ArtsReport.Designer.Assets 包，并在还原和打包时指定 -p:ArtsReportUseDesignerPackage=true。" />
+  </Target>
+  <Target Name="PrepareArtsReportDesignerAssets" BeforeTargets="AssignTargetPaths"
+          Condition="'$(ArtsReportUseDesignerPackage)' != 'true'">
+    <!-- 末尾加点，避免Windows命令行把目录末尾反斜杠当成右引号转义。 -->
+    <Exec Condition="'$(DesignTimeBuild)' != 'true'" Command="dotnet publish &quot;$(MSBuildThisFileDirectory)ArtsReport.Designer.WebAssembly/ArtsReport.Designer.WebAssembly.csproj&quot; -c Release -o &quot;$(ArtsReportDesignerRoot).&quot; --artifacts-path &quot;$(ArtsReportDesignerBuild).&quot; -m:1 --nologo" />
+    <Error Condition="'$(DesignTimeBuild)' != 'true' and !Exists('$(ArtsReportDesignerRoot)wwwroot/index.html')" Text="产品WASM设计器发布未生成index.html。" />
+    <!-- IDE/诊断编译不发布，但仍登记已有Content。把条件放在整个Target会使IncrementalClean把旧资源误认成废弃输出删除。
+         已有资源不代表匹配当前源码：正式部署仍走上方默认发布，不能据诊断编译声称新WASM已部署。 -->
+    <ItemGroup>
+      <_ArtsReportDesignerFile Include="$(ArtsReportDesignerRoot)wwwroot/**/*" />
+      <Content Include="@(_ArtsReportDesignerFile)">
+        <Link>designer/%(_ArtsReportDesignerFile.RecursiveDir)%(_ArtsReportDesignerFile.Filename)%(_ArtsReportDesignerFile.Extension)</Link>
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </Content>
+    </ItemGroup>
+  </Target>
+</Project>

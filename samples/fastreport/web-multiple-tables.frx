@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report>
+  <Dictionary>
+    <TableDataSource Name="订单" ReferenceName="ds.订单" Enabled="true">
+      <Column Name="编号" DataType="System.String"/>
+      <Column Name="名称" DataType="System.String"/>
+    </TableDataSource>
+    <TableDataSource Name="门店" ReferenceName="ds.门店" Enabled="true">
+      <Column Name="名称" DataType="System.String"/>
+    </TableDataSource>
+  </Dictionary>
+  <ReportPage Name="Page1" PaperWidth="110" PaperHeight="190">
+    <DataBand Name="Rows" Height="90" Width="340.2" DataSource="订单">
+      <TextObject Name="Order" Text="[订单.名称]" Width="150" Height="20"/>
+      <TextObject Name="Store" Text="[门店.名称]" Width="150" Height="20" Top="25"/>
+      <TextObject Name="Label" Text="门店为[门店.名称]" Width="150" Height="20" Top="50"/>
+    </DataBand>
+    <DataBand Name="Tail" Height="142" Width="340.2">
+      <DataHeaderBand Name="Header" Height="18" Width="340.2"/>
+      <BarcodeObject Name="Code" Text="[订单.编号]" Barcode="QR Code" Width="116" Height="134"/>
+      <BarcodeObject Name="DefaultCode" Barcode="QR Code" Left="140" Width="116" Height="134"/>
+    </DataBand>
+  </ReportPage>
+</Report>

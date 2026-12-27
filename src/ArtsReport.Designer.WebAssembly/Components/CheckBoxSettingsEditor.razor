@@ -1,0 +1,52 @@
+@inject DesignerState State
+@{ var context = State.GetSelectedRowExpressionContext(); }
+
+<label>说明文字<input value="@Check.Text" @oninput="eventArgs => Change(() => Check.Text = Convert.ToString(eventArgs.Value) ?? string.Empty)" /></label>
+<ExpressionEditor @key="Check" Label="布尔表达式" Value="@Check.Expression" DataSourceName="@context.DataSourceName" ContextDescription="@context.Description" ValueChanged="value => Change(() => Check.Expression = value)" />
+<label><input type="checkbox" checked="@Check.IsChecked" @onchange="eventArgs => Change(() => Check.IsChecked = Convert.ToBoolean(eventArgs.Value))" /> 默认选中</label>
+<ColorEditor Label="勾选颜色" Value="@Check.CheckColor" Changed="eventArgs => Change(() => Check.CheckColor = Convert.ToString(eventArgs.Value) ?? string.Empty)" />
+<label>选中符号<select value="@Check.CheckedSymbol" @onchange="eventArgs => UpdateEnum<CheckBoxCheckedSymbol>(eventArgs, value => Check.CheckedSymbol = value)">@foreach (CheckBoxCheckedSymbol symbol in Enum.GetValues<CheckBoxCheckedSymbol>()) { <option value="@symbol">@GetCheckedSymbolText(symbol)</option> }</select></label>
+<label>未选中符号<select value="@Check.UncheckedSymbol" @onchange="eventArgs => UpdateEnum<CheckBoxUncheckedSymbol>(eventArgs, value => Check.UncheckedSymbol = value)">@foreach (CheckBoxUncheckedSymbol symbol in Enum.GetValues<CheckBoxUncheckedSymbol>()) { <option value="@symbol">@GetUncheckedSymbolText(symbol)</option> }</select></label>
+<label>符号线宽倍率<input type="number" min="0.2" max="2" step="0.1" value="@Check.CheckWidthRatio" @oninput="eventArgs => ChangeRatio(eventArgs)" /></label>
+<label><input type="checkbox" checked="@Check.HideIfUnchecked" @onchange="eventArgs => Change(() => Check.HideIfUnchecked = Convert.ToBoolean(eventArgs.Value))" /> 未选中时隐藏</label>
+<label><input type="checkbox" checked="@Check.Editable" @onchange="eventArgs => Change(() => Check.Editable = Convert.ToBoolean(eventArgs.Value))" /> 查看器允许切换</label>
+
+@code {
+    /// <summary>普通带或单元格内的复选框。两种位置共用状态和符号设置。</summary>
+    [Parameter, EditorRequired] public CheckBoxObject Check { get; set; } = default!;
+
+    /// <summary>由所属编辑层提交变更并记录撤销快照。</summary>
+    [Parameter, EditorRequired] public Action<Action> Change { get; set; } = default!;
+
+    private void ChangeRatio(ChangeEventArgs args)
+    {
+        if (double.TryParse(args.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double ratio) && double.IsFinite(ratio))
+            Change(() => Check.CheckWidthRatio = Math.Clamp(ratio, .2, 2));
+    }
+
+    private void UpdateEnum<T>(ChangeEventArgs args, Action<T> apply) where T : struct, Enum
+    {
+        if (Enum.TryParse(args.Value?.ToString(), out T value) && Enum.IsDefined(value)) Change(() => apply(value));
+    }
+
+    /// <summary>返回选中符号的中文属性面板名称。</summary>
+    private static string GetCheckedSymbolText(CheckBoxCheckedSymbol symbol) => symbol switch
+    {
+        CheckBoxCheckedSymbol.Check => "勾号",
+        CheckBoxCheckedSymbol.Cross => "交叉",
+        CheckBoxCheckedSymbol.Plus => "加号",
+        CheckBoxCheckedSymbol.Fill => "填充",
+        _ => symbol.ToString(),
+    };
+
+    /// <summary>返回未选中符号的中文属性面板名称。</summary>
+    private static string GetUncheckedSymbolText(CheckBoxUncheckedSymbol symbol) => symbol switch
+    {
+        CheckBoxUncheckedSymbol.None => "空框",
+        CheckBoxUncheckedSymbol.Cross => "交叉",
+        CheckBoxUncheckedSymbol.Minus => "减号",
+        CheckBoxUncheckedSymbol.Slash => "斜线",
+        CheckBoxUncheckedSymbol.BackSlash => "反斜线",
+        _ => symbol.ToString(),
+    };
+}

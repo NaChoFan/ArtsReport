@@ -1,0 +1,79 @@
+@using ArtsReport.Core
+@using ArtsReport.Designer.WebAssembly.State
+
+@if (MatchesComponent(Component))
+{
+    bool hasChildren = Component is ContainerObject { Components.Count: > 0 };
+    <div class="object-tree-node container-component-node" role="group" style="margin-left:@(Math.Max(0, Level - 4) * 14)px">
+        <div class="object-tree-component-row">
+            @if (hasChildren)
+            {
+                <button type="button" class="tree-expand" aria-label="@(_expanded ? "折叠容器" : "展开容器")" aria-expanded="@_expanded" @onclick="ToggleExpanded">@(_expanded ? "▼" : "▶")</button>
+            }
+            else
+            {
+                <span class="tree-expand-spacer"></span>
+            }
+            <button type="button" role="treeitem" aria-level="@Level" class="structure-item component-structure @(Component == State.SelectedComponent ? "selected" : string.Empty) @(!Component.IsVisible ? "hidden-node" : string.Empty)" @onclick="SelectComponent">
+                <span>@Component.Name</span><small>@GetComponentTypeText(Component) @(Component.IsLocked ? "🔒" : string.Empty) @(!Component.IsVisible ? "◌ 隐藏" : string.Empty)</small>
+            </button>
+            <div class="object-tree-actions">
+                <button type="button" title="@(Component.IsVisible ? "从输出隐藏" : "在输出显示")" aria-label="@(Component.IsVisible ? "隐藏组件" : "显示组件")" @onclick="ToggleVisibility">@(Component.IsVisible ? "◉" : "○")</button>
+                <button type="button" title="@(Component.IsLocked ? "解锁位置" : "锁定位置")" aria-label="@(Component.IsLocked ? "解锁组件" : "锁定组件")" @onclick="ToggleLock">@(Component.IsLocked ? "🔒" : "◇")</button>
+                <button type="button" title="上移一层" aria-label="组件上移一层" @onclick="() => ChangeLayer(ComponentLayerOperation.BringForward)">↑</button>
+                <button type="button" title="下移一层" aria-label="组件下移一层" @onclick="() => ChangeLayer(ComponentLayerOperation.SendBackward)">↓</button>
+            </div>
+        </div>
+        @if (_expanded && Component is ContainerObject container)
+        {
+            @foreach (ReportComponent child in container.Components.Where(MatchesComponent))
+            {
+                <ObjectTreeComponentNode @key="child.Id" State="State" Component="child" Level="@(Level + 1)" SearchText="@SearchText" />
+            }
+        }
+    </div>
+}
+
+@code {
+    private bool _expanded = true;
+
+    /// <summary>获取或设置统一设计器状态。</summary>
+    [Parameter, EditorRequired] public DesignerState State { get; set; } = null!;
+
+    /// <summary>获取或设置当前树节点组件。</summary>
+    [Parameter, EditorRequired] public ReportComponent Component { get; set; } = null!;
+
+    /// <summary>获取或设置 ARIA 层级，Band 下的顶级组件通常为 4。</summary>
+    [Parameter] public int Level { get; set; } = 4;
+
+    /// <summary>获取或设置对象树搜索文本；命中后代时保留全部祖先节点。</summary>
+    [Parameter] public string SearchText { get; set; } = string.Empty;
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrWhiteSpace(SearchText) || ContainsSelectedComponent(Component)) _expanded = true;
+    }
+
+    private void ToggleExpanded() => _expanded = !_expanded;
+    private void SelectComponent() => State.SelectComponent(Component);
+    private void ToggleVisibility() { State.SelectComponent(Component); State.UpdateComponentProtection(Component, isVisible: !Component.IsVisible); }
+    private void ToggleLock() { State.SelectComponent(Component); State.UpdateComponentProtection(Component, isLocked: !Component.IsLocked); }
+    private void ChangeLayer(ComponentLayerOperation operation) { State.SelectComponent(Component); State.ChangeSelectedComponentLayer(operation); }
+
+    private bool MatchesComponent(ReportComponent component) => string.IsNullOrWhiteSpace(SearchText)
+        || component.Name.Contains(SearchText.Trim(), StringComparison.OrdinalIgnoreCase)
+        || GetComponentTypeText(component).Contains(SearchText.Trim(), StringComparison.OrdinalIgnoreCase)
+        || component is ContainerObject container && container.Components.Any(MatchesComponent);
+
+    private bool ContainsSelectedComponent(ReportComponent component) => ReferenceEquals(component, State.SelectedComponent)
+        || component is ContainerObject container && container.Components.Any(ContainsSelectedComponent);
+
+    private static string GetComponentTypeText(ReportComponent component) => component switch
+    {
+        ZipCodeObject => "邮编", CellularTextObject => "分格文本", TextObject => "文本", PictureObject => "图片", TableObject => "表格", BarcodeObject => "条码",
+        DigitalSignatureObject => "签名域", MapObject => "地图", ChartObject => "图表", MatrixObject => "交叉表", GaugeObject => "仪表", RFIDLabel => "RFID 标签", ShapeObject => "形状", LineObject => "直线",
+        CheckBoxObject => "复选框", RichTextObject => "富文本", SubreportObject => "子报表",
+        ContainerObject => "容器", _ => component.GetType().Name,
+    };
+}

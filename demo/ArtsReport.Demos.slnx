@@ -1,0 +1,10 @@
+<Solution>
+  <Project Path="Web/Demo.Web.csproj" />
+  <Project Path="WinForms/Demo.WinForms.csproj" />
+  <Project Path="Wpf/Demo.Wpf.csproj" />
+  <Project Path="Avalonia/Demo.Avalonia.csproj" />
+  <Project Path="Smoke/Demo.Smoke.csproj" />
+  <Project Path="DllReference/DllReference.csproj" />
+  <Project Path="WebSupport/Demo.WebSupport.csproj" />
+  <Project Path="QuickStart/Demo.QuickStart.csproj" />
+</Solution>

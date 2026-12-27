@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 人工回归夹具：四边实线宽度/颜色；不是官方商业报表。原生未指定边宽为1px，不继承表的5px。 -->
+<Report><ReportPage><ReportTitleBand Height="37.8"><TableObject Name="Edges" Width="151.2" Height="37.8" Border.Width="5">
+<TableColumn Width="151.2"/><TableRow Height="37.8"><TableCell Text="edges" Border.Lines="All" Border.Color="Red"
+Border.LeftLine.Width="2" Border.TopLine.Color="Blue" Border.RightLine.Width="3" Border.BottomLine.Color="Green"/></TableRow>
+</TableObject></ReportTitleBand></ReportPage></Report>

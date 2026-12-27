@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 合成回归样例，使用旧版表名限定字段，金额由宿主逐行提供。 -->
+<Report>
+  <Dictionary>
+    <TableDataSource Name="明细" ReferenceName="明细" Enabled="true">
+      <Column Name="金额" DataType="System.Decimal" />
+    </TableDataSource>
+  </Dictionary>
+  <ReportPage Name="Page1">
+    <DataBand Name="Data1" DataSource="明细" Height="37.8">
+      <TextObject Name="Amount" Width="250" Height="37.8" Text="[FormatNumber([明细.金额], 2)]" />
+      <TextObject Name="Summary" Left="250" Width="400" Height="37.8" Text="合计 [FormatNumber([明细.金额] * 2, 0)] / [FormatNumber(-1234.56, 1)]" />
+    </DataBand>
+  </ReportPage>
+</Report>

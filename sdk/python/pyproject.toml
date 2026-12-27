@@ -1,0 +1,6 @@
+[project]
+name = "artsreport-native"
+version = "0.1.0"
+description = "ArtsReport Native C ABI Python SDK"
+requires-python = ">=3.9"
+authors = [{ name = "FunnyArts" }]

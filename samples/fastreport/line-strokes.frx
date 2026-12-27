@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report>
+  <ReportPage Name="Sheet" PaperWidth="100" PaperHeight="60" LeftMargin="5" RightMargin="5" TopMargin="5" BottomMargin="5">
+    <ReportTitleBand Name="Header" Height="75.6">
+      <LineObject Name="ShortDash" Width="75.6" Border.Style="Dash" Border.Color="Firebrick"/>
+      <LineObject Name="Dotted" Width="75.6" Top="18.9" Border.Style="Dot" Border.Width="2"/>
+      <LineObject Name="SingleDot" Width="75.6" Top="37.8" Border.Style="DashDot"/>
+      <LineObject Name="TwoDots" Width="75.6" Top="56.7" Border.Style="DashDotDot"/>
+      <LineObject Name="Rising" Left="113.4" Top="56.7" Width="75.6" Height="-37.8" Diagonal="true" DashPattern="6, 2" EndCap.Style="Arrow"/>
+    </ReportTitleBand>
+    <DataBand Name="Body" Height="37.8" RowCount="1">
+      <LineObject Name="BodyRule" Top="18.9" Width="75.6" GrowToBottom="true"/>
+    </DataBand>
+    <PageFooterBand Name="Footer" Height="56.7">
+      <LineObject Name="Extended" Top="18.9" Width="94.5" GrowToBottom="true"/>
+      <LineObject Name="Fixed" Top="18.9" Left="113.4" Width="94.5"/>
+      <LineObject Name="AtBottom" Top="56.7" Left="226.8" Width="94.5" GrowToBottom="true"/>
+      <LineObject Name="Vertical" Left="103.95" Height="18.9" GrowToBottom="true"/>
+    </PageFooterBand>
+  </ReportPage>
+</Report>

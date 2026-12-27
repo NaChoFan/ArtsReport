@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="CellularTextObject 票据分格回归">
+  <Dictionary>
+    <BusinessObjectDataSource Name="Rows" ReferenceName="Rows" Enabled="true">
+      <Column Name="Code" DataType="System.String" />
+    </BusinessObjectDataSource>
+  </Dictionary>
+  <ReportPage Name="Page1" PaperWidth="210" PaperHeight="80" LeftMargin="5" RightMargin="5" TopMargin="5" BottomMargin="5">
+    <DataBand Name="Data1" Height="94.5" DataSource="Rows">
+      <CellularTextObject Name="TicketCode" Left="0" Top="0" Width="226.8" Height="37.8" Text="[Rows.Code]" CellWidth="18.9" CellHeight="28.35" HorzSpacing="3.78" VertSpacing="0" HorzAlign="Left" Font="Arial, 10pt" />
+      <CellularTextObject Name="AutoCentered" Left="0" Top="47.25" Width="226.8" Height="37.8" Text="票据" CellWidth="0" CellHeight="0" HorzSpacing="1.89" VertSpacing="0" HorzAlign="Center" Font="Arial, 10pt" />
+    </DataBand>
+  </ReportPage>
+</Report>

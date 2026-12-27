@@ -1,0 +1,24 @@
+<Solution>
+  <Project Path="../src/ArtsReport.Core/ArtsReport.Core.csproj" />
+  <Project Path="../src/ArtsReport.Serialization/ArtsReport.Serialization.csproj" />
+  <Project Path="../src/ArtsReport.Data/ArtsReport.Data.csproj" />
+  <Project Path="../src/ArtsReport.Data.Providers/ArtsReport.Data.Providers.csproj" />
+  <Project Path="../src/ArtsReport.Imaging/ArtsReport.Imaging.csproj" />
+  <Project Path="../src/ArtsReport.Layout/ArtsReport.Layout.csproj" />
+  <Project Path="../src/ArtsReport.Rendering/ArtsReport.Rendering.csproj" />
+  <Project Path="../src/ArtsReport.Compatibility.FastReport/ArtsReport.Compatibility.FastReport.csproj" />
+  <Project Path="../src/ArtsReport.Scripting/ArtsReport.Scripting.csproj" />
+  <Project Path="../src/ArtsReport.Export.Common/ArtsReport.Export.Common.csproj" />
+  <Project Path="../src/ArtsReport.Export.Pdf/ArtsReport.Export.Pdf.csproj" />
+  <Project Path="../src/ArtsReport.Export.Excel/ArtsReport.Export.Excel.csproj" />
+  <Project Path="../src/ArtsReport.Export.Word/ArtsReport.Export.Word.csproj" />
+  <Project Path="../src/ArtsReport.Application/ArtsReport.Application.csproj" />
+  <Project Path="../src/ArtsReport.Printing.Core/ArtsReport.Printing.Core.csproj" />
+  <Project Path="../src/ArtsReport.Printing.Platform/ArtsReport.Printing.Platform.csproj" />
+  <Project Path="../src/ArtsReport.Integration/ArtsReport.Integration.csproj" />
+  <Project Path="../src/ArtsReport.Viewer.Web/ArtsReport.Viewer.Web.csproj" />
+  <Project Path="../src/ArtsReport.WinForms/ArtsReport.WinForms.csproj" />
+  <Project Path="../src/ArtsReport.Wpf/ArtsReport.Wpf.csproj" />
+  <Project Path="../src/ArtsReport.Avalonia/ArtsReport.Avalonia.csproj" />
+  <Project Path="../sdk/csharp/ArtsReport.NativeSdk.csproj" />
+</Solution>

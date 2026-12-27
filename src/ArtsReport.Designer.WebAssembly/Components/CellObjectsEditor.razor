@@ -1,0 +1,71 @@
+@inject DesignerState State
+
+<details class="property-section" data-property-category="general" open>
+    <summary>单元格内对象 <small>@Cell.Components.Count 个</small></summary>
+    <div class="table-actions">
+        <button type="button" @onclick="() => State.InsertCellObject(Table, Cell, DesignerToolKind.Text)">插入格内文本</button>
+        <button type="button" @onclick="() => State.InsertCellObject(Table, Cell, DesignerToolKind.CheckBox)">插入格内复选框</button>
+    </div>
+    @if (Cell.Components.Count > 0)
+    {
+        <div class="table-cell-map" style="grid-template-columns:1fr" aria-label="格内对象列表">
+            @foreach (ReportComponent item in Cell.Components)
+            {
+                <button type="button" @key="item" class="@(item == State.SelectedCellObject ? "selected" : null)"
+                        @onclick="() => State.SelectCellObject(Table, Cell, item)">
+                    @(item is CheckBoxObject ? "复选框" : "文本") · @item.Name
+                </button>
+            }
+        </div>
+    }
+    @if (State.SelectedCellObject is { } child)
+    {
+        var context = State.GetSelectedRowExpressionContext();
+        <div class="table-actions">
+            <button type="button" @onclick="() => State.SelectCellObject(Table, Cell, null)">返回单元格</button>
+            <button type="button" disabled="@child.IsLocked" @onclick="() => State.RemoveCellObject(child)">删除格内对象</button>
+        </div>
+        <div class="table-cell-editor" @key="child">
+            <label>对象名称<input value="@child.Name" @onchange="args => Rename(child, args)" /></label>
+            <label><input type="checkbox" checked="@child.IsVisible" @onchange="args => State.EditCellObject(child, () => child.IsVisible = args.Value is true)" /> 输出时显示</label>
+            @if (child is TextObject text)
+            {
+                <label>格内文本<textarea value="@text.Text" @oninput="args => State.EditCellObject(text, () => text.Text = args.Value?.ToString() ?? string.Empty)"></textarea></label>
+                <ExpressionEditor Value="@text.Expression" DataSourceName="@context.DataSourceName" ContextDescription="@context.Description"
+                                  ValueChanged="value => State.EditCellObject(text, () => text.Expression = value)" />
+                <label><input type="checkbox" checked="@text.WordWrap" @onchange="args => State.EditCellObject(text, () => text.WordWrap = args.Value is true)" /> 自动换行</label>
+                <label>水平对齐<select value="@text.HorizontalAlignment" @onchange="args => Align(text, args)">
+                    @foreach (var value in Enum.GetValues<TextHorizontalAlignment>())
+                    {
+                        <option value="@value">@value</option>
+                    }
+                </select></label>
+                <ColorEditor Label="文字颜色" Value="@text.Foreground" Changed="args => State.EditCellObject(text, () => text.Foreground = args.Value?.ToString())" />
+            }
+            else if (child is CheckBoxObject check)
+            {
+                <CheckBoxSettingsEditor Check="check" Change="edit => State.EditCellObject(check, edit)" />
+            }
+            <ScriptEventEditor @key="child" Component="child" />
+        </div>
+    }
+</details>
+
+@code {
+    /// <summary>表格选择与包含子项的单元格需要同时通过当前状态的归属检查。</summary>
+    [Parameter, EditorRequired] public TableObject Table { get; set; } = default!;
+    /// <summary>单格选区中的有效单元格，不包含合并范围的被覆盖格。</summary>
+    [Parameter, EditorRequired] public TableCell Cell { get; set; } = default!;
+
+    private void Rename(ReportComponent child, ChangeEventArgs args)
+    {
+        if (args.Value?.ToString()?.Trim() is { Length: > 0 } name && name != child.Name)
+            State.EditCellObject(child, () => child.Name = name);
+    }
+
+    private void Align(TextObject text, ChangeEventArgs args)
+    {
+        if (Enum.TryParse<TextHorizontalAlignment>(args.Value?.ToString(), out var value))
+            State.EditCellObject(text, () => text.HorizontalAlignment = value);
+    }
+}

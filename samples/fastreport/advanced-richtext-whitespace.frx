@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 人工最小回归样本：验证RTF首尾空段及空格，不冒充FastReport官方或商业版导出的模板。 -->
+<Report ReportInfo.Name="RTF空白与段落回归">
+  <ReportPage Name="Page1" PaperWidth="100" PaperHeight="100" LeftMargin="0" RightMargin="0" TopMargin="0" BottomMargin="0">
+    <ReportTitleBand Name="Title" Height="3.77952" CanBreak="true">
+      <RichObject Name="Whitespace" Left="0" Top="0" Width="340.1568" Height="3.77952" CanGrow="true" CanBreak="true" Text="{\rtf1\ansi{\fonttbl{\f0 Arial;}}\f0\fs36\par  H  \par\par}" />
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

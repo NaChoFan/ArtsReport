@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PublishAot Condition="'$(PublishAot)' == ''">true</PublishAot>
+    <RuntimeFrameworkVersion Condition="'$(PublishAot)' == 'true' and '$(RuntimeFrameworkVersion)' == ''">8.0.34</RuntimeFrameworkVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 保持和外部集成方一样的单包依赖，禁止通过源码引用补全缺失的包。 -->
+    <PackageReference Include="ArtsReport.Integration" Version="[$(ArtsReportPackageVersion)]" />
+    <None Include="../../demo/QuickStart/hello.artsreport.json" Link="hello.artsreport.json" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../samples/fastreport/display-rules.frx" Link="display-rules.frx" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

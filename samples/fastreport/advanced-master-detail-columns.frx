@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="主从 DataBand 分栏样本">
+  <Dictionary>
+    <BusinessObjectDataSource Name="Masters" Alias="Masters" ReferenceName="Masters">
+      <Column Name="Id" DataType="System.Int32" />
+      <Column Name="Name" DataType="System.String" />
+    </BusinessObjectDataSource>
+    <BusinessObjectDataSource Name="Details" Alias="Details" ReferenceName="Details">
+      <Column Name="Id" DataType="System.Int32" />
+      <Column Name="MasterId" DataType="System.Int32" />
+      <Column Name="Name" DataType="System.String" />
+    </BusinessObjectDataSource>
+    <Relation Name="MasterDetails" ParentDataSource="Masters" ChildDataSource="Details" ParentColumns="Id" ChildColumns="MasterId" Enabled="true" />
+  </Dictionary>
+  <ReportPage Name="Page1" PaperWidth="100" PaperHeight="40" LeftMargin="0" RightMargin="0" TopMargin="0" BottomMargin="0">
+    <DataBand Name="MasterData" Height="18.9" DataSource="Masters" Columns.Count="2" Columns.Width="188.976" Columns.Layout="AcrossThenDown">
+      <TextObject Name="MasterText" Left="0" Top="0" Width="188.976" Height="18.9" Text="[Masters.Name]" />
+      <DataBand Name="DetailData" Height="11.3385" DataSource="Details" Relation="MasterDetails">
+        <TextObject Name="DetailText" Left="7.56" Top="0" Width="181.416" Height="11.3385" Text="[Details.Name]" />
+      </DataBand>
+    </DataBand>
+    <ReportSummaryBand Name="Summary1" Height="18.9">
+      <TextObject Name="SummaryText" Left="0" Top="0" Width="188.976" Height="18.9" Text="结束" />
+    </ReportSummaryBand>
+  </ReportPage>
+</Report>

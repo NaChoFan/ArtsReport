@@ -1,0 +1,100 @@
+<details class="property-sub-section data-source-editor">
+    <summary>
+        <span>数字 / 货币 / 百分比</span>
+        <span class="property-badge @(Value is null ? "muted" : "active")">@SummaryLabel</span>
+    </summary>
+    <label>显示类型<select value="@SelectedKind" @onchange="args => CommitAsync(args, KindField)"><option value="None">不设置（按原样显示）</option><option value="Number">数字（如 1,234.50）</option><option value="Currency">货币（如 ¥1,234.50）</option><option value="Percent">百分比（如 85.00%）</option></select></label>
+    @if (Value is ReportNumberFormat format)
+    {
+        <label><input type="checkbox" checked="@format.UseLocale" @onchange="args => CommitAsync(args, nameof(ReportNumberFormat.UseLocale))" /> 跟随系统区域格式（自动千分位与符号）</label>
+        <label>小数位数<input type="number" min="0" max="99" step="1" value="@format.DecimalDigits" @onchange="args => CommitAsync(args, nameof(ReportNumberFormat.DecimalDigits))" placeholder="留空按系统默认（通常 2 位）" /></label>
+        @if (format.Percent)
+        {
+            <small class="property-hint">百分比会把原始小数乘以 100 显示（例如 0.85 显示为 85%）。</small>
+        }
+        else
+        {
+            <small class="property-hint">勾选“跟随系统区域”时只需设小数位数；取消勾选可自定义符号与负数样式。</small>
+        }
+        @if (!format.UseLocale)
+        {
+            <div class="property-grid">
+                <label>小数点符号<input value="@format.DecimalSeparator" @onchange="args => CommitAsync(args, nameof(ReportNumberFormat.DecimalSeparator))" /></label>
+                <label>千分位分隔符<input value="@format.GroupSeparator" @onchange="args => CommitAsync(args, nameof(ReportNumberFormat.GroupSeparator))" placeholder="留空不分组" /></label>
+                @if (format.Currency || format.Percent)
+                {
+                    @if (format.Percent) { <label>百分比符号<input value="@format.PercentSymbol" @onchange="args => CommitAsync(args, nameof(ReportNumberFormat.PercentSymbol))" /></label> }
+                    else { <label>货币符号<input value="@format.CurrencySymbol" @onchange="args => CommitAsync(args, nameof(ReportNumberFormat.CurrencySymbol))" /></label> }
+                    <label>正数样式<select value="@format.PositivePattern" @onchange="args => CommitAsync(args, nameof(ReportNumberFormat.PositivePattern))">@foreach (int index in Enumerable.Range(0, PositivePatterns.Length)) { <option value="@index">@(format.Percent ? PercentPositivePatterns[index] : PositivePatterns[index])</option> }</select></label>
+                }
+                <label>负数样式<select value="@format.NegativePattern" @onchange="args => CommitAsync(args, nameof(ReportNumberFormat.NegativePattern))">@foreach (int index in Enumerable.Range(0, format.Percent ? PercentNegativePatterns.Length : format.Currency ? CurrencyNegativePatterns.Length : NumberNegativePatterns.Length)) { <option value="@index">@(format.Percent ? PercentNegativePatterns[index] : format.Currency ? CurrencyNegativePatterns[index] : NumberNegativePatterns[index])</option> }</select></label>
+            </div>
+            <small class="property-hint">模式中 n 代表数字、$ 代表货币符号、% 代表百分号。</small>
+        }
+        <div class="table-actions">
+            <button type="button" @onclick="ResetAsync">恢复默认参数</button>
+        </div>
+    }
+    @if (_error is not null) { <small role="alert">@_error</small> }
+</details>
+
+@code {
+    private const string KindField = "Kind";
+    /// <summary>将可空模型转换为界面类型选择值，不改变当前模型。</summary>
+    private string SelectedKind => Value is null ? "None" : Value.Percent ? "Percent" : Value.Currency ? "Currency" : "Number";
+    private string SummaryLabel => Value is null ? "未设置" : Value.Percent ? "百分比" : Value.Currency ? "货币" : "数字";
+    private static readonly string[] PercentPositivePatterns = ["n %", "n%", "%n", "% n"];
+    private static readonly string[] PercentNegativePatterns = ["-n %", "-n%", "-%n", "%-n", "%n-", "n-%", "n%-", "-% n", "n %-", "% n-", "% -n", "n- %"];
+    private static readonly string[] PositivePatterns = ["$n", "n$", "$ n", "n $"];
+    private static readonly string[] CurrencyNegativePatterns = ["($n)", "-$n", "$-n", "$n-", "(n$)", "-n$", "n-$", "n$-", "-n $", "-$ n", "n $-", "$ n-", "$ -n", "n- $", "($ n)", "(n $)"];
+    private static readonly string[] NumberNegativePatterns = ["(n)", "-n", "- n", "n-", "n -"];
+    private string? _error;
+    /// <summary>原生显示配置，空表示默认显示；编辑器不直接修改父模型。</summary>
+    [Parameter] public ReportNumberFormat? Value { get; set; }
+    /// <summary>发送合法的独立配置副本或清除请求，父级统一记录撤销事务。</summary>
+    [Parameter] public EventCallback<ReportNumberFormat?> ValueChanged { get; set; }
+
+    /// <summary>保留类型重置配置，可修复区域模式隐藏的导入参数；不修改Excel格式。</summary>
+    private async Task ResetAsync()
+    {
+        _error = null;
+        await ValueChanged.InvokeAsync(new ReportNumberFormat { Currency = Value?.Currency == true && Value?.Percent != true, Percent = Value?.Percent ?? false });
+    }
+
+    /// <summary>保留分隔符中的空白，整数必须整数；范围与布局/静态校验共用Core规则。</summary>
+    private async Task CommitAsync(ChangeEventArgs args, string field)
+    {
+        string text = Convert.ToString(args.Value) ?? string.Empty;
+        _error = null;
+        if (field == "Kind" && text == "None") { await ValueChanged.InvokeAsync(null); return; }
+        ReportNumberFormat candidate = DesignerState.CloneNumberFormat(Value) ?? new();
+        switch (field)
+        {
+            case "Kind":
+                if (text is not ("Number" or "Currency" or "Percent")) { _error = "请选择默认、数字、货币或百分比显示。"; return; }
+                candidate.Currency = text == "Currency";
+                candidate.Percent = text == "Percent";
+                if (candidate.NegativePattern > (candidate.Percent ? 11 : candidate.Currency ? 15 : 4)) candidate.NegativePattern = candidate.Percent ? 0 : 1;
+                break;
+            case nameof(ReportNumberFormat.UseLocale):
+                if (!bool.TryParse(text, out bool locale)) { _error = "区域模式必须为布尔值。"; return; }
+                candidate.UseLocale = locale; break;
+            case nameof(ReportNumberFormat.DecimalDigits):
+            case nameof(ReportNumberFormat.PositivePattern):
+            case nameof(ReportNumberFormat.NegativePattern):
+                if (field == nameof(ReportNumberFormat.DecimalDigits) && string.IsNullOrWhiteSpace(text)) { candidate.DecimalDigits = null; break; }
+                if (!int.TryParse(text, out int integer)) { _error = "小数位和模式必须为整数。"; return; }
+                if (field == nameof(ReportNumberFormat.DecimalDigits)) candidate.DecimalDigits = integer;
+                else if (field == nameof(ReportNumberFormat.PositivePattern)) candidate.PositivePattern = integer;
+                else candidate.NegativePattern = integer;
+                break;
+            case nameof(ReportNumberFormat.DecimalSeparator): candidate.DecimalSeparator = text; break;
+            case nameof(ReportNumberFormat.GroupSeparator): candidate.GroupSeparator = text; break;
+            case nameof(ReportNumberFormat.CurrencySymbol): candidate.CurrencySymbol = text; break;
+            case nameof(ReportNumberFormat.PercentSymbol): candidate.PercentSymbol = text; break;
+            default: _error = "未知的数字格式属性。"; return;
+        }
+        _error = candidate.GetValidationError();
+        if (_error is null) await ValueChanged.InvokeAsync(candidate);
+    }
+}

@@ -1,0 +1,36 @@
+{
+  "name": "第一张销售清单",
+  "parameters": [{ "name": "Caption", "defaultValue": "销售清单" }],
+  "dataSources": [{
+    "name": "Items",
+    "kind": "Object",
+    "enabled": true,
+    "fields": [
+      { "name": "Name", "dataType": "String" },
+      { "name": "Quantity", "dataType": "Int32" },
+      { "name": "Amount", "dataType": "Decimal" }
+    ]
+  }],
+  "pages": [{
+    "name": "Page1",
+    "bands": [
+      {
+        "name": "Title", "kind": "ReportTitle", "height": 28,
+        "components": [
+          { "$type": "text", "name": "Caption", "width": 180, "height": 12, "expression": "[Parameters.Caption]" },
+          { "$type": "text", "name": "NameHeading", "top": 16, "width": 90, "height": 9, "text": "商品" },
+          { "$type": "text", "name": "QuantityHeading", "top": 16, "left": 94, "width": 30, "height": 9, "text": "数量" },
+          { "$type": "text", "name": "AmountHeading", "top": 16, "left": 128, "width": 45, "height": 9, "text": "金额" }
+        ]
+      },
+      {
+        "name": "Details", "kind": "Data", "height": 12, "dataSourceName": "Items",
+        "components": [
+          { "$type": "text", "name": "ItemName", "width": 90, "height": 10, "expression": "[Fields.Name]" },
+          { "$type": "text", "name": "Quantity", "left": 94, "width": 30, "height": 10, "expression": "[Fields.Quantity]" },
+          { "$type": "text", "name": "Amount", "left": 128, "width": 45, "height": 10, "expression": "[Fields.Amount]" }
+        ]
+      }
+    ]
+  }]
+}

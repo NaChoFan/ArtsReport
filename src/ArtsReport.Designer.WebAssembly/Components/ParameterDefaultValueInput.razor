@@ -1,0 +1,29 @@
+<label><input type="checkbox" checked="@(Value is not null)" @onchange="ToggleAsync" /> 使用默认值</label>
+<label>默认值
+    <input value="@Value" disabled="@(Value is null)" @onchange="ChangeTextAsync" />
+</label>
+<small>关闭表示未配置默认值；开启后留空表示空字符串。设置表达式时优先计算表达式。</small>
+
+@code {
+    /// <summary>获取或设置参数默认值，null表示未配置，空字符串表示显式空文本。</summary>
+    [Parameter] public string? Value { get; set; }
+
+    /// <summary>有效的默认值状态变化提交到上层编辑事务。</summary>
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+
+    /// <summary>开启时初始化空字符串，关闭时清除默认值，重复切换相同状态不提交。</summary>
+    private async Task ToggleAsync(ChangeEventArgs args)
+    {
+        bool enabled = args.Value is true;
+        string? next = enabled ? Value ?? string.Empty : null;
+        if (next != Value) await ValueChanged.InvokeAsync(next);
+    }
+
+    /// <summary>保留空字符串与首尾空白；禁用时忽略延迟文本事件。</summary>
+    private async Task ChangeTextAsync(ChangeEventArgs args)
+    {
+        if (Value is null) return;
+        string next = Convert.ToString(args.Value) ?? string.Empty;
+        if (next != Value) await ValueChanged.InvokeAsync(next);
+    }
+}

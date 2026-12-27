@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="地区与季度销售额">
+  <Dictionary>
+    <BusinessObjectDataSource Name="Sales" ReferenceName="Sales" Enabled="true">
+      <Column Name="Region" DataType="System.String"/>
+      <Column Name="Store" DataType="System.String"/>
+      <Column Name="Year" DataType="System.Int32"/>
+      <Column Name="Quarter" DataType="System.Int32"/>
+      <Column Name="Amount" DataType="System.Decimal"/>
+    </BusinessObjectDataSource>
+  </Dictionary>
+  <ReportPage Name="Page1">
+    <ReportTitleBand Name="Title" Height="113.4">
+      <AdvMatrixObject Name="SalesByQuarter" DataSource="Sales" Width="378" Height="113.4" AutoSize="false">
+        <Columns>
+          <Descriptor Expression="[Sales.Year]" Sort="Descending">
+            <Descriptor Expression="[Sales.Quarter]"/>
+            <Descriptor DisplayText="年度小计"/>
+          </Descriptor>
+          <Descriptor DisplayText="总计"/>
+        </Columns>
+        <Rows>
+          <Descriptor Expression="[Sales.Region]">
+            <Descriptor Expression="[Sales.Store]"/>
+            <Descriptor DisplayText="地区小计"/>
+          </Descriptor>
+          <Descriptor DisplayText="总计"/>
+        </Rows>
+        <TableColumn Name="Region" Width="75.6"/>
+        <TableColumn Name="Store" Width="75.6"/>
+        <TableColumn Name="Amount" Width="75.6"/>
+        <TableColumn Name="YearTotal" Width="75.6"/>
+        <TableColumn Name="GrandTotal" Width="75.6"/>
+        <TableRow Name="Year" Height="22.68">
+          <TableCell Text="地区" RowSpan="2"/>
+          <TableCell Text="门店" RowSpan="2"/>
+          <TableCell Text="[Year]" AllowExpressions="false" ColSpan="2"/>
+          <TableCell/>
+          <TableCell Text="总计" RowSpan="2"/>
+        </TableRow>
+        <TableRow Name="Quarter" Height="22.68">
+          <TableCell/>
+          <TableCell/>
+          <TableCell Text="[Quarter]" AllowExpressions="false"/>
+          <TableCell Text="年度小计"/>
+          <TableCell/>
+        </TableRow>
+        <TableRow Name="Detail" Height="22.68">
+          <TableCell Text="[Region]" AllowExpressions="false" RowSpan="2"/>
+          <TableCell Text="[Store]" AllowExpressions="false"/>
+          <TableCell Text="[Sum([Sales.Amount])]" AllowExpressions="false" Format="Number" Format.UseLocale="true" Format.DecimalDigits="2" Fill.Color="#e6f4fc"/>
+          <TableCell Text="[Sum([Sales.Amount])]" AllowExpressions="false" Format="Number" Format.UseLocale="true" Format.DecimalDigits="2"/>
+          <TableCell Text="[Sum([Sales.Amount])]" AllowExpressions="false" Format="Number" Format.UseLocale="true" Format.DecimalDigits="2"/>
+        </TableRow>
+        <TableRow Name="RegionTotal" Height="22.68">
+          <TableCell/>
+          <TableCell Text="地区小计"/>
+          <TableCell Text="[Sum([Sales.Amount])]" AllowExpressions="false" Format="Number" Format.UseLocale="true" Format.DecimalDigits="2"/>
+          <TableCell Text="[Sum([Sales.Amount])]" AllowExpressions="false" Format="Number" Format.UseLocale="true" Format.DecimalDigits="2" Fill.Color="#d0e6e0"/>
+          <TableCell Text="[Sum([Sales.Amount])]" AllowExpressions="false" Format="Number" Format.UseLocale="true" Format.DecimalDigits="2"/>
+        </TableRow>
+        <TableRow Name="Overall" Height="22.68">
+          <TableCell Text="总计" ColSpan="2"/>
+          <TableCell/>
+          <TableCell Text="[Sum([Sales.Amount])]" AllowExpressions="false" Format="Number" Format.UseLocale="true" Format.DecimalDigits="2"/>
+          <TableCell Text="[Sum([Sales.Amount])]" AllowExpressions="false" Format="Number" Format.UseLocale="true" Format.DecimalDigits="2"/>
+          <TableCell Text="[Sum([Sales.Amount])]" AllowExpressions="false" Format="Number" Format.UseLocale="true" Format.DecimalDigits="2" Fill.Color="#aaccca"/>
+        </TableRow>
+      </AdvMatrixObject>
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

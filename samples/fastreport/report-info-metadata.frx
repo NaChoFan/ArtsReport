@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="年度销售报告" ReportInfo.Author="FunnyArts 团队" ReportInfo.Description="PDF 元数据与归档输出回归" ReportInfo.Keywords="销售,年度,归档" ReportInfo.CreatorVersion="FastReport .NET">
+  <ReportPage Name="Page1">
+    <ReportTitleBand Name="ReportTitle1" Width="718.2" Height="37.8">
+      <TextObject Name="Title" Width="378" Height="37.8" Text="年度销售报告" />
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

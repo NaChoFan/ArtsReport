@@ -1,0 +1,4 @@
+<Project>
+  <!-- 测试项目还原 Web 的传递依赖时也需要同一个本地包源。 -->
+  <Import Project="../../demo/Directory.Build.props" />
+</Project>

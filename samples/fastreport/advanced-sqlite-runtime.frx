@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="SQLite真实取数分页回归">
+  <Dictionary>
+    <SQLiteDataConnection Name="TestDb" ConnectionString="Data Source=:memory:" CommandTimeout="10">
+      <TableDataSource Name="Rows" SelectCommand="WITH RECURSIVE numbers(n) AS (SELECT 1 WHERE @limit &gt; 0 UNION ALL SELECT n + 1 FROM numbers WHERE n &lt; @limit) SELECT printf('SQL-%04d', n) AS Code, @label AS Label FROM numbers ORDER BY n">
+        <CommandParameter Name="@limit" DataType="System.Int32" Expression="[RowCount]" DefaultValue="1" />
+        <CommandParameter Name="@label" DataType="System.String" DefaultValue="真实数据库" />
+      </TableDataSource>
+    </SQLiteDataConnection>
+    <Parameter Name="RowCount" DataType="System.Int32" Value="1" />
+  </Dictionary>
+  <ReportPage Name="Page1" PaperWidth="120" PaperHeight="80" LeftMargin="10" RightMargin="10" TopMargin="10" BottomMargin="10">
+    <DataBand Name="Data1" DataSource="Rows" Height="37.7952">
+      <TextObject Name="SqlRow" Left="0" Top="0" Width="340.1568" Height="30.23616" Text="[Rows.Code] [Rows.Label]" />
+    </DataBand>
+  </ReportPage>
+</Report>

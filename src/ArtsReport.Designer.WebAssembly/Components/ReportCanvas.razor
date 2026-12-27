@@ -1,0 +1,1951 @@
+@inject DesignerState State
+@inject IJSRuntime JS
+@implements IDisposable
+@using System.Globalization
+@using ArtsReport.Designer.WebAssembly.Components.Canvas
+
+@{
+    // 一次渲染内共用合并单元格展开后的选区，菜单和状态栏也使用同一份计数。
+    var selectedTableCell = State.SelectedTableCell;
+    var selectedTableCells = State.SelectedTableCells;
+}
+<div class="canvas-workbench">
+@if (State.IsScriptEditorOpen)
+{
+    <ReportScriptEditor />
+}
+else
+{
+@* 即使处理器直接返回，Blazor 也会在事件后重绘。仅在有操作时接收原生移动兜底。 *@
+<section @ref="_canvasHost" class="canvas-host @GetCanvasOperationClass()" tabindex="0" @onclick="@(_contextMenu is null ? default : EventCallback.Factory.Create<MouseEventArgs>(this, CloseContextMenu))" @onpointerdown="BeginCanvasPan"
+         @onpointermove="@(_capturedPointerId.HasValue ? EventCallback.Factory.Create<PointerEventArgs>(this, ContinueCanvasPointer) : default)"
+         @onpointerup="_pointerEnd" @onpointercancel="_pointerEnd" @onkeyup="_keyUp" @onkeydown="_keyDown" @onkeydown:preventDefault="true">
+    @if (State.SelectedPage is not null)
+    {
+        <div class="ruler-stage" style="@GetRulerStageStyle(State.SelectedPage)">
+            <div class="ruler-corner">mm</div>
+            <div class="horizontal-ruler" style="@GetHorizontalRulerStyle(State.SelectedPage)" title="按住并拖到页面，创建垂直参考线" @onpointerdown:preventDefault="true" @onpointerdown="BeginVerticalGuideFromRulerAsync"></div>
+            <div class="vertical-ruler" style="@GetVerticalRulerStyle(State.SelectedPage)" title="按住并拖到页面，创建水平参考线" @onpointerdown:preventDefault="true" @onpointerdown="BeginHorizontalGuideFromRulerAsync"></div>
+            <div @ref="_pageSurface" class="page-surface" style="@GetPageStyle(State.SelectedPage)">
+                @if (GetSelectedContainerPath() is { Count: > 1 } containerPath)
+                {
+                    <nav class="container-edit-breadcrumb" aria-label="容器编辑路径">
+                        <span>容器：</span>
+                        @foreach (ReportComponent pathComponent in containerPath)
+                        {
+                            <button type="button" class="@(pathComponent == State.SelectedComponent ? "current" : string.Empty)" @onpointerdown:stopPropagation="true" @onclick:stopPropagation="true" @onclick="() => State.SelectComponent(pathComponent)">@pathComponent.Name</button>
+                            @if (pathComponent != containerPath[^1]) { <i>›</i> }
+                        }
+                        <button type="button" class="container-exit-button" title="返回直接父容器" @onpointerdown:stopPropagation="true" @onclick:stopPropagation="true" @onclick="() => State.SelectParentContainer(State.SelectedComponent!)">返回上级</button>
+                    </nav>
+                }
+                @for (int index = 0; index < CurrentPageGuides.Vertical.Count; index++)
+                {
+                    int guideIndex = index;
+                    double guide = CurrentPageGuides.Vertical[index];
+                    if (!IsGuideBeingDragged(DesignerGuideOrientation.Vertical, guideIndex))
+                    {
+                        <button type="button" class="designer-guide vertical" style="left:@(guide * PixelScale)px" aria-label="@($"垂直参考线 {guide:0.##} 毫米")" title="拖动参考线；右键删除" @onclick:stopPropagation="true" @onpointerdown:stopPropagation="true" @onpointerdown:preventDefault="true" @onpointerdown="eventArgs => BeginExistingGuideDragAsync(DesignerGuideOrientation.Vertical, guideIndex, guide, eventArgs)" @oncontextmenu:stopPropagation="true" @oncontextmenu:preventDefault="true" @oncontextmenu="() => RemoveGuideAsync(DesignerGuideOrientation.Vertical, guideIndex)"></button>
+                    }
+                }
+                @for (int index = 0; index < CurrentPageGuides.Horizontal.Count; index++)
+                {
+                    int guideIndex = index;
+                    double guide = CurrentPageGuides.Horizontal[index];
+                    if (!IsGuideBeingDragged(DesignerGuideOrientation.Horizontal, guideIndex))
+                    {
+                        <button type="button" class="designer-guide horizontal" style="top:@(guide * PixelScale)px" aria-label="@($"水平参考线 {guide:0.##} 毫米")" title="拖动参考线；右键删除" @onclick:stopPropagation="true" @onpointerdown:stopPropagation="true" @onpointerdown:preventDefault="true" @onpointerdown="eventArgs => BeginExistingGuideDragAsync(DesignerGuideOrientation.Horizontal, guideIndex, guide, eventArgs)" @oncontextmenu:stopPropagation="true" @oncontextmenu:preventDefault="true" @oncontextmenu="() => RemoveGuideAsync(DesignerGuideOrientation.Horizontal, guideIndex)"></button>
+                    }
+                }
+                @if (_guideDragOperation is not null && IsGuideInsidePage(_guideDragOperation))
+                {
+                    <div class="designer-guide @GetGuideOrientationClass(_guideDragOperation.Orientation) dragging" style="@GetGuidePreviewStyle(_guideDragOperation)"><span>@_guideDragOperation.CurrentPosition.ToString("0.##") mm</span></div>
+                }
+                @foreach (SpacingGuide spacing in _spacingGuides)
+                {
+                    <div class="spacing-guide @(spacing.IsVertical ? "vertical" : "horizontal")" style="@GetSpacingGuideStyle(spacing)"><span>@spacing.Gap.ToString("0.##")</span></div>
+                }                @if (_dragGhost is not null)
+                {
+                    <div class="component-drag-ghost" style="@GetDragGhostStyle(_dragGhost)">
+                        <span>@_dragGhost.Count 个组件 · @_dragGhost.TargetBandName</span>
+                        <small>X @_dragGhost.Left.ToString("0.##") · Y @_dragGhost.LocalTop.ToString("0.##") · 宽 @_dragGhost.Width.ToString("0.##") · 高 @_dragGhost.Height.ToString("0.##")</small>
+                    </div>
+                }
+                @if (_resizeHud is not null)
+                {
+                    <div class="component-operation-hud" style="@GetResizeHudStyle(_resizeHud)">
+                        <strong>@_resizeHud.Direction</strong>
+                        <span>X @_resizeHud.Left.ToString("0.##") · Y @_resizeHud.LocalTop.ToString("0.##")</span>
+                        <span>宽 @_resizeHud.Width.ToString("0.##") · 高 @_resizeHud.Height.ToString("0.##")</span>
+                    </div>
+                }
+                @if (_paletteDrawOperation is not null)
+                {
+                    <div class="component-create-preview" style="@GetPaletteDrawStyle(_paletteDrawOperation)">
+                        @if (State.PendingComponentTool == DesignerToolKind.Line)
+                        {
+                            var drag = _paletteDrawOperation;
+                            double dx = drag.CurrentOffsetX - drag.StartOffsetX, dy = drag.CurrentOffsetY - drag.StartOffsetY;
+                            <svg class="line-draw-guide" width="1" height="1" aria-hidden="true">
+                                <line x1="@FormatNumber(Math.Max(0, -dx))" y1="@FormatNumber(Math.Max(0, -dy))"
+                                    x2="@FormatNumber(Math.Max(0, dx))" y2="@FormatNumber(Math.Max(0, dy))" stroke="currentColor" stroke-width="1.5" />
+                            </svg>
+                        }
+                        else { <span>绘制组件</span> }
+                        <small>@GetPaletteDrawSizeText(_paletteDrawOperation)</small>
+                    </div>
+                }
+                @if (_smartVerticalGuide is double smartVertical)
+                {
+                    <div class="smart-alignment-guide vertical" style="left:@(smartVertical * PixelScale)px"></div>
+                }
+                @if (_smartHorizontalGuide is double smartHorizontal)
+                {
+                    <div class="smart-alignment-guide horizontal" style="top:@(smartHorizontal * PixelScale)px"></div>
+                }
+            @foreach (ReportBand band in State.SelectedPage.Bands)
+            {
+                string? rowSource = band.Kind == ReportBandKind.Data ? State.GetDataBandBinding(band).Label : null;
+                string bandCaption = rowSource is null ? band.Name : $"{band.Name} · {rowSource}";
+                <section class="band-surface @(band == State.SelectedBand ? "selected" : string.Empty) @(band == _componentDropTarget ? "drop-target" : string.Empty) @(_bandResizeOperation?.Band == band ? "resizing" : string.Empty) @(band.Height * PixelScale < 36 ? "compact-band" : string.Empty)" data-report-band-id="@band.Id" data-report-width="@FormatNumber(GetBandContentWidth())" data-report-height="@FormatNumber(band.Height)" style="@GetBandStyle(band)" @onpointerdown="eventArgs => BeginMarquee(band, eventArgs)"
+                         @onpointermove="@(State.HasPendingPaletteItem && !_capturedPointerId.HasValue ? EventCallback.Factory.Create<PointerEventArgs>(this, e => PreviewPaletteDrop(band, e)) : default)"
+                         @onpointerup="eventArgs => DropPaletteItem(band, eventArgs)" @ondragover:preventDefault="true" @ondragover="eventArgs => PreviewPaletteDrop(band, eventArgs)" @ondrop:preventDefault="true" @ondrop="eventArgs => DropPaletteItem(band, eventArgs)" @ondragleave="ClearPaletteDropPreview">
+                    <button type="button" class="band-title" aria-label="选择 Band @bandCaption" title="选择 @bandCaption（@DesignerState.GetBandKindText(band.Kind, true)，高 @DesignerState.FormatMillimeters(band.Height) mm）；拖动下边缘调整高度" @onpointerdown:stopPropagation="true" @onclick:stopPropagation="true" @onclick="() => State.SelectBand(band)">
+                        <strong>@band.Name</strong>
+                        @if (rowSource is not null)
+                        {
+                            <small class="band-row-source">@rowSource</small>
+                        }
+                        @if (rowSource is null || band.Height * PixelScale >= 54)
+                        {
+                            <small><span class="band-kind">@DesignerState.GetBandKindText(band.Kind, true) · </span>@DesignerState.FormatMillimeters(band.Height) mm</small>
+                        }
+                    </button>
+                    <button type="button" class="band-rail-resize-handle" aria-label="拖动调整 @band.Name 高度" title="拖动调整 @band.Name 高度；上下方向键精调" @onclick:stopPropagation="true" @onpointerdown:stopPropagation="true" @onpointerdown:preventDefault="true" @onpointerdown="eventArgs => BeginBandResizeAsync(band, eventArgs)" @onkeydown:stopPropagation="true" @onkeydown:preventDefault="true" @onkeydown="eventArgs => ResizeBandHeightWithKeyboard(band, eventArgs)"></button>
+                    @for (int offset = 0; offset < band.Components.Count; offset += ComponentBatchSize)
+                    {
+                        int start = offset;
+                        int end = Math.Min(start + ComponentBatchSize, band.Components.Count);
+                        <CanvasComponentBatch Frozen="@ShouldFreezeBatch(band, start)">
+                        @for (int componentIndex = start; componentIndex < end; componentIndex++)
+                        {
+                        ReportComponent component = band.Components[componentIndex];
+                        <div class="component-box @(State.SelectedComponents.Contains(component) ? "selected" : string.Empty) @(component == State.SelectedComponent ? "primary-selected" : string.Empty) @(component.IsLocked ? "locked" : string.Empty) @(!component.IsVisible ? "hidden-component" : string.Empty) @(State.HasValidationIssue(component) ? "validation-warning" : string.Empty) @(_pointerEditStarted && _pointerOperation?.Component == component && _pointerOperation.Kind == PointerOperationKind.Move ? "moving" : string.Empty)" style="@GetComponentStyle(component)" role="button" tabindex="0" @oncontextmenu:stopPropagation="true" @oncontextmenu:preventDefault="true" @oncontextmenu="eventArgs => ShowComponentContextMenu(component, band, eventArgs)" @ondblclick:stopPropagation="true" @ondblclick:preventDefault="true" @ondblclick="() => BeginInlineEdit(component)" @onclick:stopPropagation="true" @onpointerdown:stopPropagation="true" @onpointerdown:preventDefault="true" @onpointerdown="ComponentPointerDown(component, band)" @onpointerup:stopPropagation="true" @onpointerup="_pointerEnd" @onpointercancel:stopPropagation="true" @onpointercancel="_pointerEnd">
+                            @if (_inlineEditComponent == component && component is TextObject inlineText && inlineText is not (CellularTextObject or ZipCodeObject))
+                            {
+                                <textarea @ref="_inlineEditor" class="component-inline-editor" value="@_inlineEditText" wrap="@(inlineText.WordWrap ? "soft" : "off")" aria-label="原位编辑组件文本" title="Shift+Enter 换行，Enter 提交，Esc 取消"
+                                    style="@DesignerComponentVisualBuilder.BuildInlineTextFont(inlineText, State.Report.Styles, State.Viewport.ZoomPercent / 100)"
+                                    @oninput="UpdateInlineEditText" @onblur="_ => CommitInlineEdit()" @onkeydown:stopPropagation="true" @onkeydown="HandleInlineEditKeyDown"
+                                    @onpointerdown:stopPropagation="true" @onclick:stopPropagation="true" @ondblclick:stopPropagation="true"></textarea>
+                            }
+                            else if (_inlineEditComponent == component)
+                            {
+                                <input @ref="_inlineEditor" class="component-inline-editor" value="@_inlineEditText" aria-label="原位编辑组件文本" @oninput="eventArgs => _inlineEditText = eventArgs.Value?.ToString() ?? string.Empty" @onblur="_ => CommitInlineEdit()" @onkeydown:stopPropagation="true" @onkeydown="HandleInlineEditKeyDown" @onpointerdown:stopPropagation="true" @onclick:stopPropagation="true" />
+                            }
+                            else
+                            {
+                                <div class="component-visual" style="@DesignerComponentVisualBuilder.BuildBaseStyle(component, State.Report.Styles, State.Viewport.ZoomPercent / 100)">
+                                    @switch (component)
+                                    {
+                                        case TextObject text:
+                                            @if (text is ZipCodeObject zipCode)
+                                            {
+                                                <div class="designer-zipcode-preview" style="@DesignerComponentVisualBuilder.BuildZipCodeGridStyle(zipCode)">
+                                                    @foreach (string digit in DesignerComponentVisualBuilder.GetZipCodePreviewSegments(zipCode))
+                                                    {
+                                                        <span class="@(zipCode.ShowGrid ? "show-grid" : string.Empty) @(zipCode.ShowMarkers ? "show-marker" : string.Empty)">@digit</span>
+                                                    }
+                                                </div>
+                                            }
+                                            else if (text is CellularTextObject cellular)
+                                            {
+                                                <div class="designer-cellular-preview" style="@DesignerComponentVisualBuilder.BuildCellularGridStyle(cellular)">
+                                                    @foreach (string character in DesignerComponentVisualBuilder.GetCellularPreviewCells(cellular))
+                                                    {
+                                                        <span>@character</span>
+                                                    }
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <div class="designer-text-preview" style="@DesignerComponentVisualBuilder.BuildTextStyle(text, State.Viewport, State.Report.Styles)">@DesignerComponentVisualBuilder.GetDisplayText(text)</div>
+                                            }
+                                            break;
+                                        case PictureObject picture:
+                                            string? pictureSource = DesignerComponentVisualBuilder.GetSafePictureSource(picture.Source);
+                                            if (pictureSource is not null)
+                                            {
+                                                @if (!string.IsNullOrWhiteSpace(picture.TransparentColor))
+                                                {
+                                                    <canvas class="designer-picture-preview designer-picture-color-key" role="img" aria-label="@picture.Name"
+                                                            data-picture-source="@pictureSource" data-picture-color-key="@picture.TransparentColor" data-picture-tile="@picture.Tile.ToString().ToLowerInvariant()"
+                                                            style="@GetPictureStyle(picture)"></canvas>
+                                                }
+                                                else if (picture.Tile)
+                                                {
+                                                    <div class="designer-picture-preview" role="img" aria-label="@picture.Name" style="@GetTiledPictureStyle(picture, pictureSource)"></div>
+                                                }
+                                                else
+                                                {
+                                                    <img class="designer-picture-preview" src="@pictureSource" alt="@picture.Name" style="@GetPictureStyle(picture)" />
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <div class="designer-picture-placeholder"><span>▧</span><small>@(string.IsNullOrWhiteSpace(picture.Source) ? "图片" : picture.Source)</small></div>
+                                            }
+                                            break;
+                                        case TableObject table:
+                                            var borders = DesignerComponentVisualBuilder.BuildTableBorders(table, State.Report.Styles);
+                                            var selectedCells = ReferenceEquals(State.SelectedComponent, table) && selectedTableCells.Count > 0
+                                                ? selectedTableCells.ToHashSet() : null;
+                                            <table class="designer-table-preview">
+                                                <colgroup>
+                                                    @foreach (double widthPercentage in GetTableColumnPercentages(table))
+                                                    {
+                                                        <col style="width:@widthPercentage.ToString("0.####", CultureInfo.InvariantCulture)%" />
+                                                    }
+                                                </colgroup>
+                                                <tbody>
+                                                @foreach (TableRow row in table.Rows)
+                                                {
+                                                    <tr style="height:@(Math.Max(1, row.Height) * PixelScale)px">
+                                                        @foreach (TableCell cell in row.Cells)
+                                                        {
+                                                            @* 单元格拥有自己的点击和双击语义，必须显式把 PointerDown 接回组件移动主链；
+                                                               仅依赖事件冒泡会在浏览器的表格原生文字选择处理中丢失拖动。 *@
+                                                            <td class="@GetTableCellSelectionClass(cell, selectedTableCell, selectedCells)" style="@DesignerComponentVisualBuilder.BuildTableCellStyle(cell, State.Viewport.ZoomPercent / 100, vectorBorders: true)" colspan="@Math.Max(1, cell.ColumnSpan)" rowspan="@Math.Max(1, cell.RowSpan)" title="@(borders.Error ?? "按住拖动表格；单击选择单元格；Shift+单击矩形多选；双击直接编辑")" @onpointerdown:stopPropagation="true" @onpointerdown:preventDefault="true" @onpointerdown="eventArgs => HandleComponentPointerDownAsync(table, band, eventArgs)" @onclick="eventArgs => SelectClickedCell(table, cell, eventArgs)" @oncontextmenu:stopPropagation="true" @oncontextmenu:preventDefault="true" @oncontextmenu="eventArgs => ShowCellMenu(table, cell, band, eventArgs)" @ondblclick:stopPropagation="true" @ondblclick:preventDefault="true" @ondblclick="() => BeginTableCellInlineEdit(table, cell)">
+                                                                @if (_inlineEditTable == table && _inlineEditCell == cell)
+                                                                {
+                                                                    <input @ref="_inlineEditor" class="structured-inline-editor" value="@_inlineEditText" aria-label="编辑表格单元格" @oninput="eventArgs => _inlineEditText = eventArgs.Value?.ToString() ?? string.Empty" @onblur="_ => CommitInlineEdit()" @onkeydown:stopPropagation="true" @onkeydown="HandleInlineEditKeyDown" @onpointerdown:stopPropagation="true" @onclick:stopPropagation="true" />
+                                                                }
+                                                                else
+                                                                {
+                                                                    @DesignerComponentVisualBuilder.GetCellText(cell)
+                                                                    @if (cell.Components.Count != 0)
+                                                                    {
+                                                                        <CellObjectsCanvas Table="table" Cell="cell" />
+                                                                    }
+                                                                }
+                                                            </td>
+                                                        }
+                                                    </tr>
+                                                }
+                                            </tbody></table>
+                                            @if (borders.Svg is not null)
+                                            {
+                                                <div class="designer-table-borders" aria-hidden="true">@((MarkupString)borders.Svg)</div>
+                                            }
+                                            else
+                                            {
+                                                <div class="designer-table-borders invalid" role="alert">@borders.Error</div>
+                                            }
+                                            @if (State.SelectedComponent == table)
+                                            {
+                                                <div class="table-column-resize-layer">
+                                                    @foreach (TableColumnBoundary boundary in GetTableColumnBoundaries(table))
+                                                    {
+                                                        <button type="button" class="table-column-resize-handle" style="left:@boundary.PositionPercentage.ToString("0.####", CultureInfo.InvariantCulture)%" aria-label="调整第 @(boundary.LeftColumnIndex + 1) 列宽度" title="拖动调整相邻列宽；方向键精调" @onpointerdown:stopPropagation="true" @onpointerdown:preventDefault="true" @onpointerdown="eventArgs => BeginTableColumnResizeAsync(table, boundary.LeftColumnIndex, eventArgs)" @onkeydown:stopPropagation="true" @onkeydown:preventDefault="true" @onkeydown="eventArgs => ResizeTableColumnBoundaryWithKeyboard(table, boundary.LeftColumnIndex, eventArgs)"></button>
+                                                    }
+                                                </div>
+                                            }
+                                            break;
+                                        case GaugeObject gauge:
+                                            <GaugeCanvasPreview Gauge="@gauge" />
+                                            break;
+                                        case RFIDLabel rfid:
+                                            <RfidCanvasPreview Label="@rfid" />
+                                            break;
+                                        case BarcodeObject barcode:
+                                            <BarcodeCanvasPreview Barcode="@barcode" />
+                                            break;
+                                        case DigitalSignatureObject:
+                                            <SignatureCanvasPreview />
+                                            break;
+                                        case MapObject map:
+                                            <MapCanvasPreview Map="@map" />
+                                            break;
+                                        case ChartObject chart:
+                                            <div class="designer-chart-preview">
+                                                <strong>@chart.Title</strong>
+                                                <svg viewBox="0 0 100 55" preserveAspectRatio="none" aria-hidden="true">
+                                                    @if (chart.Kind == ChartKind.Bar)
+                                                    {
+                                                        <line x1="8" y1="48" x2="96" y2="48" class="chart-axis" /><rect x="15" y="26" width="14" height="22" class="chart-series-a" /><rect x="42" y="12" width="14" height="36" class="chart-series-b" /><rect x="69" y="20" width="14" height="28" class="chart-series-c" />
+                                                    }
+                                                    else if (chart.Kind == ChartKind.Line)
+                                                    {
+                                                        <line x1="8" y1="48" x2="96" y2="48" class="chart-axis" /><polyline points="10,39 32,27 54,34 76,12 94,20" class="chart-line" /><circle cx="10" cy="39" r="2" /><circle cx="32" cy="27" r="2" /><circle cx="54" cy="34" r="2" /><circle cx="76" cy="12" r="2" /><circle cx="94" cy="20" r="2" />
+                                                    }
+                                                    else
+                                                    {
+                                                        <circle cx="50" cy="28" r="22" class="chart-pie-base" /><path d="M50 28 L50 6 A22 22 0 0 1 70 39 Z" class="chart-pie-slice" /><path d="M50 28 L70 39 A22 22 0 0 1 35 45 Z" class="chart-pie-slice-two" />
+                                                    }
+                                                </svg>
+                                            </div>
+                                            break;
+                                        case ShapeObject shape:
+                                            <svg class="designer-vector-preview" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                                                @if (shape.Kind == ShapeKind.Polyline) { <polyline points="@ShapeGeometry.ToSvgPoints(shape.Points)" fill="none" stroke="@GetShapeStroke(shape)" stroke-width="@ReportUnitConverter.PointsToPixels(shape.StrokeWidth)" vector-effect="non-scaling-stroke" /> }
+                                                else if (shape.Kind == ShapeKind.Polygon) { <polygon points="@ShapeGeometry.ToSvgPoints(shape.Points)" fill="@GetShapeFill(shape)" stroke="@GetShapeStroke(shape)" stroke-width="@ReportUnitConverter.PointsToPixels(shape.StrokeWidth)" vector-effect="non-scaling-stroke" /> }
+                                                else if (shape.Kind == ShapeKind.Ellipse) { <ellipse cx="50" cy="50" rx="48" ry="48" fill="@GetShapeFill(shape)" stroke="@GetShapeStroke(shape)" stroke-width="@shape.StrokeWidth" /> }
+                                                else if (shape.Kind == ShapeKind.Triangle) { <polygon points="50,2 98,98 2,98" fill="@GetShapeFill(shape)" stroke="@GetShapeStroke(shape)" stroke-width="@shape.StrokeWidth" /> }
+                                                else if (shape.Kind == ShapeKind.Diamond) { <polygon points="50,2 98,50 50,98 2,50" fill="@GetShapeFill(shape)" stroke="@GetShapeStroke(shape)" stroke-width="@shape.StrokeWidth" /> }
+                                                else { <rect x="2" y="2" width="96" height="96" rx="@(shape.Kind == ShapeKind.RoundedRectangle ? 12 : 0)" fill="@GetShapeFill(shape)" stroke="@GetShapeStroke(shape)" stroke-width="@shape.StrokeWidth" /> }
+                                            </svg>
+                                            break;
+                                        case LineObject line:
+                                            <LineCanvasPreview Line="line" PixelScale="PixelScale" />
+                                            break;
+                                        case CheckBoxObject checkBox:
+                                            <CheckBoxCanvasPreview Check="checkBox" />
+                                            break;
+                                        case RichTextObject richText:
+                                            <div class="designer-richtext-preview">@DesignerComponentVisualBuilder.GetDisplayText(richText)</div>
+                                            break;
+                                        case MatrixObject matrix:
+                                            <div class="designer-matrix-preview">
+                                                <b title="按住拖动交叉表；双击编辑角标题" @onpointerdown:stopPropagation="true" @onpointerdown:preventDefault="true" @onpointerdown="eventArgs => HandleComponentPointerDownAsync(matrix, band, eventArgs)" @ondblclick:stopPropagation="true" @ondblclick:preventDefault="true" @ondblclick="() => BeginMatrixInlineEdit(matrix, MatrixInlineEditTarget.Corner)">@if (IsMatrixInlineEditing(matrix, MatrixInlineEditTarget.Corner)) { <input @ref="_inlineEditor" class="structured-inline-editor" value="@_inlineEditText" aria-label="编辑交叉表角标题" @oninput="UpdateInlineEditText" @onblur="_ => CommitInlineEdit()" @onkeydown:stopPropagation="true" @onkeydown="HandleInlineEditKeyDown" @onpointerdown:stopPropagation="true" @onclick:stopPropagation="true" /> } else { @matrix.CornerText }</b>
+                                                <span title="按住拖动交叉表；双击编辑列维度表达式" @onpointerdown:stopPropagation="true" @onpointerdown:preventDefault="true" @onpointerdown="eventArgs => HandleComponentPointerDownAsync(matrix, band, eventArgs)" @ondblclick:stopPropagation="true" @ondblclick:preventDefault="true" @ondblclick="() => BeginMatrixInlineEdit(matrix, MatrixInlineEditTarget.ColumnDimension)">@if (IsMatrixInlineEditing(matrix, MatrixInlineEditTarget.ColumnDimension)) { <input @ref="_inlineEditor" class="structured-inline-editor" value="@_inlineEditText" aria-label="编辑交叉表列维度" @oninput="UpdateInlineEditText" @onblur="_ => CommitInlineEdit()" @onkeydown:stopPropagation="true" @onkeydown="HandleInlineEditKeyDown" @onpointerdown:stopPropagation="true" @onclick:stopPropagation="true" /> } else { @GetMatrixColumnPreview(matrix) }</span>
+                                                <span>列值</span>
+                                                <strong title="按住拖动交叉表；双击编辑行维度表达式" @onpointerdown:stopPropagation="true" @onpointerdown:preventDefault="true" @onpointerdown="eventArgs => HandleComponentPointerDownAsync(matrix, band, eventArgs)" @ondblclick:stopPropagation="true" @ondblclick:preventDefault="true" @ondblclick="() => BeginMatrixInlineEdit(matrix, MatrixInlineEditTarget.RowDimension)">@if (IsMatrixInlineEditing(matrix, MatrixInlineEditTarget.RowDimension)) { <input @ref="_inlineEditor" class="structured-inline-editor" value="@_inlineEditText" aria-label="编辑交叉表行维度" @oninput="UpdateInlineEditText" @onblur="_ => CommitInlineEdit()" @onkeydown:stopPropagation="true" @onkeydown="HandleInlineEditKeyDown" @onpointerdown:stopPropagation="true" @onclick:stopPropagation="true" /> } else { @GetMatrixRowPreview(matrix) }</strong>
+                                                <span title="按住拖动交叉表；双击编辑聚合值表达式" @onpointerdown:stopPropagation="true" @onpointerdown:preventDefault="true" @onpointerdown="eventArgs => HandleComponentPointerDownAsync(matrix, band, eventArgs)" @ondblclick:stopPropagation="true" @ondblclick:preventDefault="true" @ondblclick="() => BeginMatrixInlineEdit(matrix, MatrixInlineEditTarget.Value)">@if (IsMatrixInlineEditing(matrix, MatrixInlineEditTarget.Value)) { <input @ref="_inlineEditor" class="structured-inline-editor" value="@_inlineEditText" aria-label="编辑交叉表数值表达式" @oninput="UpdateInlineEditText" @onblur="_ => CommitInlineEdit()" @onkeydown:stopPropagation="true" @onkeydown="HandleInlineEditKeyDown" @onpointerdown:stopPropagation="true" @onclick:stopPropagation="true" /> } else { @GetMatrixValuePreview(matrix) }</span>
+                                                <span>示例值</span>
+                                                <strong title="按住拖动交叉表；双击编辑合计标题" @onpointerdown:stopPropagation="true" @onpointerdown:preventDefault="true" @onpointerdown="eventArgs => HandleComponentPointerDownAsync(matrix, band, eventArgs)" @ondblclick:stopPropagation="true" @ondblclick:preventDefault="true" @ondblclick="() => BeginMatrixInlineEdit(matrix, MatrixInlineEditTarget.Total)">@if (IsMatrixInlineEditing(matrix, MatrixInlineEditTarget.Total)) { <input @ref="_inlineEditor" class="structured-inline-editor" value="@_inlineEditText" aria-label="编辑交叉表合计标题" @oninput="UpdateInlineEditText" @onblur="_ => CommitInlineEdit()" @onkeydown:stopPropagation="true" @onkeydown="HandleInlineEditKeyDown" @onpointerdown:stopPropagation="true" @onclick:stopPropagation="true" /> } else { @matrix.TotalText }</strong>
+                                                <span>合计值</span><span>总计</span>
+                                            </div>
+                                            break;
+                                        case SubreportObject subreport:
+                                            <div class="designer-subreport-preview"><span>▣</span><strong>子报表</strong><small>@DesignerComponentVisualBuilder.GetDisplayText(subreport)</small></div>
+                                            break;
+                                        case ContainerObject container:
+                                            <div class="designer-container-preview" data-report-container-id="@container.Id" data-report-width="@FormatNumber(container.Width)" data-report-height="@FormatNumber(container.Height)" @onpointerdown:stopPropagation="true" @onpointerdown:preventDefault="true" @onpointerdown="eventArgs => HandleContainerSurfacePointerDownAsync(container, band, eventArgs)">
+                                                <small>@container.Name · @container.Components.Count 个子对象</small>
+                                                @foreach (ContainerChildPlacement placement in GetContainerChildPlacements(container))
+                                                {
+                                                    <div class="container-child-frame depth-@placement.Depth @(State.SelectedComponents.Contains(placement.Component) ? "selected" : string.Empty) @(State.SelectedComponent == placement.Component ? "primary-selected" : string.Empty) @(placement.Component.IsLocked ? "locked" : string.Empty) @(State.HasValidationIssue(placement.Component) ? "validation-warning" : string.Empty)" data-report-container-id="@(placement.Component is ContainerObject ? placement.Component.Id : null)" data-report-width="@FormatNumber(placement.Component is ContainerObject ? placement.Component.Width : 0)" data-report-height="@FormatNumber(placement.Component is ContainerObject ? placement.Component.Height : 0)" style="@GetContainerChildStyle(container, placement)">
+                                                        <button type="button" class="container-child-box" title="拖动 @placement.Component.Name；层级 @placement.Depth" @onpointerdown:stopPropagation="true" @onpointerdown:preventDefault="true" @onpointerdown="eventArgs => HandleContainerChildPointerDownAsync(placement, band, eventArgs)">
+                                                            @if (placement.Component is LineObject childLine)
+                                                            {
+                                                                <LineCanvasPreview Line="childLine" PixelScale="PixelScale" />
+                                                            }
+                                                            else if (placement.Component is DigitalSignatureObject)
+                                                            {
+                                                                <SignatureCanvasPreview />
+                                                            }
+                                                            else
+                                                            {
+                                                                @(placement.Component is ContainerObject ? "▣ " : string.Empty)@placement.Component.Name
+                                                            }
+                                                        </button>
+                                                        @if (State.SelectedComponent == placement.Component && !placement.Component.IsLocked)
+                                                        {
+                                                            @foreach (ComponentResizeHandle handle in DesignerLineGeometry.Handles(placement.Component))
+                                                            {
+                                                                <button type="button" class="resize-handle @GetResizeHandleClass(handle)" title="拖动调整容器子对象大小" @onclick:stopPropagation="true" @onpointerdown:stopPropagation="true" @onpointerdown:preventDefault="true" @onpointerdown="eventArgs => BeginContainerChildResizeAsync(placement.Component, placement.Owner, band, eventArgs, handle)"></button>
+                                                            }
+                                                        }
+                                                    </div>
+                                                }
+                                            </div>
+                                            break;
+                                        default:
+                                            <div class="designer-generic-preview">@component.Name</div>
+                                            break;
+                                    }
+                                </div>
+                            }
+                            @if (component.IsLocked) { <span class="component-state-badge" title="组件已锁定">🔒</span> }
+                        </div>
+                        @if (component == State.SelectedComponent && !component.IsLocked && component is not BarcodeObject { Kind: BarcodeKind.QrCode, QrAutoZoom: not null })
+                        {
+                            @* 选择装饰层与组件视觉层分离，避免表格、图片等内容的 overflow:hidden
+                               裁掉位于边缘的控制柄；pointer-events:none 保证空白区域不会遮挡正文命中。 *@
+                            <div class="component-selection-adorners" style="@GetComponentStyle(component)" aria-label="@($"{component.Name} 选择控制层")">
+                                <button type="button" class="component-move-handle" aria-label="拖动组件 @component.Name" title="按住拖动组件（组件正文同样支持拖动）" @onclick:stopPropagation="true" @onpointerdown:stopPropagation="true" @onpointerdown:preventDefault="true" @onpointerdown="eventArgs => BeginMoveAsync(component, band, eventArgs)">⋮⋮</button>
+                                @foreach (ComponentResizeHandle handle in DesignerLineGeometry.Handles(component))
+                                {
+                                    <button type="button" class="resize-handle @GetResizeHandleClass(handle)" title="拖动调整组件大小" @onclick:stopPropagation="true" @onpointerdown:stopPropagation="true" @onpointerdown:preventDefault="true" @onpointerdown="eventArgs => BeginResizeAsync(component, band, eventArgs, handle)"></button>
+                                }
+                            </div>
+                        }
+                        }
+                        </CanvasComponentBatch>
+                    }
+                    @if (_paletteDropPreview?.Band == band)
+                    {
+                        <div class="palette-drop-preview" style="@GetPaletteDropPreviewStyle(_paletteDropPreview)">放置到这里</div>
+                    }
+                    @if (_bandResizeOperation?.Band == band)
+                    {
+                        <div class="band-resize-hud" role="status">@band.Name · 高 @DesignerState.FormatMillimeters(band.Height) mm</div>
+                    }
+                    <button type="button" class="band-resize-handle" aria-label="拖动调整 @band.Name 高度" title="拖动调整 @band.Name 高度；上下方向键精调" @onclick:stopPropagation="true" @onpointerdown:stopPropagation="true" @onpointerdown:preventDefault="true" @onpointerdown="eventArgs => BeginBandResizeAsync(band, eventArgs)" @onkeydown:stopPropagation="true" @onkeydown:preventDefault="true" @onkeydown="eventArgs => ResizeBandHeightWithKeyboard(band, eventArgs)"></button>
+                    @if (_marqueeOperation?.Band == band)
+                    {
+                        <div class="selection-marquee" style="@GetMarqueeStyle(_marqueeOperation)"></div>
+                    }
+                </section>
+            }
+        </div>
+        </div>
+    }
+    else if (State.Report.Pages.FirstOrDefault() is { } firstPage)
+    {
+        <div class="canvas-report-selected-hint" role="status">
+            <strong>正在查看报表级属性：@State.Report.Name</strong>
+            <p>可在右侧属性栏查看整份报表信息，或点下方按钮回到页面画布继续排版。</p>
+            <button type="button" @onclick:stopPropagation="true" @onclick="() => State.SelectPage(firstPage)">返回画布（@firstPage.Name）</button>
+        </div>
+    }
+    </section>
+}
+    @* 导航与状态固定在滚动视口之外，放大纸张后仍可访问，不参与画布坐标计算。 *@
+    <div class="canvas-navigation">
+    <nav class="page-tabs" aria-label="报表页面与脚本">
+        @{
+            var scriptTabInfo = State.GetScriptAnalysis();
+        }
+        <button type="button" class="code-tab @(State.IsScriptEditorOpen ? "active" : string.Empty) @(scriptTabInfo.SyntaxIssues.Count > 0 ? "has-error" : string.Empty)"
+                title="查看并编辑报表 C# 脚本代码"
+                @onclick:stopPropagation="true"
+                @onclick="() => State.OpenScriptEditor()">
+            代码
+            @if (scriptTabInfo.SyntaxIssues.Count > 0)
+            {
+                <span class="tab-badge error">@scriptTabInfo.SyntaxIssues.Count</span>
+            }
+            else if (scriptTabInfo.Methods.Count > 0)
+            {
+                <span class="tab-badge">@scriptTabInfo.Methods.Count</span>
+            }
+        </button>
+        @foreach (ReportPage reportPage in State.Report.Pages)
+        {
+            <button type="button" class="@(!State.IsScriptEditorOpen && reportPage == State.SelectedPage ? "active" : string.Empty)" @onclick:stopPropagation="true" @onclick="() => State.SelectPage(reportPage)">@reportPage.Name</button>
+        }
+        <button type="button" class="add-page" title="新建页面" aria-label="新建页面" @onclick:stopPropagation="true" @onclick="State.AddPage">＋</button>
+    </nav>
+    <div class="canvas-zoom-controls">
+        <button type="button" title="适合页宽" @onclick="FitPageWidthAsync">适合页宽</button>
+        <button type="button" title="适合整页" @onclick="FitWholePageAsync">整页</button>
+        <button type="button" title="缩小" data-canvas-zoom="out" disabled="@(State.Viewport.ZoomPercent <= 25)" @onclick="() => State.Viewport.ZoomBy(-10)">−</button>
+        <button type="button" title="恢复 100%" @onclick="() => State.Viewport.SetZoom(100)">@State.Viewport.ZoomPercent.ToString("0.#")%</button>
+        <button type="button" title="放大" data-canvas-zoom="in" disabled="@(State.Viewport.ZoomPercent >= 400)" @onclick="() => State.Viewport.ZoomBy(10)">＋</button>
+    </div>
+    </div>
+    @if (_contextMenu is not null)
+    {
+        <nav @ref="_contextMenuElement" class="component-context-menu" style="left:@(_contextMenu.ClientX)px;top:@(_contextMenu.ClientY)px" aria-label="组件快捷菜单" @onclick:stopPropagation="true" @oncontextmenu:preventDefault="true" @onkeydown="HandleMenuKeyDown">
+            <div class="context-menu-title">@_contextMenu.Component.Name@(selectedTableCell is null ? "" : $" · 已选 {selectedTableCells.Count} 格")</div>
+            <button type="button" disabled="@(!State.CanCutSelection)" @onclick="() => RunMenuCommand(State.CutSelection)">剪切 <kbd>Ctrl+X</kbd></button>
+            <button type="button" @onclick="() => RunMenuCommand(State.CopySelection)">复制 <kbd>Ctrl+C</kbd></button>
+            <button type="button" disabled="@(!State.CanPasteSelection)" @onclick="() => RunMenuCommand(State.PasteSelection)">粘贴 <kbd>Ctrl+V</kbd></button>
+            <button type="button" disabled="@(!State.CanDeleteSelection)" @onclick="() => RunMenuCommand(State.DeleteSelection)">@(selectedTableCell is null ? "删除" : "清空内容") <kbd>Del</kbd></button>
+            <div class="context-menu-separator"></div>
+            <button type="button" @onclick="() => RunMenuCommand(State.DuplicateSelectedComponents)">@(selectedTableCell is null ? "复制一份" : "复制整张表") <kbd>Ctrl+D</kbd></button>
+            <button type="button" @onclick="ToggleContextMenuLock">@(_contextMenu.Component.IsLocked ? "解锁位置" : "锁定位置")</button>
+            <button type="button" @onclick="ToggleContextMenuVisibility">@(_contextMenu.Component.IsVisible ? "从输出隐藏" : "在输出显示")</button>
+            <div class="context-menu-separator"></div>
+            <button type="button" @onclick="() => ChangeLayerFromContextMenu(ComponentLayerOperation.BringToFront)">置于顶层</button>
+            <button type="button" @onclick="() => ChangeLayerFromContextMenu(ComponentLayerOperation.SendToBack)">置于底层</button>
+        </nav>
+    }
+    <div class="canvas-status">
+        @if (State.PendingComponentTool is DesignerToolKind tool)
+        {
+            <span class="status-message insert-hint" role="status"><DesignerIcon Name="@tool.ToString()" />正在插入「@ComponentPalette.GetToolName(tool)」 · 单击放置，拖动绘制</span>
+            <button type="button" class="cancel-insert" data-designer-command="cancel-insert" aria-keyshortcuts="Escape" @onclick="CancelInsertionAsync">取消 <kbd>Esc</kbd></button>
+        }
+        else
+        {
+            <span class="status-message" role="status" title="@CanvasMessage">@CanvasMessage</span>
+        }
+        <span class="selection-summary">@(State.SelectedBand?.Name ?? State.SelectedPage?.Name ?? "报表")@(selectedTableCell is not null ? $" · 已选 {selectedTableCells.Count} 格" : State.SelectedComponents.Count > 0 ? $" · 已选 {State.SelectedComponents.Count} 个组件" : "")</span>
+        @if (State.SelectedComponent is not null)
+        {
+            <span class="selection-metrics">X: @State.SelectedComponent.Left.ToString("0.##")　Y: @State.SelectedComponent.Top.ToString("0.##")　宽 @State.SelectedComponent.Width.ToString("0.##")　高 @State.SelectedComponent.Height.ToString("0.##") mm</span>
+        }
+        @if (CurrentPageGuides.CanUndo)
+        {
+            <button type="button" title="只撤销参考线编辑，不改变报表模板" @onclick="UndoGuideAsync">撤销参考线</button>
+        }
+    </div>
+</div>
+
+@code {
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        // 画布不接收可变参数，父组件刷新时 Blazor 可能跳过其重绘；因此必须直接监听统一设计器状态。
+        BindInputEvents();
+        State.Changed += HandleDesignerStateChanged;
+        _selfReference = DotNetObjectReference.Create(this);
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        State.Changed -= HandleDesignerStateChanged;
+        State.FlushPointerGeometry();
+        // JS 端正常会在 pointerup/pointercancel 时解除窗口监听；销毁组件时再执行一次兜底清理。
+        _ = JS.InvokeVoidAsync("artsReportDesigner.stopAllPointerTracking", _canvasHost);
+        _selfReference?.Dispose();
+    }
+
+    /// <summary>
+    /// 将状态通知切换到组件渲染上下文，确保新增、选中、移动和属性编辑立即反映到画布。
+    /// </summary>
+    private void HandleDesignerStateChanged()
+    {
+        ResetPointerCaches();
+        CancelDetachedPointer();
+        // 工具箱通过自身 JS 回调完成投放，不经过画布 DropPaletteItem；状态结束时同步清理候选框。
+        if (!State.HasPendingPaletteItem) _paletteDropPreview = null;
+        if (!_collectingSelection) _ = InvokeAsync(StateHasChanged);
+    }
+    private double PixelScale => State.Viewport.PixelsPerMillimeter;
+
+    /// <summary>
+    /// 根据当前指针操作返回画布状态类，让用户在拖动、缩放和框选时获得明确光标反馈。
+    /// </summary>
+    private string GetCanvasOperationClass()
+    {
+        if (_guideDragOperation is not null) return "dragging-guide";
+        if (_panOperation is not null) return "panning";
+        if (_bandResizeOperation is not null) return "resizing-band";
+        if (_marqueeOperation is not null) return "selecting";
+        if (_paletteDrawOperation is not null || State.HasPendingPaletteItem) return "inserting-component";
+        return _pointerOperation?.Kind == PointerOperationKind.Move ? "moving-component" :
+            _pointerOperation?.Kind == PointerOperationKind.Resize ? "resizing-component" : string.Empty;
+    }
+    private ElementReference _canvasHost;
+    private ElementReference _pageSurface;
+    private PanOperation? _panOperation;
+    private bool _spacePressed;
+    private PointerOperation? _pointerOperation;
+    private CanvasRectangleOperation? _marqueeOperation;
+    private CanvasRectangleOperation? _paletteDrawOperation;
+    private BandResizeOperation? _bandResizeOperation;
+    private TableColumnResizeOperation? _tableColumnResizeOperation;
+    private GuideDragOperation? _guideDragOperation;
+    private PaletteDropPreview? _paletteDropPreview;
+    private ReportBand? _componentDropTarget;
+    // 仅供当前指针事务使用，不进入模板。单击选择不触发编辑。
+    private bool _pointerEditStarted;
+    // 自动滚屏位移必须进入组件坐标增量，否则视口滚动后控件会落后于指针。
+    private double _automaticScrollLeft;
+    private double _automaticScrollTop;
+    // 保存吸附、参考线修正后的最终锚点坐标，跨 Band 松手时必须复用，避免组件从幽灵框位置跳回原始指针坐标。
+    private double? _resolvedMoveLeft;
+    private double? _resolvedMovePageTop;
+    private ReportComponent? _inlineEditComponent;
+    private TableObject? _inlineEditTable;
+    private TableCell? _inlineEditCell;
+    private MatrixObject? _inlineEditMatrix;
+    private MatrixInlineEditTarget? _inlineEditMatrixTarget;
+    private string _inlineEditText = string.Empty;
+    private ElementReference _inlineEditor;
+    private bool _focusInlineEditor;
+    private bool _returnFocusToCanvas;
+    private ComponentContextMenu? _contextMenu;
+    private ElementReference _contextMenuElement;
+    private bool _positionContextMenu;
+    private long? _capturedPointerId;
+    private DotNetObjectReference<ReportCanvas>? _selfReference;
+    private DesignerGuideStore _guideStore = new();
+    private bool _guideStoreLoaded;
+    private double? _smartVerticalGuide;
+    private double? _smartHorizontalGuide;
+    private ComponentDragGhost? _dragGhost;
+    private ComponentResizeHud? _resizeHud;
+    private readonly List<SpacingGuide> _spacingGuides = [];
+
+    private const double BandRailWidth = 108;
+    private const double RulerWidth = 22;
+    private const string GuideStorageKey = "ArtsReport.Designer.Guides.v1";
+
+    /// <summary>获取当前页面的设计器专用参考线，不把辅助坐标写入报表模板。</summary>
+    private DesignerPageGuides CurrentPageGuides => State.SelectedPage is null
+        ? new DesignerPageGuides()
+        : _guideStore.GetOrCreate(State.SelectedPage.Id);
+
+    /// <summary>为左侧 Band 轨道和毫米纵尺预留空间，页面内部毫米坐标不受工作区装饰影响。</summary>
+    private string GetRulerStageStyle(ReportPage page) => $"width:{(page.Settings.Width * PixelScale) + BandRailWidth + RulerWidth:0.###}px;--band-rail-width:{BandRailWidth:0.###}px;--ruler-width:{RulerWidth:0.###}px;";
+
+    private string GetHorizontalRulerStyle(ReportPage page) => $"width:{page.Settings.Width * PixelScale:0.###}px;";
+
+    private string GetVerticalRulerStyle(ReportPage page) => $"height:{page.Settings.Height * PixelScale:0.###}px;";
+
+    private string GetPageStyle(ReportPage page) => $"width:{page.Settings.Width * PixelScale:0.###}px;height:{page.Settings.Height * PixelScale:0.###}px;";
+
+    private string GetBandStyle(ReportBand band) => $"height:{band.Height * PixelScale:0.###}px;";
+
+    /// <summary>报表带铺满画布纸张，拖入坐标必须与直接拖绘使用同一宽度，不能再扣除页边距。</summary>
+    /// <returns>与实际命中矩形对应的完整纸宽，单位为毫米。</returns>
+    private double GetBandContentWidth() => Math.Max(1, State.SelectedPage?.Settings.Width ?? 1);
+
+    /// <summary>使用浏览器 JavaScript 可稳定解析的小数格式写入 data 属性。</summary>
+    private static string FormatNumber(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
+
+    /// <summary>将组件的毫米位置和尺寸换算为画布上的像素矩形。</summary>
+    private string GetComponentStyle(ReportComponent component)
+    {
+        if (component is LineObject line) return DesignerLineGeometry.HitStyle(line, line.Left, line.Top, PixelScale);
+        double? side = component is BarcodeObject code ? State.GetQrPreviewSide(code) : null;
+        return FormattableString.Invariant($"left:{component.Left * PixelScale:0.###}px;top:{component.Top * PixelScale:0.###}px;width:{(side ?? component.Width) * PixelScale:0.###}px;height:{(side ?? component.Height) * PixelScale:0.###}px;");
+    }
+
+    /// <summary>把任意深度子对象累计后的毫米坐标换算为最外层容器中的百分比矩形。</summary>
+    private string GetContainerChildStyle(ContainerObject container, ContainerChildPlacement placement)
+    {
+        if (placement.Component is LineObject line)
+            return DesignerLineGeometry.HitStyle(line, placement.Left, placement.Top, PixelScale) + $"z-index:{2 + placement.Depth};";
+        double width = Math.Max(.001, container.Width);
+        double height = Math.Max(.001, container.Height);
+        return $"left:{placement.Left / width * 100:0.###}%;top:{placement.Top / height * 100:0.###}%;width:{placement.Component.Width / width * 100:0.###}%;height:{placement.Component.Height / height * 100:0.###}%;z-index:{2 + placement.Depth};";
+    }
+
+    /// <summary>深度优先展开容器全部后代，并累计为相对最外层容器的坐标。</summary>
+    private static IReadOnlyList<ContainerChildPlacement> GetContainerChildPlacements(ContainerObject root)
+    {
+        List<ContainerChildPlacement> placements = [];
+        AddContainerChildPlacements(root, 0, 0, 1, placements);
+        return placements;
+    }
+
+    /// <summary>递归追加一个容器层级的画布命中矩形。</summary>
+    private static void AddContainerChildPlacements(ContainerObject owner, double ownerLeft, double ownerTop, int depth, List<ContainerChildPlacement> placements)
+    {
+        foreach (ReportComponent child in owner.Components)
+        {
+            double left = ownerLeft + child.Left;
+            double top = ownerTop + child.Top;
+            placements.Add(new ContainerChildPlacement(owner, child, left, top, depth));
+            if (child is ContainerObject nested) AddContainerChildPlacements(nested, left, top, depth + 1, placements);
+        }
+    }
+
+    private string GetSpacingGuideStyle(SpacingGuide guide)
+    {
+        double length = Math.Max(0, guide.End - guide.Start);
+        return guide.IsVertical
+            ? $"left:{guide.Cross * PixelScale:0.###}px;top:{guide.Start * PixelScale:0.###}px;height:{length * PixelScale:0.###}px;"
+            : $"left:{guide.Start * PixelScale:0.###}px;top:{guide.Cross * PixelScale:0.###}px;width:{length * PixelScale:0.###}px;";
+    }
+    private string GetDragGhostStyle(ComponentDragGhost ghost) => $"left:{ghost.Left * PixelScale:0.###}px;top:{ghost.PageTop * PixelScale:0.###}px;width:{ghost.Width * PixelScale:0.###}px;height:{ghost.Height * PixelScale:0.###}px;";
+    private string GetResizeHudStyle(ComponentResizeHud hud) => $"left:{(hud.Left + hud.Width) * PixelScale:0.###}px;top:{(hud.PageTop + hud.Height) * PixelScale:0.###}px;";
+    private string GetMarqueeStyle(CanvasRectangleOperation operation)
+    {
+        (double ownerLeft, double ownerTop) = operation.OwnerContainer is null
+            ? (0, 0)
+            : State.GetComponentOffsetWithinBand(operation.OwnerContainer);
+        double left = ownerLeft * PixelScale + Math.Min(operation.StartOffsetX, operation.CurrentOffsetX);
+        double top = ownerTop * PixelScale + Math.Min(operation.StartOffsetY, operation.CurrentOffsetY);
+        double width = Math.Abs(operation.CurrentOffsetX - operation.StartOffsetX);
+        double height = Math.Abs(operation.CurrentOffsetY - operation.StartOffsetY);
+        return $"left:{left:0.###}px;top:{top:0.###}px;width:{width:0.###}px;height:{height:0.###}px;";
+    }
+
+    /// <summary>返回组件拖绘预览矩形在页面坐标系中的样式。</summary>
+    private string GetPaletteDrawStyle(CanvasRectangleOperation operation)
+    {
+        (double ownerLeft, double ownerTop) = operation.OwnerContainer is null
+            ? (0, 0)
+            : State.GetComponentOffsetWithinBand(operation.OwnerContainer);
+        double bandTop = (GetBandTop(operation.Band) + ownerTop) * PixelScale;
+        double left = (ownerLeft * PixelScale) + Math.Min(operation.StartOffsetX, operation.CurrentOffsetX);
+        double top = bandTop + Math.Min(operation.StartOffsetY, operation.CurrentOffsetY);
+        double width = Math.Abs(operation.CurrentOffsetX - operation.StartOffsetX);
+        double height = Math.Abs(operation.CurrentOffsetY - operation.StartOffsetY);
+        return $"left:{left:0.###}px;top:{top:0.###}px;width:{width:0.###}px;height:{height:0.###}px;";
+    }
+
+    /// <summary>返回拖绘矩形的毫米尺寸提示。</summary>
+    private string GetPaletteDrawSizeText(CanvasRectangleOperation operation)
+    {
+        if (State.PendingComponentTool == DesignerToolKind.Line)
+            return $"横移 {(operation.CurrentOffsetX - operation.StartOffsetX) / PixelScale:0.##} · 纵移 {(operation.CurrentOffsetY - operation.StartOffsetY) / PixelScale:0.##} mm";
+        double width = Math.Abs(operation.CurrentOffsetX - operation.StartOffsetX) / PixelScale;
+        double height = Math.Abs(operation.CurrentOffsetY - operation.StartOffsetY) / PixelScale;
+        return $"宽 {width:0.##} · 高 {height:0.##}";
+    }
+
+    /// <summary>从上方标尺开始创建垂直参考线。</summary>
+    private async Task BeginVerticalGuideFromRulerAsync(PointerEventArgs eventArgs)
+    {
+        // 标尺自身还包含 Band 标题栏等布局偏移，不能使用 OffsetX；统一换算成纸张左上角坐标。
+        DesignerScrollViewport pageViewport = await JS.InvokeAsync<DesignerScrollViewport>("artsReportDesigner.getScrollViewport", _pageSurface);
+        double position = (eventArgs.ClientX - pageViewport.Left) / PixelScale;
+        await BeginGuideDragAsync(DesignerGuideOrientation.Vertical, null, position, eventArgs);
+    }
+
+    /// <summary>从左侧标尺开始创建水平参考线。</summary>
+    private async Task BeginHorizontalGuideFromRulerAsync(PointerEventArgs eventArgs)
+    {
+        // 使用客户区坐标减去纸张顶边，避免页面居中、缩放或左侧 Band 栏导致参考线落点偏移。
+        DesignerScrollViewport pageViewport = await JS.InvokeAsync<DesignerScrollViewport>("artsReportDesigner.getScrollViewport", _pageSurface);
+        double position = (eventArgs.ClientY - pageViewport.Top) / PixelScale;
+        await BeginGuideDragAsync(DesignerGuideOrientation.Horizontal, null, position, eventArgs);
+    }
+
+    /// <summary>开始移动一条已经存在的手工参考线。</summary>
+    private Task BeginExistingGuideDragAsync(DesignerGuideOrientation orientation, int index, double position, PointerEventArgs eventArgs) =>
+        BeginGuideDragAsync(orientation, index, position, eventArgs);
+
+    /// <summary>建立窗口级参考线拖动会话，保证指针移出页面后仍可通过松手删除参考线。</summary>
+    private async Task BeginGuideDragAsync(DesignerGuideOrientation orientation, int? existingIndex, double position, PointerEventArgs eventArgs)
+    {
+        if (eventArgs.Button != 0) return;
+        _pointerOperation = null;
+        _marqueeOperation = null;
+        _paletteDrawOperation = null;
+        _guideDragOperation = new GuideDragOperation(orientation, existingIndex, eventArgs.ClientX, eventArgs.ClientY, position, NormalizeGuidePosition(position));
+        await CapturePointerAsync(eventArgs.PointerId);
+    }
+
+    /// <summary>删除指定参考线，并立即保存设计器工作区状态。</summary>
+    private async Task RemoveGuideAsync(DesignerGuideOrientation orientation, int index)
+    {
+        if (!CurrentPageGuides.Remove(orientation, index)) return;
+        await SaveGuideStoreAsync();
+    }
+
+    /// <summary>撤销当前页面最近一次参考线编辑，不占用报表内容的撤销栈。</summary>
+    private async Task UndoGuideAsync()
+    {
+        if (!CurrentPageGuides.Undo()) return;
+        await SaveGuideStoreAsync();
+    }
+
+    private bool IsGuideBeingDragged(DesignerGuideOrientation orientation, int index) =>
+        _guideDragOperation?.Orientation == orientation && _guideDragOperation.ExistingIndex == index;
+
+    private bool IsGuideInsidePage(GuideDragOperation operation)
+    {
+        if (State.SelectedPage is null) return false;
+        double maximum = operation.Orientation == DesignerGuideOrientation.Vertical
+            ? State.SelectedPage.Settings.Width
+            : State.SelectedPage.Settings.Height;
+        return operation.CurrentPosition >= 0 && operation.CurrentPosition <= maximum;
+    }
+
+    private string GetGuidePreviewStyle(GuideDragOperation operation) => operation.Orientation == DesignerGuideOrientation.Vertical
+        ? $"left:{operation.CurrentPosition * PixelScale:0.###}px"
+        : $"top:{operation.CurrentPosition * PixelScale:0.###}px";
+
+    private static string GetGuideOrientationClass(DesignerGuideOrientation orientation) =>
+        orientation == DesignerGuideOrientation.Vertical ? "vertical" : "horizontal";
+
+    /// <summary>网格开启时参考线使用 2.5mm 步长，关闭后保留 0.1mm 精度。</summary>
+    private double NormalizeGuidePosition(double position)
+    {
+        double step = State.IsGridSnapEnabled ? 2.5 : .1;
+        return Math.Round(position / step, MidpointRounding.AwayFromZero) * step;
+    }
+
+    private ValueTask SaveGuideStoreAsync() => JS.InvokeVoidAsync("artsReportDesigner.saveWorkspaceLayout", GuideStorageKey, _guideStore);
+    private static string GetPictureObjectFit(PictureSizeMode sizeMode) => sizeMode switch { PictureSizeMode.Stretch => "fill", PictureSizeMode.Normal => "none", PictureSizeMode.Cover => "cover", _ => "contain" };
+
+    /// <summary>把图片九宫格位置转换为浏览器 object-position。</summary>
+    private static string GetPictureObjectPosition(PictureImageAlign alignment) => alignment switch
+    {
+        PictureImageAlign.Top_Center => "center top",
+        PictureImageAlign.Top_Right => "right top",
+        PictureImageAlign.Center_Left => "left center",
+        PictureImageAlign.Center_Center => "center center",
+        PictureImageAlign.Center_Right => "right center",
+        PictureImageAlign.Bottom_Left => "left bottom",
+        PictureImageAlign.Bottom_Center => "center bottom",
+        PictureImageAlign.Bottom_Right => "right bottom",
+        _ => "left top",
+    };
+
+    /// <summary>把商业版图片形状转换为浏览器裁剪路径。</summary>
+    private static string GetPictureClipPath(PictureShape shape) => shape switch
+    {
+        PictureShape.RoundRectangle => "inset(0 round 10%)",
+        PictureShape.Ellipse => "ellipse(50% 50% at 50% 50%)",
+        PictureShape.Triangle => "polygon(50% 0,100% 100%,0 100%)",
+        PictureShape.Diamond => "polygon(50% 0,100% 50%,50% 100%,0 50%)",
+        _ => "none",
+    };
+
+    /// <summary>生成图片预览的商业缩放、旋转、透明、灰度和内边距样式。</summary>
+    private static string GetPictureStyle(PictureObject picture) => FormattableString.Invariant(
+        $"object-fit:{GetPictureObjectFit(picture.SizeMode)};object-position:{GetPictureObjectPosition(picture.ImageAlign)};box-sizing:border-box;padding:{Math.Max(0, picture.Padding.Top):0.###}mm {Math.Max(0, picture.Padding.Right):0.###}mm {Math.Max(0, picture.Padding.Bottom):0.###}mm {Math.Max(0, picture.Padding.Left):0.###}mm;clip-path:{GetPictureClipPath(picture.Shape)};opacity:{1 - Math.Clamp(picture.Transparency, 0, 1):0.###};filter:{(picture.Grayscale ? "grayscale(1)" : "none")};transform:rotate({picture.Angle}deg);transform-origin:center");
+
+    /// <summary>生成平铺图片预览样式；图片地址已经通过设计器安全来源校验。</summary>
+    private static string GetTiledPictureStyle(PictureObject picture, string source)
+    {
+        string safeSource = source.Replace("'", "%27", StringComparison.Ordinal);
+        string filter = picture.Grayscale ? "grayscale(1)" : "none";
+        return FormattableString.Invariant(
+            $"box-sizing:border-box;margin:{Math.Max(0, picture.Padding.Top):0.###}mm {Math.Max(0, picture.Padding.Right):0.###}mm {Math.Max(0, picture.Padding.Bottom):0.###}mm {Math.Max(0, picture.Padding.Left):0.###}mm;width:auto;height:auto;background-image:url('{safeSource}');background-repeat:repeat;clip-path:{GetPictureClipPath(picture.Shape)};opacity:{1 - Math.Clamp(picture.Transparency, 0, 1):0.###};filter:{filter};transform:rotate({picture.Angle}deg);transform-origin:center");
+    }
+
+    /// <summary>计算设计画布表格各列的百分比宽度，兼容尚未保存列定义的旧模板。</summary>
+    private static IReadOnlyList<double> GetTableColumnPercentages(TableObject table)
+    {
+        IReadOnlyList<double> widths = GetTableColumnWidths(table);
+        double total = widths.Sum();
+        return total > 0 ? widths.Select(width => width / total * 100).ToArray() : [];
+    }
+
+    private static IReadOnlyList<double> GetTableColumnWidths(TableObject table) => DesignerState.GetTableColumnWidths(table);
+
+    /// <summary>按本轮渲染的选区索引判断高亮，避免逐格重建整张表的逻辑行列。</summary>
+    /// <param name="cell">正在绘制的单元格。</param>
+    /// <param name="current">当前活动格，整表选中时为空。</param>
+    /// <param name="selection">该表的矩形选区，未选择此表中的单元格时为空。</param>
+    /// <returns>活动格或扩选格的样式类，未选中时返回空字符串。</returns>
+    private static string GetTableCellSelectionClass(TableCell cell, TableCell? current, IReadOnlySet<TableCell>? selection)
+    {
+        if (selection is null || !selection.Contains(cell)) return string.Empty;
+        return ReferenceEquals(current, cell) ? "selected-table-cell" : "selected-table-range";
+    }
+
+    /// <summary>返回每个内部列分隔线的位置和其左侧列索引。</summary>
+    private static IReadOnlyList<TableColumnBoundary> GetTableColumnBoundaries(TableObject table)
+    {
+        IReadOnlyList<double> percentages = GetTableColumnPercentages(table);
+        List<TableColumnBoundary> boundaries = [];
+        double position = 0;
+        for (int index = 0; index < percentages.Count - 1; index++)
+        {
+            position += percentages[index];
+            boundaries.Add(new TableColumnBoundary(index, position));
+        }
+        return boundaries;
+    }
+
+    private static string GetShapeFill(ShapeObject shape) => DesignerComponentVisualBuilder.NormalizeColor(shape.FillColor, "transparent");
+
+    private static string GetShapeStroke(ShapeObject shape) => DesignerComponentVisualBuilder.NormalizeColor(shape.StrokeColor, "#000000");
+
+
+    /// <summary>返回 Matrix 首个行维度的画布预览文本。</summary>
+    private static string GetMatrixRowPreview(MatrixObject matrix) => matrix.RowDimensions.FirstOrDefault()?.Expression
+        ?? matrix.RowDimensions.FirstOrDefault()?.Title
+        ?? matrix.RowExpression
+        ?? "行维度";
+
+    /// <summary>返回 Matrix 首个列维度的画布预览文本。</summary>
+    private static string GetMatrixColumnPreview(MatrixObject matrix) => matrix.ColumnDimensions.FirstOrDefault()?.Expression
+        ?? matrix.ColumnDimensions.FirstOrDefault()?.Title
+        ?? matrix.ColumnExpression
+        ?? "列维度";
+
+    /// <summary>返回 Matrix 聚合值的画布预览文本。</summary>
+    private static string GetMatrixValuePreview(MatrixObject matrix) => string.IsNullOrWhiteSpace(matrix.ValueExpression)
+        ? matrix.AggregateKind.ToString()
+        : matrix.ValueExpression;
+
+    /// <summary>单击选择格子；Ctrl 和 Alt 已在按下阶段处理组件多选和重叠对象切换。</summary>
+    /// <param name="table">被单击的表格。</param>
+    /// <param name="cell">单击落点处的实际单元格。</param>
+    /// <param name="args">Shift 扩选时沿用原锚点。</param>
+    private void SelectClickedCell(TableObject table, TableCell cell, MouseEventArgs args)
+    {
+        if (!args.CtrlKey && !args.AltKey && State.SelectedComponent == table)
+            State.SelectTableCell(table, cell, args.ShiftKey);
+    }
+
+    /// <summary>右键落在已选范围内时保留整组，落在范围外时只对当前格执行命令。</summary>
+    /// <param name="table">当前表格。</param>
+    /// <param name="cell">右键命中的格子。</param>
+    /// <param name="band">表格所在的报表带。</param>
+    /// <param name="args">用于确定菜单位置的鼠标事件。</param>
+    private void ShowCellMenu(TableObject table, TableCell cell, ReportBand band, MouseEventArgs args)
+    {
+        if (!State.IsTableCellSelected(cell)) State.SelectTableCell(table, cell);
+        ShowComponentContextMenu(table, band, args);
+    }
+
+    /// <summary>在指针位置打开组件快捷菜单，并将命中的组件设为当前选择。</summary>
+    private void ShowComponentContextMenu(ReportComponent component, ReportBand band, MouseEventArgs eventArgs)
+    {
+        if (!State.SelectedComponents.Contains(component))
+        {
+            State.SelectBand(band);
+            State.SelectComponent(component);
+        }
+        else if (component != State.SelectedComponent)
+        {
+            State.SetPrimarySelectedComponent(component);
+        }
+        _contextMenu = new ComponentContextMenu(component, eventArgs.ClientX, eventArgs.ClientY);
+        _positionContextMenu = true;
+    }
+
+    private void CloseContextMenu() => _contextMenu = null;
+
+    /// <summary>仅关闭菜单并把焦点还给原选区，随后可继续使用方向键。</summary>
+    /// <param name="eventArgs">菜单内按钮的按键事件，保留浏览器原生 Tab 及 Enter 行为。</param>
+    private void HandleMenuKeyDown(KeyboardEventArgs eventArgs)
+    {
+        if (eventArgs.Key != "Escape") return;
+        _returnFocusToCanvas = true;
+        CloseContextMenu();
+    }
+
+    /// <summary>剪贴板、删除与键盘共用同一选区，执行后不把焦点遗留在已销毁的按钮上。</summary>
+    /// <param name="action">按当前选区执行的状态命令。</param>
+    private void RunMenuCommand(Action action)
+    {
+        CloseContextMenu();
+        _returnFocusToCanvas = true;
+        action();
+    }
+
+    private void ToggleContextMenuLock()
+    {
+        if (_contextMenu is null) return;
+        State.UpdateComponentProtection(_contextMenu.Component, isLocked: !_contextMenu.Component.IsLocked);
+        CloseContextMenu();
+    }
+
+    private void ToggleContextMenuVisibility()
+    {
+        if (_contextMenu is null) return;
+        State.UpdateComponentProtection(_contextMenu.Component, isVisible: !_contextMenu.Component.IsVisible);
+        CloseContextMenu();
+    }
+
+    private void ChangeLayerFromContextMenu(ComponentLayerOperation operation)
+    {
+        State.ChangeSelectedComponentLayer(operation);
+        CloseContextMenu();
+    }
+    /// <summary>在原位编辑器进入 DOM 后聚焦并选中文本，确保双击后可以立即输入。</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Canvas 色键在元素进入 DOM 后逐像素处理；函数按签名去重，不会在普通重绘中重复解码。
+        await JS.InvokeVoidAsync("artsReportDesigner.renderPictureColorKeys", _canvasHost);
+        if (firstRender && !_guideStoreLoaded)
+        {
+            _guideStoreLoaded = true;
+            DesignerGuideStore? stored = await JS.InvokeAsync<DesignerGuideStore?>("artsReportDesigner.loadWorkspaceLayout", GuideStorageKey);
+            if (stored is not null)
+            {
+                stored.Normalize();
+                _guideStore = stored;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        if (_focusInlineEditor)
+        {
+            _focusInlineEditor = false;
+            await JS.InvokeVoidAsync("artsReportDesigner.focusAndSelect", _inlineEditor);
+        }
+        else if (_returnFocusToCanvas)
+        {
+            _returnFocusToCanvas = false;
+            await JS.InvokeVoidAsync("artsReportDesigner.focusElement", _canvasHost);
+        }
+        if (_positionContextMenu && _contextMenu is not null)
+        {
+            _positionContextMenu = false;
+            await JS.InvokeVoidAsync("artsReportDesigner.keepInViewport", _contextMenuElement, _contextMenu.ClientX, _contextMenu.ClientY);
+        }
+    }
+    /// <summary>进入组件原位编辑状态；不支持文本编辑的组件保持普通选择行为。</summary>
+    private void BeginInlineEdit(ReportComponent component)
+    {
+        if (component is TableObject table && (State.SelectedTableCell ?? table.Rows.SelectMany(row => row.Cells).FirstOrDefault()) is TableCell editCell)
+        {
+            BeginTableCellInlineEdit(table, editCell);
+            return;
+        }
+        if (!DesignerState.CanInlineEdit(component)) return;
+        State.SelectComponent(component);
+        ClearStructuredInlineEdit();
+        _inlineEditComponent = component;
+        _inlineEditText = DesignerState.GetInlineEditText(component);
+        _focusInlineEditor = true;
+    }
+
+    /// <summary>双击表格单元格后就地编辑当前显示内容，不改变其他单元格或表格几何。</summary>
+    private void BeginTableCellInlineEdit(TableObject table, TableCell cell)
+    {
+        State.SelectTableCell(table, cell);
+        _inlineEditComponent = null;
+        _inlineEditMatrix = null;
+        _inlineEditMatrixTarget = null;
+        _inlineEditTable = table;
+        _inlineEditCell = cell;
+        _inlineEditText = DesignerState.GetTableCellInlineEditText(cell);
+        _focusInlineEditor = true;
+    }
+
+    /// <summary>双击 Matrix 语义区域后编辑对应标题或表达式。</summary>
+    private void BeginMatrixInlineEdit(MatrixObject matrix, MatrixInlineEditTarget target)
+    {
+        State.SelectComponent(matrix);
+        _inlineEditComponent = null;
+        _inlineEditTable = null;
+        _inlineEditCell = null;
+        _inlineEditMatrix = matrix;
+        _inlineEditMatrixTarget = target;
+        _inlineEditText = DesignerState.GetMatrixInlineEditText(matrix, target);
+        _focusInlineEditor = true;
+    }
+
+    /// <summary>判断指定 Matrix 区域是否正在显示原位编辑器。</summary>
+    private bool IsMatrixInlineEditing(MatrixObject matrix, MatrixInlineEditTarget target) => _inlineEditMatrix == matrix && _inlineEditMatrixTarget == target;
+
+    /// <summary>接收结构化原位编辑器的文本输入。</summary>
+    private void UpdateInlineEditText(ChangeEventArgs eventArgs) => _inlineEditText = eventArgs.Value?.ToString() ?? string.Empty;
+
+    /// <summary>键盘结束编辑后恢复画布焦点；点击其它输入框引起的失焦提交不抢焦点。</summary>
+    /// <param name="eventArgs">当前编辑框的按键，输入法组合期间由浏览器接管。</param>
+    private void HandleInlineEditKeyDown(KeyboardEventArgs eventArgs)
+    {
+        if (eventArgs.Key is not ("Enter" or "Escape")) return;
+        // 普通文本允许在关闭自动折行后继续插入明确的换行符。
+        if (eventArgs.Key == "Enter" && eventArgs.ShiftKey && _inlineEditComponent is TextObject and not (CellularTextObject or ZipCodeObject)) return;
+        _returnFocusToCanvas = true;
+        if (eventArgs.Key == "Enter") CommitInlineEdit();
+        else CancelInlineEdit();
+    }
+
+    /// <summary>提交原位文本，并由状态层创建独立撤销快照。</summary>
+    private void CommitInlineEdit()
+    {
+        if (_inlineEditTable is not null && _inlineEditCell is not null)
+        {
+            TableObject table = _inlineEditTable;
+            TableCell cell = _inlineEditCell;
+            ClearStructuredInlineEdit();
+            State.UpdateTableCellInlineText(table, cell, _inlineEditText);
+            return;
+        }
+        if (_inlineEditMatrix is not null && _inlineEditMatrixTarget is MatrixInlineEditTarget target)
+        {
+            MatrixObject matrix = _inlineEditMatrix;
+            ClearStructuredInlineEdit();
+            State.UpdateMatrixInlineText(matrix, target, _inlineEditText);
+            return;
+        }
+        if (_inlineEditComponent is not null)
+        {
+            ReportComponent component = _inlineEditComponent;
+            _inlineEditComponent = null;
+            State.UpdateComponentInlineText(component, _inlineEditText);
+        }
+    }
+
+    /// <summary>放弃尚未提交的原位文本。</summary>
+    private void CancelInlineEdit()
+    {
+        _inlineEditComponent = null;
+        ClearStructuredInlineEdit();
+        _inlineEditText = string.Empty;
+    }
+
+    /// <summary>清除表格或 Matrix 的结构化原位编辑目标。</summary>
+    private void ClearStructuredInlineEdit()
+    {
+        _inlineEditTable = null;
+        _inlineEditCell = null;
+        _inlineEditMatrix = null;
+        _inlineEditMatrixTarget = null;
+    }
+    private Task BeginMoveAsync(ReportComponent component, ReportBand band, PointerEventArgs eventArgs) => BeginPointerOperationAsync(component, band, eventArgs, PointerOperationKind.Move, ComponentResizeHandle.BottomRight);
+
+    /// <summary>
+    /// 统一处理顶层组件命中：插入工具激活时优先放入容器或在组件上方绘制，普通状态才移动原组件。
+    /// </summary>
+    private Task HandleComponentPointerDownAsync(ReportComponent component, ReportBand band, PointerEventArgs eventArgs)
+    {
+        if (eventArgs.Button != 0) return Task.CompletedTask;
+        if (!State.HasPendingPaletteItem)
+        {
+            if (component is ContainerObject selectedContainer && (eventArgs.ShiftKey || eventArgs.CtrlKey))
+                return BeginContainerMarqueeAsync(selectedContainer, band, eventArgs, eventArgs.OffsetX, eventArgs.OffsetY);
+            return BeginMoveAsync(component, band, eventArgs);
+        }
+        if (component is ContainerObject targetContainer)
+            return BeginContainerPaletteDrawAsync(targetContainer, band, eventArgs, eventArgs.OffsetX, eventArgs.OffsetY);
+
+        double bandOffsetX = component.Left * PixelScale + eventArgs.OffsetX;
+        double bandOffsetY = component.Top * PixelScale + eventArgs.OffsetY;
+        return BeginBandPaletteDrawAsync(band, eventArgs, bandOffsetX, bandOffsetY);
+    }
+
+    /// <summary>复用统一 Pointer 主链移动容器内直接子对象，坐标始终保持为容器局部毫米值。</summary>
+    private Task BeginContainerChildMoveAsync(ReportComponent component, ContainerObject owner, ReportBand band, PointerEventArgs eventArgs) =>
+        BeginPointerOperationAsync(component, band, eventArgs, PointerOperationKind.Move, ComponentResizeHandle.BottomRight, owner);
+
+    /// <summary>在容器背景按下时，根据当前工具状态开始局部拖绘或移动容器自身。</summary>
+    private Task HandleContainerSurfacePointerDownAsync(ContainerObject container, ReportBand band, PointerEventArgs eventArgs)
+    {
+        if (State.HasPendingPaletteItem)
+            return BeginContainerPaletteDrawAsync(container, band, eventArgs, eventArgs.OffsetX, eventArgs.OffsetY);
+        if (eventArgs.ShiftKey || eventArgs.CtrlKey)
+            return BeginContainerMarqueeAsync(container, band, eventArgs, eventArgs.OffsetX, eventArgs.OffsetY);
+        return BeginMoveAsync(container, band, eventArgs);
+    }
+
+    /// <summary>在后代命中框按下时，把新增目标解析为命中的容器或该对象的直接父容器。</summary>
+    private Task HandleContainerChildPointerDownAsync(ContainerChildPlacement placement, ReportBand band, PointerEventArgs eventArgs)
+    {
+        if (!State.HasPendingPaletteItem)
+        {
+            if (placement.Component is ContainerObject selectedContainer && (eventArgs.ShiftKey || eventArgs.CtrlKey))
+                return BeginContainerMarqueeAsync(selectedContainer, band, eventArgs, eventArgs.OffsetX, eventArgs.OffsetY);
+            return BeginContainerChildMoveAsync(placement.Component, placement.Owner, band, eventArgs);
+        }
+        if (placement.Component is ContainerObject nested)
+            return BeginContainerPaletteDrawAsync(nested, band, eventArgs, eventArgs.OffsetX, eventArgs.OffsetY);
+
+        double localOffsetX = (placement.Component.Left * PixelScale) + eventArgs.OffsetX;
+        double localOffsetY = (placement.Component.Top * PixelScale) + eventArgs.OffsetY;
+        return BeginContainerPaletteDrawAsync(placement.Owner, band, eventArgs, localOffsetX, localOffsetY);
+    }
+
+    /// <summary>在容器局部坐标中开始框选，Shift/Ctrl 用于区分容器移动并保留已有选择。</summary>
+    private async Task BeginContainerMarqueeAsync(ContainerObject container, ReportBand band, PointerEventArgs eventArgs, double localOffsetX, double localOffsetY)
+    {
+        State.SelectComponent(container);
+        _pointerOperation = null;
+        _paletteDrawOperation = null;
+        _paletteDropPreview = null;
+        ResetAutomaticScroll();
+        _marqueeOperation = new CanvasRectangleOperation(
+            band,
+            container,
+            eventArgs.ClientX,
+            eventArgs.ClientY,
+            localOffsetX,
+            localOffsetY,
+            extendSelection: true);
+        await CapturePointerAsync(eventArgs.PointerId);
+    }
+
+    /// <summary>在指定容器局部坐标建立工具箱拖绘操作，并复用窗口级 Pointer 跟踪。</summary>
+    private async Task BeginContainerPaletteDrawAsync(ContainerObject container, ReportBand band, PointerEventArgs eventArgs, double localOffsetX, double localOffsetY)
+    {
+        State.SelectComponent(container);
+        _pointerOperation = null;
+        _marqueeOperation = null;
+        _paletteDropPreview = null;
+        ResetAutomaticScroll();
+        _paletteDrawOperation = new CanvasRectangleOperation(band, container, eventArgs.ClientX, eventArgs.ClientY,
+            localOffsetX, localOffsetY);
+        await CapturePointerAsync(eventArgs.PointerId);
+    }
+
+    /// <summary>从现有普通组件上方开始 Band 局部拖绘，避免组件命中层吞掉插入操作。</summary>
+    private async Task BeginBandPaletteDrawAsync(ReportBand band, PointerEventArgs eventArgs, double localOffsetX, double localOffsetY)
+    {
+        State.SelectBand(band);
+        _pointerOperation = null;
+        _marqueeOperation = null;
+        _paletteDropPreview = null;
+        ResetAutomaticScroll();
+        _paletteDrawOperation = new CanvasRectangleOperation(band, null, eventArgs.ClientX, eventArgs.ClientY,
+            localOffsetX, localOffsetY);
+        await CapturePointerAsync(eventArgs.PointerId);
+    }
+
+    /// <summary>使用与顶层组件相同的 Pointer 主链缩放容器直接子对象。</summary>
+    private Task BeginContainerChildResizeAsync(ReportComponent component, ContainerObject owner, ReportBand band, PointerEventArgs eventArgs, ComponentResizeHandle handle) =>
+        BeginPointerOperationAsync(component, band, eventArgs, PointerOperationKind.Resize, handle, owner);
+
+    private Task BeginResizeAsync(ReportComponent component, ReportBand band, PointerEventArgs eventArgs, ComponentResizeHandle handle) => BeginPointerOperationAsync(component, band, eventArgs, PointerOperationKind.Resize, handle);
+
+    /// <summary>启动组件移动或缩放，并在返回前完成指针捕获，避免快速拖动时丢失移动、释放事件。</summary>
+    private async Task BeginPointerOperationAsync(ReportComponent component, ReportBand band, PointerEventArgs eventArgs, PointerOperationKind kind, ComponentResizeHandle handle, ContainerObject? ownerContainer = null)
+    {
+        CloseContextMenu();
+        if (eventArgs.AltKey && kind == PointerOperationKind.Move)
+        {
+            // 组件收到的 Offset 是自身局部坐标，加回组件位置即可得到 Band 内命中坐标。
+            State.CycleComponentSelectionAt(band, component.Left + (eventArgs.OffsetX / PixelScale), component.Top + (eventArgs.OffsetY / PixelScale));
+            _pointerOperation = null;
+            return;
+        }
+        // 普通单选会同步定位所属带。仅在跨带扩选时先清空前一个带的选区。
+        if (State.SelectedBand != band && (eventArgs.CtrlKey || eventArgs.ShiftKey))
+        {
+            State.SelectBand(band);
+        }
+        // 表格已有选区时 Shift 用于扩选格子，不能先取消整表选择并丢失锚点。
+        bool extendSelection = eventArgs.CtrlKey ||
+            (eventArgs.ShiftKey && !(component == State.SelectedComponent && State.SelectedTableCell is not null));
+        if (extendSelection || !State.SelectedComponents.Contains(component))
+        {
+            State.SelectComponent(component, extendSelection);
+            // 再次点选会移出多选集。此时不得把刚取消的对象作为拖动锚点，也不能对空集合求边界。
+            if (!State.SelectedComponents.Contains(component))
+            {
+                await JS.InvokeVoidAsync("artsReportDesigner.focusElement", _canvasHost);
+                return;
+            }
+        }
+        else if (component != State.SelectedComponent)
+        {
+            // 点击多选中的次对象只切换主对象，不破坏已有选择集合。
+            State.SetPrimarySelectedComponent(component);
+        }
+        if (component.IsLocked)
+        {
+            _pointerOperation = null;
+            _componentDropTarget = null;
+            _smartVerticalGuide = null;
+            _smartHorizontalGuide = null;
+            await JS.InvokeVoidAsync("artsReportDesigner.focusElement", _canvasHost);
+            return;
+        }
+        IReadOnlyList<ReportComponent> ownerComponents = ownerContainer?.Components ?? band.Components;
+        IReadOnlyList<ReportComponent> movingComponents = State.SelectedComponents.Count == 1
+            ? [component]
+            : ownerComponents.Where(State.SelectedComponents.ToHashSet().Contains).ToList();
+        double groupLeft = movingComponents.Min(item => DesignerLineGeometry.Bounds(item).Left);
+        double groupTop = movingComponents.Min(item => DesignerLineGeometry.Bounds(item).Top);
+        double groupRight = movingComponents.Max(item => DesignerLineGeometry.Bounds(item).Right);
+        double groupBottom = movingComponents.Max(item => DesignerLineGeometry.Bounds(item).Bottom);
+        _pointerOperation = new PointerOperation(component, band, ownerContainer, kind, handle, eventArgs.ClientX, eventArgs.ClientY, component.Left, component.Top, component.Width, component.Height,
+            groupLeft, groupTop, groupRight - groupLeft, groupBottom - groupTop, movingComponents.Count);
+        _pointerEditStarted = false;
+        ResetAutomaticScroll();
+        _resolvedMoveLeft = kind == PointerOperationKind.Move ? component.Left : null;
+        double ownerBandTop = ownerContainer is null ? 0 : State.GetComponentOffsetWithinBand(ownerContainer).Top;
+        _resolvedMovePageTop = kind == PointerOperationKind.Move ? GetBandTop(band) + ownerBandTop + component.Top : null;
+        _componentDropTarget = kind == PointerOperationKind.Move ? band : null;
+        _resizeHud = null;
+        _marqueeOperation = null;
+        await CapturePointerAsync(eventArgs.PointerId);
+    }
+
+    /// <summary>更新工具箱拖入的目标位置；Pointer 与标准 HTML 拖放共用鼠标坐标基类。</summary>
+    private void PreviewPaletteDrop(ReportBand band, MouseEventArgs eventArgs)
+    {
+        if (!State.HasPendingPaletteItem) return;
+        _paletteDropPreview = new PaletteDropPreview(band, eventArgs.OffsetX / PixelScale, eventArgs.OffsetY / PixelScale);
+    }
+
+    private string GetPaletteDropPreviewStyle(PaletteDropPreview preview) => $"left:{preview.Left * PixelScale:0.###}px;top:{preview.Top * PixelScale:0.###}px;width:{Math.Min(45, Math.Max(8, (State.SelectedPage?.Settings.Width ?? 60) - preview.Left)) * PixelScale:0.###}px;height:{8 * PixelScale:0.###}px;";
+
+    /// <summary>把待放置组件或字段提交到目标 Band，并使用该 Band 内的毫米坐标。</summary>
+    private void DropPaletteItem(ReportBand band, MouseEventArgs eventArgs)
+    {
+        // Band 的 pointerup 会先于画布冒泡处理；拖绘模式必须由画布统一按最终矩形提交。
+        if (_paletteDrawOperation is not null) return;
+        if (State.SelectedComponent is ContainerObject selectedContainer && State.SelectedBand == band)
+        {
+            // 极短点击可能早于异步 Pointer 捕获完成而冒泡至 Band；此时浏览器 Offset 仍以命中的
+            // component-box 为原点，可作为容器局部坐标兜底，不能退化为 Band 顶层新增。
+            State.DropPaletteItem(band, selectedContainer, eventArgs.OffsetX / PixelScale, eventArgs.OffsetY / PixelScale);
+        }
+        else
+        {
+            State.DropPaletteItem(band, eventArgs.OffsetX / PixelScale, eventArgs.OffsetY / PixelScale);
+        }
+        _paletteDropPreview = null;
+    }
+
+    /// <summary>指针离开候选 Band 时清除放置框；进入相邻 Band 后会立即重新创建。</summary>
+    private void ClearPaletteDropPreview() => _paletteDropPreview = null;
+
+    /// <summary>启动报表带下边缘拖动调整高度，并建立窗口级指针跟踪以支持快速拖动与自动滚屏。</summary>
+    private async Task BeginBandResizeAsync(ReportBand band, PointerEventArgs eventArgs)
+    {
+        if (eventArgs.Button != 0) return;
+        CloseContextMenu();
+        State.SelectBand(band);
+        _pointerOperation = null;
+        _marqueeOperation = null;
+        _paletteDrawOperation = null;
+        _tableColumnResizeOperation = null;
+        _bandResizeOperation = new BandResizeOperation(band, eventArgs.ClientY, band.Height);
+        ResetAutomaticScroll();
+        await CapturePointerAsync(eventArgs.PointerId);
+    }
+
+    /// <summary>允许键盘用户使用上下方向键按 1 毫米（按住 Shift 为 0.5 毫米）精调报表带高度。</summary>
+    private void ResizeBandHeightWithKeyboard(ReportBand band, KeyboardEventArgs eventArgs)
+    {
+        double step = eventArgs.ShiftKey ? 0.5 : 1;
+        double delta = eventArgs.Key switch { "ArrowUp" => -step, "ArrowDown" => step, _ => 0 };
+        if (delta == 0) return;
+        State.SelectBand(band);
+        double nextHeight = Math.Max(0, Math.Round(band.Height + delta, 2, MidpointRounding.AwayFromZero));
+        State.UpdateSelectedBandHeight(nextHeight);
+    }
+
+    private void BeginMarquee(ReportBand band, PointerEventArgs eventArgs)
+    {
+        if (eventArgs.Button != 0) return;
+        _pointerOperation = null;
+        ResetAutomaticScroll();
+        if (State.HasPendingPaletteItem)
+        {
+            _marqueeOperation = null;
+            _paletteDropPreview = null;
+            _paletteDrawOperation = new CanvasRectangleOperation(
+                band,
+                null,
+                eventArgs.ClientX,
+                eventArgs.ClientY,
+                eventArgs.OffsetX,
+                eventArgs.OffsetY);
+            CapturePointer(eventArgs.PointerId);
+            return;
+        }
+        if (State.SelectedBand != band || !(eventArgs.CtrlKey || eventArgs.ShiftKey)) State.SelectBand(band);
+        _marqueeOperation = new CanvasRectangleOperation(
+            band,
+            null,
+            eventArgs.ClientX,
+            eventArgs.ClientY,
+            eventArgs.OffsetX,
+            eventArgs.OffsetY,
+            eventArgs.CtrlKey || eventArgs.ShiftKey);
+        CapturePointer(eventArgs.PointerId);
+    }
+
+    /// <summary>
+    /// 接收窗口级指针跟踪回调。窗口监听不依赖 Pointer Capture，因此指针离开组件、Band 或画布后拖动仍可继续。
+    /// </summary>
+    /// <param name="clientX">指针相对于浏览器视口的横坐标。</param>
+    /// <param name="clientY">指针相对于浏览器视口的纵坐标。</param>
+    /// <param name="pointerId">浏览器分配的指针标识。</param>
+    [JSInvokable]
+    public Task ContinueTrackedPointer(double clientX, double clientY, long pointerId) => ContinuePointerOperation(clientX, clientY, pointerId);
+
+    /// <summary>处理窗口级指针释放，并提交当前移动、缩放或框选操作。</summary>
+    [JSInvokable]
+    public async Task EndTrackedPointer()
+    {
+        // JSInvokable 不属于 Blazor DOM 事件，不会自动触发组件重绘。
+        // 仅当几何变更没有在清理后刷新整个工作区时，才单独移除残留的预览浮层。
+        bool click = _pointerOperation is not null && !_pointerEditStarted;
+        if (await EndPointerOperation()) return;
+        // 单击没有改变模型，按下时已经绘制选区。只移除外层的捕获处理器和光标状态。
+        if (click) await RenderPointerFrameAsync();
+        else await InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>
+    /// 接收画布自身的原生 PointerMove，作为窗口级 JS 跟踪之外的主链兜底。
+    /// 窗口跟踪尚未建立时从此入口处理移动；建立后 JS 捕获阶段阻断冒泡，统一由
+    /// <see cref="ContinueTrackedPointer(double, double, long)"/> 顺序处理，避免旧帧回放和重复滚屏。
+    /// </summary>
+    private Task ContinueCanvasPointer(PointerEventArgs eventArgs)
+    {
+        if (_capturedPointerId != eventArgs.PointerId) return Task.CompletedTask;
+        return ContinuePointerOperation(eventArgs.ClientX, eventArgs.ClientY, eventArgs.PointerId);
+    }
+
+    /// <summary>
+    /// 处理画布内的指针释放或取消。窗口监听负责正常拖动提交；本处理器覆盖按下后立即松手、
+    /// JS 监听尚未完成注册的短点击，并利用 <see cref="EndPointerOperation"/> 的幂等性避免重复副作用。
+    /// </summary>
+    private Task EndCanvasPointer(PointerEventArgs eventArgs)
+    {
+        if (_capturedPointerId != eventArgs.PointerId) return Task.CompletedTask;
+        return EndTrackedPointer();
+    }
+
+    private async Task ContinuePointerOperation(double clientX, double clientY, long pointerId)
+    {
+        if (_capturedPointerId != pointerId) return;
+        if (_guideDragOperation is not null)
+        {
+            double deltaPixels = _guideDragOperation.Orientation == DesignerGuideOrientation.Vertical
+                ? clientX - _guideDragOperation.StartClientX
+                : clientY - _guideDragOperation.StartClientY;
+            _guideDragOperation.CurrentPosition = NormalizeGuidePosition(_guideDragOperation.StartPosition + (deltaPixels / PixelScale));
+            await RenderPointerFrameAsync();
+            return;
+        }
+        if (_panOperation is not null)
+        {
+            double dx = _panOperation.ClientX - clientX;
+            double dy = _panOperation.ClientY - clientY;
+            _panOperation = new PanOperation(clientX, clientY);
+            _ = JS.InvokeVoidAsync("artsReportDesigner.scrollBy", _canvasHost, dx, dy);
+            return;
+        }
+        if (_tableColumnResizeOperation is not null)
+        {
+            double delta = (clientX - _tableColumnResizeOperation.StartClientX) / PixelScale;
+            State.PreviewPointerGeometry(() => State.PreviewTableColumnBoundary(
+                _tableColumnResizeOperation.Table,
+                _tableColumnResizeOperation.LeftColumnIndex,
+                _tableColumnResizeOperation.StartLeftWidth,
+                _tableColumnResizeOperation.StartRightWidth,
+                delta));
+            await RenderPointerFrameAsync();
+            return;
+        }
+        if (_bandResizeOperation is not null)
+        {
+            await ApplyAutomaticScrollAsync(clientX, clientY);
+            if (_capturedPointerId != pointerId || _bandResizeOperation is null) return;
+            double rawDelta = clientY - _bandResizeOperation.StartClientY + _automaticScrollTop;
+            if (!_bandResizeOperation.SnapshotCaptured && Math.Abs(rawDelta) < 2) return;
+            double height = Math.Max(0, _bandResizeOperation.StartHeight + (rawDelta / PixelScale));
+            if (!_bandResizeOperation.SnapshotCaptured)
+            {
+                State.CaptureEditSnapshot();
+                _bandResizeOperation.SnapshotCaptured = true;
+            }
+            State.PreviewPointerGeometry(() => State.PreviewBandHeight(_bandResizeOperation.Band, height));
+            await RenderPointerFrameAsync();
+            return;
+        }
+        if ((_paletteDrawOperation ?? _marqueeOperation) is { } rectangle)
+        {
+            await ApplyAutomaticScrollAsync(clientX, clientY);
+            if (_capturedPointerId != pointerId) return;
+            rectangle.Update(clientX, clientY, _automaticScrollLeft, _automaticScrollTop);
+            await RenderPointerFrameAsync();
+            return;
+        }
+
+        if (_pointerOperation is null)
+        {
+            return;
+        }
+
+        // 释放时 JS 会补发最终坐标；纯点击也会经过这里，不能因此触发网格/参考线吸附。
+        // 以 CSS 像素判断手抖，与页面缩放无关；跨过阈值后才捕获一次撤销，后续回到起点仍是同一事务。
+        if (!_pointerEditStarted)
+        {
+            double dx = clientX - _pointerOperation.StartClientX;
+            double dy = clientY - _pointerOperation.StartClientY;
+            if ((dx * dx) + (dy * dy) < 9) return;
+            State.CaptureEditSnapshot();
+            _pointerEditStarted = true;
+        }
+        await ApplyAutomaticScrollAsync(clientX, clientY);
+        if (_capturedPointerId != pointerId || _pointerOperation is null) return;
+        double deltaLeft = (clientX - _pointerOperation.StartClientX + _automaticScrollLeft) / PixelScale;
+        double deltaTop = (clientY - _pointerOperation.StartClientY + _automaticScrollTop) / PixelScale;
+        if (_pointerOperation.Kind == PointerOperationKind.Move)
+        {
+            if (_pointerOperation.OwnerContainer is not null)
+            {
+                // 容器子对象只在直接父容器内移动；State 层负责网格吸附和四边界约束。
+                double localLeft = _pointerOperation.StartLeft + deltaLeft;
+                double localTop = _pointerOperation.StartTop + deltaTop;
+                State.PreviewPointerGeometry(() => State.PreviewMoveSelectedComponents(_pointerOperation.Component, localLeft, localTop));
+                ReportComponent moved = _pointerOperation.Component;
+                (double ownerBandLeft, double ownerBandTop) = State.GetComponentOffsetWithinBand(_pointerOperation.OwnerContainer);
+                double ownerPageTop = GetBandTop(_pointerOperation.Band) + ownerBandTop;
+                _resolvedMoveLeft = moved.Left;
+                _resolvedMovePageTop = ownerPageTop + moved.Top;
+                _componentDropTarget = _pointerOperation.Band;
+                _dragGhost = new ComponentDragGhost(ownerBandLeft + moved.Left, ownerPageTop + moved.Top, moved.Top,
+                    _pointerOperation.GroupWidth, _pointerOperation.GroupHeight, _pointerOperation.GroupCount, $"{_pointerOperation.OwnerContainer.Name} 容器");
+                await RenderPointerFrameAsync();
+                return;
+            }
+            double anchorPageY = GetBandTop(_pointerOperation.Band) + _pointerOperation.StartTop + deltaTop + (_pointerOperation.StartHeight / 2);
+            _componentDropTarget = FindBandAtPageY(anchorPageY);
+            double left = _pointerOperation.StartLeft + deltaLeft;
+            double top = _pointerOperation.StartTop + deltaTop;
+            (left, top) = SnapMoveToComponents(_pointerOperation, left, top);
+            // 手工标尺参考线具有更高优先级；命中时清除同轴智能线，避免同时显示两个规则。
+            double bandTop = GetBandTop(_pointerOperation.Band);
+            double manualLeft = SnapToGuide(left, CurrentPageGuides.Vertical);
+            double manualPageTop = SnapToGuide(top + bandTop, CurrentPageGuides.Horizontal);
+            if (Math.Abs(manualLeft - left) > .001) { _smartVerticalGuide = null; _spacingGuides.RemoveAll(guide => !guide.IsVertical); }
+            if (Math.Abs(manualPageTop - (top + bandTop)) > .001) { _smartHorizontalGuide = null; _spacingGuides.RemoveAll(guide => guide.IsVertical); }
+            left = manualLeft;
+            top = manualPageTop - bandTop;
+            _resolvedMoveLeft = left;
+            _resolvedMovePageTop = top + bandTop;
+            double finalDeltaLeft = left - _pointerOperation.StartLeft;
+            double finalDeltaTop = top - _pointerOperation.StartTop;
+            ReportBand ghostBand = _componentDropTarget ?? _pointerOperation.Band;
+            double ghostPageTop = GetBandTop(_pointerOperation.Band) + _pointerOperation.GroupTop + finalDeltaTop;
+            _resizeHud = null;
+            _dragGhost = new ComponentDragGhost(_pointerOperation.GroupLeft + finalDeltaLeft, ghostPageTop, ghostPageTop - GetBandTop(ghostBand),
+                _pointerOperation.GroupWidth, _pointerOperation.GroupHeight, _pointerOperation.GroupCount, ghostBand.Name);
+            State.PreviewPointerGeometry(() => State.PreviewMoveSelectedComponents(_pointerOperation.Component, left, top));
+            await RenderPointerFrameAsync();
+            return;
+        }
+
+        State.PreviewPointerGeometry(() => State.PreviewComponentResize(_pointerOperation.Component, _pointerOperation.StartLeft, _pointerOperation.StartTop,
+            _pointerOperation.StartWidth, _pointerOperation.StartHeight, deltaLeft, deltaTop, _pointerOperation.Handle));
+        ReportComponent resized = _pointerOperation.Component;
+        (double ownerLeft, double ownerTop) = _pointerOperation.OwnerContainer is null
+            ? (0, 0)
+            : State.GetComponentOffsetWithinBand(_pointerOperation.OwnerContainer);
+        _resizeHud = new ComponentResizeHud(ownerLeft + resized.Left, GetBandTop(_pointerOperation.Band) + ownerTop + resized.Top,
+            resized.Top, resized.Width, resized.Height, GetResizeHandleText(_pointerOperation.Handle));
+        await RenderPointerFrameAsync();
+    }
+
+    private async Task FitPageWidthAsync()
+    {
+        if (State.SelectedPage is null) return;
+        ElementSize size = await JS.InvokeAsync<ElementSize>("artsReportDesigner.getElementSize", _canvasHost);
+        // Band 轨道和纵尺不随纸张缩放，必须先从可用宽度扣除，不能一起缩放。
+        State.Viewport.FitPageWidth(Math.Max(1, size.Width - BandRailWidth - RulerWidth), State.SelectedPage.Settings.Width);
+    }
+
+    private async Task FitWholePageAsync()
+    {
+        if (State.SelectedPage is null) return;
+        ElementSize size = await JS.InvokeAsync<ElementSize>("artsReportDesigner.getElementSize", _canvasHost);
+        // 状态层已预留 48px 边距；另外预留上标尺与底部留白，保持整页真正可见。
+        State.Viewport.FitWholePage(Math.Max(1, size.Width - BandRailWidth - RulerWidth), Math.Max(1, size.Height - 32), State.SelectedPage.Settings.Width, State.SelectedPage.Settings.Height);
+    }
+
+    private void BeginCanvasPan(PointerEventArgs eventArgs)
+    {
+        if (eventArgs.Button != 1 && !_spacePressed) return;
+        _pointerOperation = null;
+        _marqueeOperation = null;
+        _panOperation = new PanOperation(eventArgs.ClientX, eventArgs.ClientY);
+        CapturePointer(eventArgs.PointerId);
+    }
+
+    /// <summary>启动表格内部列分隔线拖动，并在同一次撤销快照中实时调整相邻两列。</summary>
+    private async Task BeginTableColumnResizeAsync(TableObject table, int leftColumnIndex, PointerEventArgs eventArgs)
+    {
+        IReadOnlyList<double> widths = GetTableColumnWidths(table);
+        if (leftColumnIndex < 0 || leftColumnIndex + 1 >= widths.Count) return;
+        State.CaptureEditSnapshot();
+        _pointerOperation = null;
+        _marqueeOperation = null;
+        _bandResizeOperation = null;
+        _tableColumnResizeOperation = new TableColumnResizeOperation(table, leftColumnIndex, eventArgs.ClientX, widths[leftColumnIndex], widths[leftColumnIndex + 1]);
+        ResetAutomaticScroll();
+        await CapturePointerAsync(eventArgs.PointerId);
+    }
+
+    /// <summary>允许键盘用户使用左右方向键按 1 毫米精调表格列分隔线。</summary>
+    private void ResizeTableColumnBoundaryWithKeyboard(TableObject table, int leftColumnIndex, KeyboardEventArgs eventArgs)
+    {
+        double delta = eventArgs.Key switch { "ArrowLeft" => -1, "ArrowRight" => 1, _ => 0 };
+        if (delta == 0) return;
+        IReadOnlyList<double> widths = GetTableColumnWidths(table);
+        if (leftColumnIndex < 0 || leftColumnIndex + 1 >= widths.Count) return;
+        State.CaptureEditSnapshot();
+        State.PreviewTableColumnBoundary(table, leftColumnIndex, widths[leftColumnIndex], widths[leftColumnIndex + 1], delta);
+        State.CommitTableColumnResize();
+    }
+
+    private void HandleCanvasKeyUp(KeyboardEventArgs eventArgs)
+    {
+        if (eventArgs.Key == " ") _spacePressed = false;
+    }
+    /// <summary>优先展示编辑方式和实际操作结果，空闲时提示当前选区可用的快捷操作。</summary>
+    private string CanvasMessage
+    {
+        get
+        {
+            if (_inlineEditComponent is not null || _inlineEditCell is not null || _inlineEditMatrix is not null)
+                return "正在编辑 · Enter 确认，Esc 取消";
+            if (!string.IsNullOrWhiteSpace(State.StatusMessage)) return State.StatusMessage;
+            if (State.SelectedCellObject is not null) return "在属性栏编辑格内对象 · Del 删除对象 · Esc 返回单元格";
+            if (State.SelectedTableCell is not null) return "Enter 编辑 · Shift 扩选 · Del 清空内容 · Esc 选择整表";
+            if (State.SelectedComponent?.IsLocked == true) return "位置已锁定 · 右键可解锁";
+            return State.SelectedComponent is null ? "从工具箱拖入组件，或单击工具后在画布绘制" : "Ctrl + 方向键移动 · Shift + 方向键调整大小";
+        }
+    }
+
+    /// <summary>退出待插入状态并移除跟随指针的提示，保留用户原先的组件选择。</summary>
+    /// <returns>浏览器端跨面板拖动跟踪结束时完成的任务。</returns>
+    private async Task CancelInsertionAsync()
+    {
+        _paletteDrawOperation = null;
+        State.CancelPaletteDrag();
+        await JS.InvokeVoidAsync("artsReportDesigner.stopPalettePointerTracking");
+    }
+
+    private async Task HandleCanvasKeyDown(KeyboardEventArgs eventArgs)
+    {
+        if (eventArgs.Key == "Escape")
+        {
+            if (eventArgs.Repeat) return;
+            if (_contextMenu is not null)
+            {
+                CloseContextMenu();
+                StateHasChanged();
+                return;
+            }
+            if (State.HasPendingPaletteItem)
+            {
+                await CancelInsertionAsync();
+                return;
+            }
+            if (State.SelectedCellObject is not null && State.SelectedComponent is TableObject parent && State.SelectedTableCell is { } cell)
+            {
+                State.SelectCellObject(parent, cell, null);
+                return;
+            }
+            if (State.SelectedTableCell is not null)
+            {
+                State.ClearTableCellSelection();
+                return;
+            }
+            State.ClearComponentSelection();
+            return;
+        }
+
+        if (eventArgs.CtrlKey && string.Equals(eventArgs.Key, "z", StringComparison.OrdinalIgnoreCase))
+        {
+            // Windows/Linux 使用 Ctrl+Z 撤销、Ctrl+Shift+Z 重做；焦点由 Pointer 主链交还画布。
+            if (eventArgs.ShiftKey)
+            {
+                await State.RedoAsync();
+            }
+            else
+            {
+                await State.UndoAsync();
+            }
+            return;
+        }
+        if (eventArgs.CtrlKey && string.Equals(eventArgs.Key, "y", StringComparison.OrdinalIgnoreCase))
+        {
+            await State.RedoAsync();
+            return;
+        }
+        if (State.SelectedCellObject is not null)
+        {
+            if (eventArgs.Key is "Delete" or "Backspace" && !eventArgs.Repeat) State.DeleteSelection();
+            else if (eventArgs.Key == "Tab") State.SelectNextTableCell(eventArgs.ShiftKey);
+            return;
+        }
+        if (eventArgs.CtrlKey && string.Equals(eventArgs.Key, "x", StringComparison.OrdinalIgnoreCase))
+        {
+            State.CutSelection();
+            return;
+        }
+        if (eventArgs.CtrlKey && string.Equals(eventArgs.Key, "c", StringComparison.OrdinalIgnoreCase))
+        {
+            State.CopySelection();
+            return;
+        }
+        if (eventArgs.CtrlKey && string.Equals(eventArgs.Key, "v", StringComparison.OrdinalIgnoreCase))
+        {
+            State.PasteSelection();
+            return;
+        }
+        if (eventArgs.CtrlKey && string.Equals(eventArgs.Key, "d", StringComparison.OrdinalIgnoreCase))
+        {
+            State.DuplicateSelectedComponents();
+            return;
+        }
+        if (eventArgs.CtrlKey && string.Equals(eventArgs.Key, "a", StringComparison.OrdinalIgnoreCase))
+        {
+            State.SelectAllComponentsInSelectedBand();
+            return;
+        }
+
+        if (eventArgs.Key is "Delete" or "Backspace")
+        {
+            State.DeleteSelection();
+            return;
+        }
+
+        if (eventArgs.Key == "Enter" && State.SelectedComponent is not null)
+        {
+            BeginInlineEdit(State.SelectedComponent);
+            StateHasChanged();
+            return;
+        }
+        if (eventArgs.Key == "Tab")
+        {
+            if (State.SelectNextTableCell(eventArgs.ShiftKey)) return;
+            State.SelectNextComponent(eventArgs.ShiftKey);
+            return;
+        }
+        if (eventArgs.Key is not ("ArrowLeft" or "ArrowRight" or "ArrowUp" or "ArrowDown")) return;
+
+        if (!eventArgs.CtrlKey && State.SelectedTableCell is not null)
+        {
+            switch (eventArgs.Key)
+            {
+                case "ArrowLeft": State.MoveTableCellSelection(0, -1, eventArgs.ShiftKey); break;
+                case "ArrowRight": State.MoveTableCellSelection(0, 1, eventArgs.ShiftKey); break;
+                case "ArrowUp": State.MoveTableCellSelection(-1, 0, eventArgs.ShiftKey); break;
+                case "ArrowDown": State.MoveTableCellSelection(1, 0, eventArgs.ShiftKey); break;
+            }
+            return;
+        }
+
+        // 与 FastReport 设计器保持一致：方向键导航，Ctrl+方向键移动，Shift+方向键缩放。
+        if (eventArgs.ShiftKey)
+        {
+            switch (eventArgs.Key)
+            {
+                case "ArrowLeft": State.ResizeSelectedComponents(-1, 0); break;
+                case "ArrowRight": State.ResizeSelectedComponents(1, 0); break;
+                case "ArrowUp": State.ResizeSelectedComponents(0, -1); break;
+                case "ArrowDown": State.ResizeSelectedComponents(0, 1); break;
+            }
+            return;
+        }
+        if (eventArgs.CtrlKey)
+        {
+            switch (eventArgs.Key)
+            {
+                case "ArrowLeft": State.NudgeSelectedComponents(-1, 0); break;
+                case "ArrowRight": State.NudgeSelectedComponents(1, 0); break;
+                case "ArrowUp": State.NudgeSelectedComponents(0, -1); break;
+                case "ArrowDown": State.NudgeSelectedComponents(0, 1); break;
+            }
+            return;
+        }
+
+        Navigate(eventArgs.Key switch
+        {
+            "ArrowLeft" => ComponentNavigationDirection.Left,
+            "ArrowRight" => ComponentNavigationDirection.Right,
+            "ArrowUp" => ComponentNavigationDirection.Up,
+            "ArrowDown" => ComponentNavigationDirection.Down,
+            _ => throw new InvalidOperationException("未知的键盘导航方向。"),
+        });
+    }
+    private async Task<bool> EndPointerOperation()
+    {
+        ResetPointerCaches();
+        if (_capturedPointerId is long pointerId)
+        {
+            await JS.InvokeVoidAsync("artsReportDesigner.stopPointerTracking", _canvasHost, pointerId);
+            _capturedPointerId = null;
+        }
+        if (_guideDragOperation is not null)
+        {
+            GuideDragOperation operation = _guideDragOperation;
+            _guideDragOperation = null;
+            double maximum = operation.Orientation == DesignerGuideOrientation.Vertical
+                ? State.SelectedPage?.Settings.Width ?? 0
+                : State.SelectedPage?.Settings.Height ?? 0;
+            if (operation.CurrentPosition < 0 || operation.CurrentPosition > maximum)
+            {
+                if (operation.ExistingIndex is int removeIndex)
+                    CurrentPageGuides.Remove(operation.Orientation, removeIndex);
+            }
+            else if (operation.ExistingIndex is int moveIndex)
+            {
+                CurrentPageGuides.Move(operation.Orientation, moveIndex, operation.CurrentPosition);
+            }
+            else
+            {
+                CurrentPageGuides.Add(operation.Orientation, operation.CurrentPosition);
+            }
+
+            await SaveGuideStoreAsync();
+            return State.FlushPointerGeometry();
+        }
+        if (_tableColumnResizeOperation is not null)
+        {
+            State.CommitTableColumnResize();
+            _tableColumnResizeOperation = null;
+        }
+        if (_marqueeOperation is not null)
+        {
+            double left = _marqueeOperation.StartOffsetX / PixelScale;
+            double top = _marqueeOperation.StartOffsetY / PixelScale;
+            double width = (_marqueeOperation.CurrentOffsetX - _marqueeOperation.StartOffsetX) / PixelScale;
+            double height = (_marqueeOperation.CurrentOffsetY - _marqueeOperation.StartOffsetY) / PixelScale;
+            if (_marqueeOperation.OwnerContainer is null)
+                State.SelectComponentsInRectangle(_marqueeOperation.Band, left, top, width, height, _marqueeOperation.ExtendSelection);
+            else
+                State.SelectComponentsInRectangle(_marqueeOperation.Band, _marqueeOperation.OwnerContainer, left, top, width, height, _marqueeOperation.ExtendSelection);
+            _marqueeOperation = null;
+        }
+        if (_paletteDrawOperation is not null)
+        {
+            CanvasRectangleOperation draw = _paletteDrawOperation;
+            // 普通矩形取左上角，直线保留按下点和两个轴的方向。两轴都很短时才按单击处理。
+            bool drawingLine = State.PendingComponentTool == DesignerToolKind.Line;
+            double left = (drawingLine ? draw.StartOffsetX : Math.Min(draw.StartOffsetX, draw.CurrentOffsetX)) / PixelScale;
+            double top = (drawingLine ? draw.StartOffsetY : Math.Min(draw.StartOffsetY, draw.CurrentOffsetY)) / PixelScale;
+            double width = (draw.CurrentOffsetX - draw.StartOffsetX) / PixelScale;
+            double height = (draw.CurrentOffsetY - draw.StartOffsetY) / PixelScale;
+            if (!drawingLine) (width, height) = (Math.Abs(width), Math.Abs(height));
+            bool click = drawingLine ? Math.Max(Math.Abs(width), Math.Abs(height)) < 2 : width < 2 || height < 2;
+            _paletteDrawOperation = null;
+            // 极短拖动按工具默认尺寸放置，正常拖动则严格使用用户画出的矩形。
+            if (draw.OwnerContainer is null)
+            {
+                if (click) State.DropPaletteItem(draw.Band, left, top);
+                else State.DrawPaletteItem(draw.Band, left, top, width, height);
+            }
+            else
+            {
+                if (click) State.DropPaletteItem(draw.Band, draw.OwnerContainer, left, top);
+                else State.DrawPaletteItem(draw.Band, draw.OwnerContainer, left, top, width, height);
+            }
+        }
+        PointerOperation? completedOperation = _pointerOperation;
+        if (_pointerEditStarted && completedOperation?.Kind == PointerOperationKind.Move && completedOperation.OwnerContainer is null && _componentDropTarget is not null && _componentDropTarget != completedOperation.Band)
+        {
+            // 最终提交必须复用预览阶段已经完成智能参考线和手工标尺吸附的坐标。
+            // 若重新按原始指针增量计算，跨 Band 松手时组件会从幽灵框位置发生可见跳变。
+            double resolvedLeft = _resolvedMoveLeft ?? completedOperation.StartLeft;
+            double resolvedPageTop = _resolvedMovePageTop ?? (GetBandTop(completedOperation.Band) + completedOperation.StartTop);
+            double targetTop = resolvedPageTop - GetBandTop(_componentDropTarget);
+            State.MoveSelectedComponentsToBand(completedOperation.Band, _componentDropTarget, completedOperation.Component, resolvedLeft, targetTop);
+        }
+        ClearPointerPreview();
+        return State.FlushPointerGeometry();
+    }
+
+    /// <summary>正常释放和旧报表被替换时都清除本轮指针预览，不保留跨带目标和辅助线。</summary>
+    private void ClearPointerPreview()
+    {
+        _pointerOperation = null;
+        _marqueeOperation = null;
+        _paletteDrawOperation = null;
+        _guideDragOperation = null;
+        _pointerEditStarted = false;
+        _componentDropTarget = null;
+        _smartVerticalGuide = null;
+        _smartHorizontalGuide = null;
+        _dragGhost = null;
+        _spacingGuides.Clear();
+        _resizeHud = null;
+        _resolvedMoveLeft = null;
+        _resolvedMovePageTop = null;
+        _bandResizeOperation = null;
+        _tableColumnResizeOperation = null;
+        _paletteDropPreview = null;
+        _panOperation = null;
+        ResetAutomaticScroll();
+    }
+
+    /// <summary>在活动编辑接近画布边缘时滚动视口，并累计实际位移供坐标计算使用。</summary>
+    private async Task ApplyAutomaticScrollAsync(double clientX, double clientY)
+    {
+        DesignerScrollViewport viewport = await JS.InvokeAsync<DesignerScrollViewport>("artsReportDesigner.getScrollViewport", _canvasHost);
+        DesignerScrollDelta delta = DesignerAutoScrollEngine.Calculate(clientX, clientY, viewport);
+        if (Math.Abs(delta.Left) < .001 && Math.Abs(delta.Top) < .001) return;
+        await JS.InvokeVoidAsync("artsReportDesigner.scrollBy", _canvasHost, delta.Left, delta.Top);
+        _automaticScrollLeft += delta.Left;
+        _automaticScrollTop += delta.Top;
+    }
+
+    /// <summary>清除本次指针编辑累计的自动滚屏位移。</summary>
+    private void ResetAutomaticScroll()
+    {
+        _automaticScrollLeft = 0;
+        _automaticScrollTop = 0;
+    }
+
+    /// <summary>等待浏览器完成指针捕获，保证快速拖动时仍能接收后续事件。</summary>
+    private async Task CapturePointerAsync(long pointerId)
+    {
+        ResetPointerCaches();
+        _capturedPointerId = pointerId;
+        // 浏览器默认会把焦点留在命中的组件子元素。先聚焦画布，保证拖动结束后 Ctrl+Z、Delete
+        // 与方向键仍由设计器统一处理；preventScroll 可避免聚焦导致工作区意外跳动。
+        await JS.InvokeVoidAsync("artsReportDesigner.focusElement", _canvasHost);
+        await JS.InvokeVoidAsync("artsReportDesigner.startPointerTracking", _canvasHost, _selfReference, pointerId);
+    }
+
+    private void CapturePointer(long pointerId)
+    {
+        ResetPointerCaches();
+        _capturedPointerId = pointerId;
+        _ = JS.InvokeVoidAsync("artsReportDesigner.focusElement", _canvasHost);
+        _ = JS.InvokeVoidAsync("artsReportDesigner.startPointerTracking", _canvasHost, _selfReference, pointerId);
+    }
+
+    /// <summary>将移动组件的边缘和中心吸附到同页其他组件，并记录需要绘制的智能参考线。</summary>
+    private (double Left, double Top) SnapMoveToComponents(PointerOperation operation, double left, double top)
+    {
+        _smartVerticalGuide = null;
+        _smartHorizontalGuide = null;
+        _spacingGuides.Clear();
+        if (State.SelectedPage is null) return (left, top);
+        PointerSnapTargets targets = _snapTargets ??= new(State.SelectedPage, State.SelectedComponents);
+        double bandTop = GetBandTop(operation.Band);
+        bool xEdgeSnapped = DesignerSnapEngine.TryFindNearestOffset([left, left + (operation.StartWidth / 2), left + operation.StartWidth], targets.XTargets, 1.5, out double xOffset, out double xGuide);
+        if (xEdgeSnapped)
+        {
+            left += xOffset;
+            _smartVerticalGuide = xGuide;
+        }
+        else if (DesignerSnapEngine.TryFindOrderedEqualGapOffset(left + Math.Min(0, operation.StartWidth), Math.Abs(operation.StartWidth), targets.XBounds, 1.5, out DesignerEqualGapSnap horizontalGap))
+        {
+            left += horizontalGap.Offset;
+            double cross = bandTop + top + (operation.StartHeight / 2);
+            _spacingGuides.Add(new SpacingGuide(false, horizontalGap.LeadingEnd, left + Math.Min(0, operation.StartWidth), cross, horizontalGap.Gap));
+            _spacingGuides.Add(new SpacingGuide(false, left + Math.Max(0, operation.StartWidth), horizontalGap.TrailingStart, cross, horizontalGap.Gap));
+        }
+        double pageY = bandTop + top;
+        bool yEdgeSnapped = DesignerSnapEngine.TryFindNearestOffset([pageY, pageY + (operation.StartHeight / 2), pageY + operation.StartHeight], targets.YTargets, 1.5, out double yOffset, out double yGuide);
+        if (yEdgeSnapped)
+        {
+            top += yOffset;
+            _smartHorizontalGuide = yGuide;
+        }
+        else if (DesignerSnapEngine.TryFindOrderedEqualGapOffset(pageY + Math.Min(0, operation.StartHeight), Math.Abs(operation.StartHeight), targets.YBounds, 1.5, out DesignerEqualGapSnap verticalGap))
+        {
+            top += verticalGap.Offset;
+            pageY += verticalGap.Offset;
+            double cross = left + (operation.StartWidth / 2);
+            _spacingGuides.Add(new SpacingGuide(true, verticalGap.LeadingEnd, pageY + Math.Min(0, operation.StartHeight), cross, verticalGap.Gap));
+            _spacingGuides.Add(new SpacingGuide(true, pageY + Math.Max(0, operation.StartHeight), verticalGap.TrailingStart, cross, verticalGap.Gap));
+        }
+        return (left, top);
+    }
+
+    /// <summary>获取报表带相对于页面顶部的累计位置。</summary>
+    private double GetBandTop(ReportBand target)
+    {
+        if (State.SelectedPage is null) return 0;
+        double top = 0;
+        foreach (ReportBand band in State.SelectedPage.Bands)
+        {
+            if (band == target) break;
+            top += band.Height;
+        }
+        return top;
+    }
+
+    /// <summary>按照页面纵坐标查找接收跨 Band 拖放的目标报表带。</summary>
+    private ReportBand? FindBandAtPageY(double pageY)
+    {
+        if (State.SelectedPage is null || pageY < 0) return null;
+        double top = 0;
+        foreach (ReportBand band in State.SelectedPage.Bands)
+        {
+            if (pageY < top + band.Height) return band;
+            top += band.Height;
+        }
+        return null;
+    }
+    private static double SnapToGuide(double value, IEnumerable<double> guides)
+    {
+        double nearest = value;
+        double nearestDistance = double.PositiveInfinity;
+        foreach (double guide in guides)
+        {
+            double distance = Math.Abs(guide - value);
+            if (!(distance <= 1.5 && distance < nearestDistance)) continue;
+            nearest = guide;
+            nearestDistance = distance;
+        }
+        return nearest;
+    }
+
+    private static string GetResizeHandleClass(ComponentResizeHandle handle) => handle.ToString().ToLowerInvariant();
+
+    /// <summary>返回缩放方向的中文名称，供画布尺寸浮层提示当前操作。</summary>
+    private static string GetResizeHandleText(ComponentResizeHandle handle) => handle switch
+    {
+        ComponentResizeHandle.TopLeft => "左上缩放",
+        ComponentResizeHandle.Top => "向上缩放",
+        ComponentResizeHandle.TopRight => "右上缩放",
+        ComponentResizeHandle.Right => "向右缩放",
+        ComponentResizeHandle.BottomRight => "右下缩放",
+        ComponentResizeHandle.Bottom => "向下缩放",
+        ComponentResizeHandle.BottomLeft => "左下缩放",
+        ComponentResizeHandle.Left => "向左缩放",
+        _ => "调整尺寸",
+    };
+
+}

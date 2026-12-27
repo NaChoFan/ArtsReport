@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 人工原生属性样本：60x22mm，横向续页重复固定首列，纵向续页不重复首行。 -->
+<Report><ReportPage Name="Page1" PaperWidth="60" PaperHeight="22" LeftMargin="0" RightMargin="0" TopMargin="0" BottomMargin="0"><ReportTitleBand Name="Title1" Height="136.08"><TableObject Name="AxisTable" Width="378" Height="136.08" FixedRows="1" FixedColumns="1" RepeatHeaders="false" RepeatRowHeaders="true" RepeatColumnHeaders="false" Layout="AcrossThenDown">
+<TableColumn Width="75.6"/><TableColumn Width="75.6"/><TableColumn Width="75.6"/><TableColumn Width="75.6"/><TableColumn Width="75.6"/>
+<TableRow Height="15.12"><TableCell Text="H1"/><TableCell Text="H2"/><TableCell Text="H3"/><TableCell Text="H4"/><TableCell Text="H5"/></TableRow>
+<TableRow Height="30.24"><TableCell Text="R1C1"/><TableCell Text="R1C2"/><TableCell Text="R1C3"/><TableCell Text="R1C4"/><TableCell Text="R1C5"/></TableRow>
+<TableRow Height="30.24"><TableCell Text="R2C1"/><TableCell Text="R2C2"/><TableCell Text="R2C3"/><TableCell Text="R2C4"/><TableCell Text="R2C5"/></TableRow>
+<TableRow Height="30.24"><TableCell Text="R3C1"/><TableCell Text="R3C2"/><TableCell Text="R3C3"/><TableCell Text="R3C4"/><TableCell Text="R3C5"/></TableRow>
+<TableRow Height="30.24"><TableCell Text="R4C1"/><TableCell Text="R4C2"/><TableCell Text="R4C3"/><TableCell Text="R4C4"/><TableCell Text="R4C5"/></TableRow>
+</TableObject></ReportTitleBand></ReportPage></Report>

@@ -1,0 +1,40 @@
+@using System.Globalization
+
+<label>@Label
+    <input type="text" inputmode="numeric" value="@Value" placeholder="留空使用驱动默认"
+           aria-invalid="@(_error is not null ? "true" : "false")" @onchange="CommitAsync" />
+</label>
+@if (_error is not null)
+{
+    <small role="alert">@_error</small>
+}
+
+@code {
+    private string? _error;
+
+    /// <summary>获取或设置输入标签，供视觉和辅助技术识别。</summary>
+    [Parameter] public string Label { get; set; } = string.Empty;
+
+    /// <summary>获取或设置可空字节值；空值与显式零保持不同含义。</summary>
+    [Parameter] public byte? Value { get; set; }
+
+    /// <summary>完成有效修改时通知上层提交；非法文本不改变模型或撤销栈。</summary>
+    [Parameter] public EventCallback<byte?> ValueChanged { get; set; }
+
+    private async Task CommitAsync(ChangeEventArgs args)
+    {
+        string text = Convert.ToString(args.Value, CultureInfo.InvariantCulture)?.Trim() ?? string.Empty;
+        byte? next = null;
+        if (text.Length > 0)
+        {
+            if (!byte.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out byte parsed))
+            {
+                _error = "请输入 0 到 255 的整数，或清空以使用驱动默认值；当前模型未修改。";
+                return;
+            }
+            next = parsed;
+        }
+        _error = null;
+        if (next != Value) await ValueChanged.InvokeAsync(next);
+    }
+}

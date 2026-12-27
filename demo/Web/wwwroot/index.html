@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ArtsReport · Web 交互式 API 演示台</title>
+  <link rel="stylesheet" href="/css/playground.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge">ArtsReport SDK</span>
+      <h1>Web 交互式 API 演示台</h1>
+      <span class="brand-sub">点击左侧场景先看用途、参数与源码，再点“运行示例”实时验证效果</span>
+    </div>
+    <div class="topbar-meta">
+      <span id="exampleCounter" class="meta-pill">正在加载示例…</span>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar" aria-label="示例导航">
+      <div class="sidebar-tools">
+        <input id="searchInput" type="search" placeholder="搜索方法、API、格式或关键词…" aria-label="搜索示例">
+        <div id="categoryFilters" class="category-chips" role="tablist" aria-label="按分类筛选"></div>
+      </div>
+      <nav id="exampleNav" class="example-nav" aria-label="报表示例列表"></nav>
+    </aside>
+
+    <main class="content" aria-live="polite">
+      <!-- 卡片 1：方法概览（干啥的 + 核心 API + 预期效果） -->
+      <section class="card overview-card" aria-labelledby="exampleTitle">
+        <div class="overview-head">
+          <div class="overview-titles">
+            <span id="categoryBadge" class="badge">加载中</span>
+            <h2 id="exampleTitle">选择一个报表 API 示例</h2>
+          </div>
+          <div class="overview-actions">
+            <button id="resetParamsButton" type="button" class="btn btn-secondary" hidden>恢复默认参数</button>
+            <button id="runExampleButton" type="button" class="btn btn-primary" disabled>运行示例</button>
+          </div>
+        </div>
+
+        <div class="api-box">
+          <span class="api-label">核心 API</span>
+          <code id="apiSignature">—</code>
+        </div>
+
+        <div class="qa-grid">
+          <div class="qa-item">
+            <h3>这个方法是干啥的？</h3>
+            <p id="exampleSummary">请从左侧列表选择任意场景，即可查看完整说明、参数表与可直接复制的 C# 代码。</p>
+          </div>
+          <div class="qa-item qa-effect">
+            <h3>调用后会有什么效果？</h3>
+            <p id="exampleEffect">运行后会在下方实时展示 HTML 预览、图像、结构化结果日志或可下载的文件。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 卡片 2：参数说明与在线试调 -->
+      <section class="card params-card" aria-labelledby="paramsHeading">
+        <div class="card-header">
+          <h3 id="paramsHeading">输入参数说明与在线试调</h3>
+          <span id="paramsHint" class="muted">直接修改参数值后点击上方“运行示例”即可观察输出变化</span>
+        </div>
+        <div id="paramsContainer" class="params-container"></div>
+      </section>
+
+      <!-- 卡片 3：运行结果与实时预览 -->
+      <section class="card result-card" aria-labelledby="resultHeading">
+        <div class="card-header">
+          <div class="result-title-group">
+            <h3 id="resultHeading">运行结果与效果预览</h3>
+            <span id="statusBadge" class="status-pill status-idle">待运行</span>
+            <span id="elapsedText" class="muted"></span>
+          </div>
+          <div class="result-actions">
+            <button id="downloadButton" type="button" class="btn btn-secondary" hidden>下载生成文件</button>
+          </div>
+        </div>
+
+        <p id="statusMessage" class="status-message" role="status">点击右上角“运行示例”执行当前方法并查看实际效果。</p>
+
+        <div id="previewStage" class="preview-stage" hidden>
+          <iframe id="staticPreviewFrame" title="静态 HTML 报表预览" sandbox="" hidden></iframe>
+          <iframe id="interactiveViewerFrame" title="交互式 Web 查看器" sandbox="allow-scripts" hidden></iframe>
+          <div id="imagePreviewBox" class="image-preview-box" hidden>
+            <img id="imagePreview" alt="报表渲染图像预览">
+          </div>
+          <div id="designerPanel" class="designer-panel" hidden>
+            <iframe id="designerFrame" title="WASM 报表设计器"></iframe>
+          </div>
+        </div>
+
+        <pre id="resultLog" class="result-log" hidden></pre>
+      </section>
+
+      <!-- 卡片 4：可直接复制的真实 C# 示例源码 -->
+      <section class="card source-card" aria-labelledby="sourceHeading">
+        <div class="card-header">
+          <div>
+            <h3 id="sourceHeading">可直接复制的真实 C# 源码</h3>
+            <span id="sourceFileLabel" class="muted">—</span>
+          </div>
+          <button id="copySourceButton" type="button" class="btn btn-secondary">一键复制代码</button>
+        </div>
+        <pre id="sourceCode" class="source-code"></pre>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="/js/playground.js"></script>
+</body>
+</html>

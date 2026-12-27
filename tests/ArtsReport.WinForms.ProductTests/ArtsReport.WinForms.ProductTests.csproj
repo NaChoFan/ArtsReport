@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net8.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup Condition="'$(ProductDllDirectory)' == ''"><ProjectReference Include="../../src/ArtsReport.WinForms/ArtsReport.WinForms.csproj" /></ItemGroup>
+  <ItemGroup Condition="'$(ProductDllDirectory)' != ''">
+    <Reference Include="$(ProductDllDirectory)/*.dll" />
+    <Content Include="$(ProductDllDirectory)/runtimes/**/*" Link="runtimes/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(ProductDllDirectory)/designer/**/*" Link="designer/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="RequireActualProductDll" BeforeTargets="PrepareForBuild" Condition="'$(ProductDllDirectory)' != ''">
+    <Error Condition="!Exists('$(ProductDllDirectory)/ArtsReport.WinForms.dll')" Text="实际产品DLL不存在，不回退到项目引用。" />
+  </Target>
+</Project>

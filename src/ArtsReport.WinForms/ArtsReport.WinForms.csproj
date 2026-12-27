@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <ItemGroup><ProjectReference Include="../ArtsReport.Integration/ArtsReport.Integration.csproj" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Desktop.Shared/Designer/DesignerBridgeProtocol.cs" Link="Shared/Designer/DesignerBridgeProtocol.cs" />
+    <Compile Include="../Desktop.Shared/Designer/DesignerSaveRequest.cs" Link="Shared/Designer/DesignerSaveRequest.cs" />
+    <Compile Include="../Desktop.Shared/Designer/WebView2Runtime.cs" Link="Shared/Designer/WebView2Runtime.cs" />
+    <Compile Include="../Desktop.Shared/Preview/PreviewRegistry.cs" Link="Shared/Preview/PreviewRegistry.cs" />
+    <Compile Include="../Desktop.Shared/Preview/PreviewRegistration.cs" Link="Shared/Preview/PreviewRegistration.cs" />
+    <Compile Include="../Desktop.Shared/Preview/PreviewDispatchJob.cs" Link="Shared/Preview/PreviewDispatchJob.cs" />
+    <Compile Include="../Desktop.Shared/Preview/IPreviewTarget.cs" Link="Shared/Preview/IPreviewTarget.cs" />
+    <Compile Include="../Desktop.Shared/Preview/ContinuationDraft.cs" Link="Shared/Preview/ContinuationDraft.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3179.45" PrivateAssets="contentfiles;analyzers;build;buildTransitive" />
+    <None Update="buildTransitive/$(MSBuildProjectName).targets" Pack="true" PackagePath="buildTransitive/$(MSBuildProjectName).targets" />
+  </ItemGroup>
+  <Import Project="buildTransitive/ArtsReport.WinForms.targets" />
+  <Import Project="../desktop-designer-assets.targets" />
+</Project>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 人工原生嵌套列结构；业务JSON无需在宿主提前拍平。 -->
+<Report ReportName="Nested JSON">
+  <Dictionary>
+    <TableDataSource Name="Orders" ReferenceName="Orders" Enabled="true">
+      <Column Name="Customer" DataType="System.Object">
+        <Column Name="Name" DataType="System.String"/>
+        <Column Name="Amount" DataType="System.Decimal"/>
+        <Column Name="CreatedAt" DataType="System.DateTime"/>
+      </Column>
+    </TableDataSource>
+  </Dictionary>
+  <ReportPage Name="Page1">
+    <DataBand Name="Data1" DataSource="Orders" Height="37.8">
+      <TextObject Name="Name1" Width="189" Height="37.8" Text="[Orders.Customer.Name]"/>
+      <TextObject Name="Amount1" Left="226.8" Width="151.2" Height="37.8" Text="[Orders.Customer.Amount]"/>
+      <TextObject Name="Date1" Left="415.8" Width="226.8" Height="37.8" Text="[Orders.Customer.CreatedAt]" Format="Date" Format.Format="yyyy-MM-dd"/>
+    </DataBand>
+  </ReportPage>
+</Report>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ScriptLanguage="CSharp">
+  <ReportPage Name="DataBar" PaperWidth="210" PaperHeight="297">
+    <ReportTitleBand Name="Products" Width="718.2" Height="880">
+      <BarcodeObject Name="Expanded" Barcode="GS1 DataBar Expanded" Text="(01)09506000134352(10)LOT7" Width="600" Height="102" ShowText="false" />
+      <BarcodeObject Name="ExpandedStacked" Barcode="GS1 DataBar Expanded Stacked" Text="(01)09506000134352(10)LOT7(21)SN1" Top="150" Width="306" Height="324" ShowText="false" />
+      <BarcodeObject Name="StackedOmni" Barcode="GS1 DataBar Stacked Omnidirectional" Text="09506000134352" Top="150" Left="400" Width="200" Height="276" ShowText="false" />
+      <BarcodeObject Name="Stacked" Barcode="GS1 DataBar Stacked" Text="09506000134352" Top="540" Width="300" Height="78" ShowText="false" />
+      <BarcodeObject Name="Limited" Barcode="GS1 DataBar Limited" Text="09506000134352" Top="680" Width="316" Height="100" ShowText="false" />
+      <BarcodeObject Name="Truncated" Barcode="GS1 DataBar Truncated" Text="09506000134352" Left="380" Top="680" Width="288" Height="39" ShowText="false" />
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

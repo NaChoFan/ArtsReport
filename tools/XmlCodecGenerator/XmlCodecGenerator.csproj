@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><PublishAot>false</PublishAot></PropertyGroup>
+  <ItemGroup><ProjectReference Include="..\..\src\ArtsReport.Core\ArtsReport.Core.csproj" /></ItemGroup>
+</Project>

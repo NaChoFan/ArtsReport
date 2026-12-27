@@ -1,0 +1,21 @@
+<Project>
+  <!-- 显式 linux-x64 与原宿主一同自包含发布，其余宿主使用系统安装的 .NET 8。 -->
+  <PropertyGroup>
+    <_ArtsReportEngineDirectory>engine</_ArtsReportEngineDirectory>
+    <_ArtsReportEngineDirectory Condition="'$(RuntimeIdentifier)' == 'linux-x64'">linux-x64</_ArtsReportEngineDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="$(MSBuildThisFileDirectory)../tools/ArtsReport/designer/**/*">
+      <Link>ArtsReport/designer/%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <Pack>false</Pack>
+    </Content>
+    <Content Include="$(MSBuildThisFileDirectory)../tools/ArtsReport/$(_ArtsReportEngineDirectory)/**/*">
+      <Link>ArtsReport/engine/%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <Pack>false</Pack>
+    </Content>
+  </ItemGroup>
+</Project>

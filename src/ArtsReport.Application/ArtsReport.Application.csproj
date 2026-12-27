@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <!-- 无UI的报表编排由Server/Native共用，不能引用Web宿主或WASM静态资源。 -->
+  <ItemGroup>
+    <ProjectReference Include="..\ArtsReport.Serialization\ArtsReport.Serialization.csproj" />
+    <ProjectReference Include="..\ArtsReport.Compatibility.FastReport\ArtsReport.Compatibility.FastReport.csproj" />
+    <ProjectReference Include="..\ArtsReport.Rendering\ArtsReport.Rendering.csproj" />
+    <ProjectReference Include="..\ArtsReport.Layout\ArtsReport.Layout.csproj" />
+    <ProjectReference Include="..\ArtsReport.Export.Pdf\ArtsReport.Export.Pdf.csproj" />
+    <ProjectReference Include="..\ArtsReport.Export.Excel\ArtsReport.Export.Excel.csproj" />
+    <ProjectReference Include="..\ArtsReport.Export.Word\ArtsReport.Export.Word.csproj" />
+    <ProjectReference Include="..\ArtsReport.Export.Common\ArtsReport.Export.Common.csproj" />
+    <ProjectReference Include="..\ArtsReport.Data\ArtsReport.Data.csproj" />
+    <ProjectReference Include="..\ArtsReport.Scripting\ArtsReport.Scripting.csproj" />
+  </ItemGroup>
+</Project>

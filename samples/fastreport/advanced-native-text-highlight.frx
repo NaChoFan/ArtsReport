@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 构造的文本原生条件回归样本，包含对象隐藏，不代表完整商业格式写出。 -->
+<Report ReportInfo.Name="文本条件样式">
+  <ReportPage Name="Page1">
+    <DataBand Name="Data1" DataSource="Rows" Height="37.8">
+      <TextObject Name="AmountText" Width="151.2" Height="37.8" Text="[Rows.Amount]" Font="Segoe UI, 12pt, style=Bold" Fill="White">
+        <Highlight>
+          <Condition Expression="[Rows.Amount] &gt; 2" ApplyFill="true" Fill="Gainsboro" ApplyFont="true" Font="Calibri, 14pt, style=Italic" ApplyBorder="true" Border.Lines="All" Border.Color="Blue" Border.Width="2" />
+          <Condition Expression="[Rows.Amount] &gt; 2" ApplyTextFill="false" ApplyFill="true" Fill="#445566" />
+          <Condition Expression="[Rows.Amount] &lt;= 0" ApplyTextFill="false" Visible="false" />
+        </Highlight>
+      </TextObject>
+    </DataBand>
+  </ReportPage>
+</Report>

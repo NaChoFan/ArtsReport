@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 仓库盘点合成样例。这里只保留旧模板语法，用于静态识别，不需要脚本执行权限。 -->
+<Report ScriptLanguage="CSharp">
+  <ScriptText><![CDATA[using System;
+using System.Data;
+using FastReport;
+using FastReport.Data;
+namespace FastReport
+{
+    public class ReportScript
+    {
+        decimal ReadOrZero(string name)
+        {
+            try
+            {
+                object result = Report.GetTotalValue(name);
+                return result == null ? 0 : (decimal)result;
+            }
+            catch { return 0; }
+        }
+
+        private void ShowTotals(object origin, EventArgs args)
+        {
+            decimal 总量 = ReadOrZero("Units");
+            decimal 差异 = ReadOrZero("Shortfall");
+            Counted.Text = 总量 > 0 ? 总量.ToString("0.00") : "";
+            Missing.Text = 差异 > 0 ? 差异.ToString("0.00") : "";
+        }
+
+        private void ReadFirst(object origin, EventArgs args)
+        {
+            string expected = "East";
+            decimal units = 0;
+            DataSourceBase rows = Report.GetDataSource("Stock");
+            if (rows != null)
+            {
+                rows.Init();
+                while (rows.HasMoreRows)
+                {
+                    object key = Report.GetColumnValue("Stock.Zone");
+                    string zone = "";
+                    if (key != null && key != DBNull.Value) { zone = key.ToString().Trim(); }
+                    if (zone == expected)
+                    {
+                        object cell = Report.GetColumnValue("Stock.Amount");
+                        if (cell != null && cell != DBNull.Value) { decimal.TryParse(cell.ToString(), out units); }
+                        break;
+                    }
+                    rows.Next();
+                }
+            }
+            TextObject label = origin as TextObject;
+            if (label != null)
+            {
+                if (units == 0) { label.Text = ""; }
+                else { label.Text = units.ToString("0.00"); }
+            }
+        }
+
+        private void ReadCombined(object origin, EventArgs args)
+        {
+            string a = "North";
+            string b = "West";
+            string c = "South";
+            decimal units = 0;
+            DataSourceBase rows = Report.GetDataSource("Stock");
+            if (rows != null)
+            {
+                rows.Init();
+                while (rows.HasMoreRows)
+                {
+                    object key = Report.GetColumnValue("Stock.Zone");
+                    string zone = "";
+                    if (key != null && key != DBNull.Value) { zone = key.ToString().Trim(); }
+                    if (zone == a || zone == b || zone == c)
+                    {
+                        object cell = Report.GetColumnValue("Stock.Amount");
+                        decimal delta = 0;
+                        if (cell != null && cell != DBNull.Value)
+                        {
+                            if (decimal.TryParse(cell.ToString(), out delta)) { units += delta; }
+                        }
+                    }
+                    rows.Next();
+                }
+            }
+            TextObject label = origin as TextObject;
+            if (label != null)
+            {
+                if (units == 0) { label.Text = ""; }
+                else { label.Text = units.ToString("0.00"); }
+            }
+        }
+
+        private void MarkMode(object o, EventArgs args)
+        {
+            object raw = Report.GetColumnValue("Stock.Mode");
+            string mode = raw == null ? "" : raw.ToString().Trim();
+            Inbound.Visible = true;
+            Outbound.Visible = true;
+            Inbound.Checked = mode == "in";
+            Outbound.Checked = mode == "out";
+        }
+
+        private void MarkGrade(object o, EventArgs args)
+        {
+            object raw = Report.GetColumnValue("Stock.Grade");
+            string grade = string.Empty;
+            if (raw != null) { grade = raw.ToString().Trim(); }
+            grade = grade.Replace("\r", "").Replace("\n", "").Replace("　", "");
+            GradeA.Visible = true;
+            GradeB.Visible = true;
+            GradeC.Visible = true;
+            Other.Visible = true;
+            GradeA.Checked = false;
+            GradeB.Checked = false;
+            GradeC.Checked = false;
+            Other.Checked = false;
+            switch (grade)
+            {
+                case "AA": GradeA.Checked = true; break;
+                case "BB": GradeB.Checked = true; break;
+                case "CC": GradeC.Checked = true; break;
+                default: Other.Checked = true; break;
+            }
+        }
+    }
+}
+]]></ScriptText>
+  <Dictionary>
+    <TableDataSource Name="Stock" ReferenceName="Stock" Enabled="true">
+      <Column Name="Zone" DataType="System.String" />
+      <Column Name="Amount" DataType="System.Decimal" />
+      <Column Name="Mode" DataType="System.String" />
+      <Column Name="Grade" DataType="System.String" />
+    </TableDataSource>
+    <Total Name="Units" Expression="[Stock.Amount]" Evaluator="Rows" />
+  </Dictionary>
+  <ReportPage Name="Page">
+    <ReportTitleBand Name="Title" Height="30">
+      <TableObject Name="Flags" Width="180" Height="30">
+        <TableColumn Name="Status" Width="180" />
+        <TableRow Name="Header" Height="30">
+          <TableCell Name="State">
+            <CheckBoxObject Name="Inbound" Width="20" Height="20" BeforePrintEvent="MarkMode" AfterDataEvent="MarkMode" AfterPrintEvent="MarkMode" />
+            <CheckBoxObject Name="Outbound" Left="30" Width="20" Height="20" BeforePrintEvent="MarkMode" AfterDataEvent="MarkMode" AfterPrintEvent="MarkMode" ClickEvent="MarkMode" />
+            <CheckBoxObject Name="GradeA" Left="60" Width="20" Height="20" BeforePrintEvent="MarkGrade" />
+            <CheckBoxObject Name="GradeB" Left="90" Width="20" Height="20" BeforePrintEvent="MarkGrade" />
+            <CheckBoxObject Name="GradeC" Left="120" Width="20" Height="20" BeforePrintEvent="MarkGrade" />
+            <CheckBoxObject Name="Other" Left="150" Width="20" Height="20" BeforePrintEvent="MarkGrade" />
+          </TableCell>
+        </TableRow>
+      </TableObject>
+    </ReportTitleBand>
+    <DataBand Name="Rows" DataSource="Stock" Height="25">
+      <TextObject Name="Zone" Text="[Stock.Zone]" Height="20" Width="150" />
+    </DataBand>
+    <ReportSummaryBand Name="Summary" Height="25">
+      <TextObject Name="First" Text="未匹配" BeforePrintEvent="ReadFirst" Height="20" Width="120" />
+      <TextObject Name="Combined" Left="130" BeforePrintEvent="ReadCombined" Height="20" Width="120" />
+    </ReportSummaryBand>
+    <ColumnFooterBand Name="Footer" Height="25">
+      <TextObject Name="Counted" Text="[Units]" BeforePrintEvent="ShowTotals" AfterDataEvent="ShowTotals" AfterPrintEvent="ShowTotals" Height="20" Width="120" />
+      <TextObject Name="Missing" Left="130" Text="[Units]" BeforePrintEvent="ShowTotals" AfterDataEvent="ShowTotals" AfterPrintEvent="ShowTotals" Height="20" Width="120" />
+      <TextObject Name="Whole" Left="260" Text="合计 [Units]" Height="20" Width="120" />
+    </ColumnFooterBand>
+  </ReportPage>
+</Report>

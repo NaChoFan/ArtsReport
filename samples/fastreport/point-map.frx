@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="门店订单分布">
+  <Dictionary>
+    <BusinessObjectDataSource Name="Stores" ReferenceName="Stores" Enabled="true">
+      <Column Name="Shop" DataType="System.String"/>
+      <Column Name="Lon" DataType="System.Double"/>
+      <Column Name="Lat" DataType="System.Double"/>
+      <Column Name="Orders" DataType="System.Int32"/>
+    </BusinessObjectDataSource>
+  </Dictionary>
+  <ReportPage Name="Page1">
+    <ReportTitleBand Name="Title" Width="718.2" Height="460">
+      <TextObject Name="Heading" Width="670" Height="40" Text="门店订单分布" Font="Arial, 16pt, style=Bold" />
+      <MapObject Name="StoresMap" Width="670" Height="390" Top="45" MercatorProjection="true">
+        <MapLayer Name="StoresLayer" SpatialSource="ApplicationData" DataSource="Stores"
+          LongitudeValue="[Stores.Lon]" LatitudeValue="[Stores.Lat]"
+          LabelValue="[Stores.Shop]" AnalyticalValue="[Stores.Orders]"/>
+      </MapObject>
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

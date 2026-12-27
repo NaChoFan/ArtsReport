@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="Band 与文本跨页拆分样本">
+  <ReportPage Name="Page1" PaperWidth="100" PaperHeight="40" LeftMargin="5" RightMargin="5" TopMargin="5" BottomMargin="5">
+    <PageHeaderBand Name="PageHeader1" Height="7.55904">
+      <TextObject Name="PageText" Left="0" Top="0" Width="170.0784" Height="7.55904" Text="页 [Page#]" />
+    </PageHeaderBand>
+    <ReportTitleBand Name="Filler" Height="37.7952">
+      <TextObject Name="FillerText" Left="0" Top="0" Width="170.0784" Height="37.7952" Text="前置内容" />
+    </ReportTitleBand>
+    <DataBand Name="BreakData" Height="120.94464" RowCount="1" CanBreak="true">
+      <TextObject Name="BodyText" Left="0" Top="0" Width="170.0784" Height="94.488" CanGrow="true" CanBreak="true" Text="第一行&#10;第二行&#10;第三行&#10;第四行&#10;第五行&#10;第六行" />
+      <ShapeObject Name="SignatureBox" Left="0" Top="102.04704" Width="75.5904" Height="18.8976" Shape="Rectangle" />
+    </DataBand>
+    <PageFooterBand Name="PageFooter1" Height="11.33856">
+      <TextObject Name="FooterText" Left="0" Top="0" Width="170.0784" Height="11.33856" Text="页脚" />
+    </PageFooterBand>
+  </ReportPage>
+</Report>

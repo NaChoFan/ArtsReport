@@ -1,0 +1,44 @@
+<details class="data-source-editor">
+    <summary>@Label</summary>
+    <label>手工行高(mm)<input type="number" min="0" step="0.5" value="@Row.Height" @onchange="CommitHeightAsync" /></label>
+    <small>0保持默认8mm；非内容AutoSize。只编辑外观，不替换动态文字、值或合并。</small>
+    @if (_error is not null) { <small role="alert">@_error</small> }
+    @foreach (int index in Enumerable.Range(0, Row.RowHeaders.Count))
+    {
+        <MatrixCellAppearanceEditor @key="Row.RowHeaders[index]" Label="@($"行标题第{index + 1}列样式")" Cell="@Row.RowHeaders[index]" CellChanged="cell => EditRequested.InvokeAsync(() => Row.RowHeaders[index] = cell)" />
+    }
+    <MatrixCellAppearanceEditor @key="Row.Detail" Label="明细列样式（重复）" Cell="@Row.Detail" ConditionsEnabled="@ConditionsEnabled" ConditionHint="@ConditionHint" MatrixOwner="@MatrixOwner" RoleRow="@Row" RoleProperty="@(RoleProperty + "/Detail")" CellChanged="cell => EditRequested.InvokeAsync(() => Row.Detail = cell)" />
+    @foreach (int index in Enumerable.Range(0, Row.Subtotals.Count))
+    {
+        <MatrixCellAppearanceEditor @key="Row.Subtotals[index]" Label="@($"第{index + 1}层列小计样式")" Cell="@Row.Subtotals[index]" ConditionsEnabled="@ConditionsEnabled" ConditionHint="@ConditionHint" MatrixOwner="@MatrixOwner" RoleRow="@Row" RoleProperty="@(RoleProperty + $"/Subtotals/{index + 1}")" CellChanged="cell => EditRequested.InvokeAsync(() => Row.Subtotals[index] = cell)" />
+    }
+    @if (Row.Total is not null) { <MatrixCellAppearanceEditor @key="Row.Total" Label="行总计列样式" Cell="@Row.Total" ConditionsEnabled="@ConditionsEnabled" ConditionHint="@ConditionHint" MatrixOwner="@MatrixOwner" RoleRow="@Row" RoleProperty="@(RoleProperty + "/Total")" CellChanged="cell => EditRequested.InvokeAsync(() => Row.Total = cell)" /> }
+    else { <button type="button" @onclick="() => EditRequested.InvokeAsync(() => Row.Total = new())">添加行总计样式</button> }
+</details>
+
+@code {
+    private string? _error;
+    /// <summary>表头层/明细/小计/底部总计行角色中文标签。</summary>
+    [Parameter] public string Label { get; set; } = string.Empty;
+    /// <summary>父级行模型，子编辑器不直接修改。</summary>
+    [Parameter] public MatrixRowAppearance Row { get; set; } = new();
+    /// <summary>合法操作延迟交给父级捕获快照后执行，保证每次修改只有一个撤销步骤。</summary>
+    [Parameter] public EventCallback<Action> EditRequested { get; set; }
+    /// <summary>表头行禁用条件，其他行只给数值列开启条件入口。</summary>
+    [Parameter] public bool ConditionsEnabled { get; set; }
+    /// <summary>当前Matrix变量提示。</summary>
+    [Parameter] public string ConditionHint { get; set; } = string.Empty;
+    /// <summary>当前实际矩阵，正文角色传递专用条件身份，表头与行标题不启用fx。</summary>
+    [Parameter] public MatrixObject? MatrixOwner { get; set; }
+    /// <summary>外观源行属性路径，子编辑器追加列角色路径。</summary>
+    [Parameter] public string RoleProperty { get; set; } = string.Empty;
+
+    /// <summary>毫米行高零表示默认，非法输入不修改模型或撤销链。</summary>
+    private async Task CommitHeightAsync(ChangeEventArgs args)
+    {
+        if (!double.TryParse(Convert.ToString(args.Value), out double value) || !double.IsFinite(value) || value < 0)
+        { _error = "请输入非负有限毫米数值，0保持默认8mm。"; return; }
+        _error = null;
+        await EditRequested.InvokeAsync(() => Row.Height = value);
+    }
+}

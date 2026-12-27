@@ -1,0 +1,27 @@
+#pragma code_page(65001)
+#include <windows.h>
+
+200 DIALOGEX 0, 0, 680, 390
+STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
+CAPTION "ArtsReport · C++ 原生 SDK 交互式 API 演示台"
+FONT 9, "Microsoft YaHei UI"
+BEGIN
+    LTEXT "C++ 示例场景（点击查看说明与源码，不自动执行）", -1, 10, 8, 210, 12
+    LISTBOX 301, 10, 22, 210, 276, LBS_NOTIFY | WS_VSCROLL | WS_BORDER | WS_TABSTOP
+    DEFPUSHBUTTON "运行所选示例", 302, 10, 304, 210, 24
+    PUSHBUTTON "一键复制当前源码", 303, 10, 332, 102, 20
+    PUSHBUTTON "打开 ReportTemp", 304, 118, 332, 102, 20
+
+    LTEXT "方法用途、参数说明与预期调用效果", -1, 230, 8, 440, 12
+    EDITTEXT 305, 230, 22, 440, 86, ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_TABSTOP
+
+    LTEXT "可直接复制的真实 C++ 源码（Examples.cpp）", -1, 230, 114, 440, 12
+    EDITTEXT 306, 230, 128, 440, 170, ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_HSCROLL | WS_TABSTOP
+
+    LTEXT "运行结果与输出路径", -1, 230, 304, 440, 12
+    EDITTEXT 307, 230, 318, 440, 34, ES_MULTILINE | ES_READONLY | WS_VSCROLL
+
+    LTEXT "提示：渲染/导出直连 ArtsReportPrint.dll；Show()/Design() 通过配套 DesktopHost 提供产品原生预览与 WASM 设计器。", -1, 10, 366, 660, 14
+END
+
+210 RCDATA "Examples.cpp"

@@ -1,0 +1,34 @@
+@inject DesignerState State
+
+@foreach (ReportComponent child in Cell.Components)
+{
+    <button type="button" @key="child" class="cell-object @(child == State.SelectedCellObject ? "selected" : null)"
+            style="@Style(child)" title="@child.Name" aria-label="@($"选择格内对象 {child.Name}")"
+            @onpointerdown:stopPropagation="true" @onpointerup:stopPropagation="true"
+            @onclick:stopPropagation="true" @ondblclick:stopPropagation="true"
+            @oncontextmenu:preventDefault="true" @oncontextmenu:stopPropagation="true"
+            @onclick="() => State.SelectCellObject(Table, Cell, child)">
+        @if (child is TextObject text)
+        {
+            <span class="designer-text-preview" style="@DesignerComponentVisualBuilder.BuildTextStyle(text, State.Viewport, State.Report.Styles)">@DesignerComponentVisualBuilder.GetDisplayText(text)</span>
+        }
+        else if (child is CheckBoxObject check)
+        {
+            <CheckBoxCanvasPreview Check="check" />
+        }
+    </button>
+}
+
+@code {
+    /// <summary>格内对象所属表格。选择时保留表格与逻辑格的上下文。</summary>
+    [Parameter, EditorRequired] public TableObject Table { get; set; } = default!;
+    /// <summary>以当前格或合并区域的左上角为原点，正文留白不影响子对象坐标。</summary>
+    [Parameter, EditorRequired] public TableCell Cell { get; set; } = default!;
+
+    private string Style(ReportComponent child)
+    {
+        double scale = State.Viewport.PixelsPerMillimeter;
+        var appearance = DesignerComponentVisualBuilder.BuildBaseStyle(child, State.Report.Styles, State.Viewport.ZoomPercent / 100);
+        return FormattableString.Invariant($"left:{child.Left * scale:0.###}px;top:{child.Top * scale:0.###}px;width:{child.Width * scale:0.###}px;height:{child.Height * scale:0.###}px;opacity:{(child.IsVisible ? 1 : .4)};{appearance}");
+    }
+}

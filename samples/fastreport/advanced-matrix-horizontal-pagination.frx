@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 横向分页与最小列宽是ArtsReport产品扩展；此样本不代表商业原生Matrix模板全集。宿主提供Rows的R/C/V。 -->
+<Report ReportInfo.Name="宽Matrix横向分页">
+  <ReportPage Name="Page1" PaperWidth="110" PaperHeight="120">
+    <ReportTitleBand Name="Title1" Height="75.6">
+      <MatrixObject Name="WideMatrix" DataSource="Rows" Width="226.8" Height="30.24" ArtsReport.RowHeaderMinWidth="15" ArtsReport.DataColumnMinWidth="25" ArtsReport.HorizontalPagination="true" ArtsReport.ExcelNumberFormat="0">
+        <MatrixRow Expression="[Rows.R]" Sort="None" />
+        <MatrixColumn Expression="[Rows.C]" Sort="None" />
+        <MatrixCell Expression="[Rows.V]" AggregateFunction="Sum" />
+      </MatrixObject>
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

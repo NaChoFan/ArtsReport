@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <Version>0.1.0-webcompat.4</Version>
+
+    <_EngineOutput>engine</_EngineOutput>
+    <_EngineOutput Condition="'$(RuntimeIdentifier)' == 'linux-x64'">linux-engine</_EngineOutput>
+    <_RuntimePin Condition="'$(ArtsReportLinuxRuntimeVersion)' != ''">-p:RuntimeFrameworkVersion=$(ArtsReportLinuxRuntimeVersion)</_RuntimePin>
+    <Description>ArtsReport 可选 WebReport 源码兼容入口，支持旧版 ASP.NET Core 宿主。</Description>
+    <PayloadRoot>$(MSBuildThisFileDirectory)../../.artifacts/web-compat/</PayloadRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- 仅旧宿主的 Font 签名需要，不进入报表引擎。 -->
+    <PackageReference Include="System.Drawing.Common" Version="6.0.0" />
+    <Compile Include="../ArtsReport.Web.Engine/Protocol/*.cs" Link="Protocol/%(Filename).cs" />
+    <EmbeddedResource Include="Designer/session.js" />
+    <None Update="buildTransitive/ArtsReport.Web.FastReport.targets" Pack="true" PackagePath="buildTransitive/ArtsReport.Web.FastReport.targets" />
+  </ItemGroup>
+  <Target Name="PublishWebLinuxEngine" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Condition="'$(ArtsReportReusePayload)' != 'true'" Command="dotnet publish &quot;$(MSBuildThisFileDirectory)../ArtsReport.Web.Engine&quot; -c Release -r linux-x64 --self-contained true -p:UseAppHost=true $(_RuntimePin) -o &quot;$(PayloadRoot)linux-engine&quot; --artifacts-path &quot;$(PayloadRoot)linux-build&quot; -m:1 --nologo -p:NuGetAudit=$(NuGetAudit)" />
+    <Error Condition="!Exists('$(PayloadRoot)linux-engine/ArtsReport.Web.Engine')" Text="缺少 Linux 自包含引擎。" />
+  </Target>
+  <Target Name="PackWebLinuxEngine" BeforeTargets="_GetPackageFiles" DependsOnTargets="PublishWebLinuxEngine">
+    <ItemGroup>
+      <_LinuxEngine Include="$(PayloadRoot)linux-engine/**/*" />
+      <None Include="@(_LinuxEngine)" Pack="true" PackagePath="tools/ArtsReport/linux-x64/%(_LinuxEngine.RecursiveDir)%(_LinuxEngine.Filename)%(_LinuxEngine.Extension)" />
+    </ItemGroup>
+  </Target>
+  <Target Name="PrepareWebReportPayload" BeforeTargets="AssignTargetPaths;_GetPackageFiles" Condition="'$(DesignTimeBuild)' != 'true'">
+    <CallTarget Targets="PublishWebLinuxEngine" Condition="'$(_EngineOutput)' == 'linux-engine'" />
+    <Exec Condition="'$(ArtsReportReusePayload)' != 'true' And '$(_EngineOutput)' == 'engine'" Command="dotnet publish &quot;$(MSBuildThisFileDirectory)../ArtsReport.Web.Engine&quot; -c Release -o &quot;$(PayloadRoot)engine&quot; --artifacts-path &quot;$(PayloadRoot)build&quot; -m:1 --nologo -p:NuGetAudit=$(NuGetAudit)" />
+    <Exec Condition="'$(ArtsReportReusePayload)' != 'true'" Command="dotnet publish &quot;$(MSBuildThisFileDirectory)../ArtsReport.Designer.WebAssembly&quot; -c Release -o &quot;$(PayloadRoot)designer&quot; --artifacts-path &quot;$(PayloadRoot)wasm&quot; -m:1 --nologo -p:NuGetAudit=$(NuGetAudit)" />
+    <Error Condition="!Exists('$(PayloadRoot)$(_EngineOutput)/ArtsReport.Web.Engine.dll') Or !Exists('$(PayloadRoot)designer/wwwroot/index.html')" Text="缺少 ArtsReport 引擎或设计器资源。" />
+    <ItemGroup>
+      <_Engine Include="$(PayloadRoot)$(_EngineOutput)/**/*" />
+      <_Designer Include="$(PayloadRoot)designer/wwwroot/**/*" />
+      <Content Include="@(_Engine)" PackagePath="tools/ArtsReport/engine/%(_Engine.RecursiveDir)%(_Engine.Filename)%(_Engine.Extension)" Link="ArtsReport/engine/%(_Engine.RecursiveDir)%(_Engine.Filename)%(_Engine.Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="true" />
+      <Content Include="@(_Designer)" PackagePath="tools/ArtsReport/designer/%(_Designer.RecursiveDir)%(_Designer.Filename)%(_Designer.Extension)" Link="ArtsReport/designer/%(_Designer.RecursiveDir)%(_Designer.Filename)%(_Designer.Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="true" />
+    </ItemGroup>
+  </Target>
+</Project>

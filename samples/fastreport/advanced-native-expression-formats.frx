@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 构造回归：数字、日期、布尔按表达式位置显示，最后超出集合时回退第一项。 -->
+<Report><ReportPage Name="P"><DataBand Name="Rows" DataSource="Rows" Height="37.8">
+<TextObject Name="Values" Width="600" Height="37.8" Text="[Rows.Amount] / [Rows.Date] / [Rows.Active] / [Rows.Amount]">
+<Formats><NumberFormat UseLocale="false" DecimalDigits="2" DecimalSeparator="." GroupSeparator=","/><DateFormat Format="yyyy-MM-dd"/><BooleanFormat TrueText="是" FalseText="否"/></Formats>
+</TextObject></DataBand></ReportPage></Report>

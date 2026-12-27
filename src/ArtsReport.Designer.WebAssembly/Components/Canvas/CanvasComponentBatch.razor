@@ -1,0 +1,13 @@
+@* 不额外包装 DOM，保持原来的图层顺序、定位和原生事件目标。 *@
+@ChildContent
+
+@code {
+    /// <summary>本帧可直接沿用上一帧组件树时为真。</summary>
+    [Parameter] public bool Frozen { get; set; }
+
+    /// <summary>同一报表带内的一组相邻组件及其选择控制层。</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <inheritdoc />
+    protected override bool ShouldRender() => !Frozen;
+}

@@ -1,0 +1,17 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <EmbeddedResource Include="Interactive/viewer.css" LogicalName="Interactive/viewer.css" />
+    <EmbeddedResource Include="Interactive/viewer.js" LogicalName="Interactive/viewer.js" />
+    <EmbeddedResource Include="Interactive/toolbar.html" LogicalName="Interactive/toolbar.html" />
+    <ProjectReference Include="..\ArtsReport.Core\ArtsReport.Core.csproj" />
+    <ProjectReference Include="..\ArtsReport.Rendering\ArtsReport.Rendering.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

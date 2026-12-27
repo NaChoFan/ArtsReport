@@ -1,0 +1,157 @@
+<details class="property-sub-section data-source-editor">
+    <summary>
+        <span>日期 / 时间 / 布尔 / 自定义</span>
+        <span class="property-badge @(Value is null ? "muted" : "active")">@SummaryLabel</span>
+    </summary>
+    <label>显示类型<select value="@(Value?.Kind.ToString() ?? "None")" @onchange="ChangeKindAsync"><option value="None">不设置（按原样显示）</option><option value="Date">日期（如 2026-12-27）</option><option value="Time">时间（如 14:30:00）</option><option value="Boolean">布尔（是 / 否）</option><option value="Custom">自定义 .NET 格式</option></select></label>
+    @if (Value is ReportValueFormat format)
+    {
+        @if (format.Kind == ReportValueFormatKind.Boolean)
+        {
+            <div class="property-grid">
+                <label>真值文字<input value="@format.TrueText" placeholder="例如 是" @onchange="@(args => ChangeBooleanTextAsync(true, args))" /></label>
+                <label>假值文字<input value="@format.FalseText" placeholder="例如 否" @onchange="@(args => ChangeBooleanTextAsync(false, args))" /></label>
+            </div>
+            <div class="format-presets" aria-label="常用布尔显示预设">
+                @foreach (var preset in BooleanPresets)
+                {
+                    <button type="button" @onclick="() => ApplyBooleanPresetAsync(preset.TrueText, preset.FalseText)">@preset.Label</button>
+                }
+            </div>
+            <small class="property-hint">仅作用于布尔（真/假）字段；文本或数字不会被强转，留空则对应分支不显示文字。</small>
+        }
+        else
+        {
+            <label>显示格式<input value="@format.Format" @onchange="ChangeFormatAsync" placeholder="@GetFormatPlaceholder(format.Kind)" /></label>
+            <div class="format-presets" aria-label="常用格式快捷选择">
+                @foreach (var preset in GetPresets(format.Kind))
+                {
+                    <button type="button" class="@(format.Format == preset.Format ? "active" : null)" title="@preset.Format" @onclick="() => ApplyFormatPresetAsync(preset.Format)">@preset.Label</button>
+                }
+            </div>
+            <small class="property-hint">@GetFormatHint(format.Kind)</small>
+        }
+    }
+    else
+    {
+        <small class="property-hint">与上方“数字/货币/百分比”二选一；启用后会自动替换数字显示格式。</small>
+    }
+    @if (_error is not null) { <small role="alert">@_error</small> }
+</details>
+
+@code {
+    /// <summary>获取或设置当前值显示配置；编辑发送独立副本，不直接修改父模型。</summary>
+    [Parameter] public ReportValueFormat? Value { get; set; }
+    /// <summary>获取或设置合法完整配置回调；空表示只清除该策略，不修改Excel代码。</summary>
+    [Parameter] public EventCallback<ReportValueFormat?> ValueChanged { get; set; }
+    private string? _error;
+
+    private string SummaryLabel => Value?.Kind switch
+    {
+        ReportValueFormatKind.Date => "日期",
+        ReportValueFormatKind.Time => "时间",
+        ReportValueFormatKind.Boolean => "布尔",
+        ReportValueFormatKind.Custom => "自定义",
+        _ => "未设置",
+    };
+
+    private static readonly (string Label, string Format)[] DatePresets =
+    [
+        ("2026-12-27", "yyyy-MM-dd"),
+        ("2026/12/27", "yyyy/MM/dd"),
+        ("2026年12月27日", "yyyy年MM月dd日"),
+        ("含时分", "yyyy-MM-dd HH:mm"),
+    ];
+
+    private static readonly (string Label, string Format)[] TimePresets =
+    [
+        ("14:30", "HH:mm"),
+        ("14:30:00", "HH:mm:ss"),
+        ("系统短时间", "t"),
+    ];
+
+    private static readonly (string Label, string Format)[] CustomPresets =
+    [
+        ("千分位2位", "N2"),
+        ("固定2位", "0.00"),
+        ("去尾零", "0.##"),
+    ];
+
+    private static readonly (string Label, string TrueText, string FalseText)[] BooleanPresets =
+    [
+        ("是 / 否", "是", "否"),
+        ("√ / ×", "√", "×"),
+        ("男 / 女", "男", "女"),
+        ("有 / 无", "有", "无"),
+    ];
+
+    private static (string Label, string Format)[] GetPresets(ReportValueFormatKind kind) => kind switch
+    {
+        ReportValueFormatKind.Date => DatePresets,
+        ReportValueFormatKind.Time => TimePresets,
+        _ => CustomPresets,
+    };
+
+    private static string GetFormatPlaceholder(ReportValueFormatKind kind) => kind switch
+    {
+        ReportValueFormatKind.Date => "例如 yyyy-MM-dd 或 yyyy年MM月dd日",
+        ReportValueFormatKind.Time => "例如 HH:mm:ss 或 HH:mm",
+        _ => "例如 N2、0.00、yyyy-MM-dd",
+    };
+
+    private static string GetFormatHint(ReportValueFormatKind kind) => kind switch
+    {
+        ReportValueFormatKind.Date => "点击上方快捷格式或直接输入 .NET 日期格式（如 yyyy-MM-dd）。",
+        ReportValueFormatKind.Time => "支持钟表时间（HH:mm:ss）与时长；超过 24 小时的 Excel 时长可在下方 Excel 格式中填 [h]:mm:ss。",
+        _ => "使用标准 .NET 显示格式（如 N2、0.00、G），按运行时实际数据类型生效。",
+    };
+
+    private async Task ApplyFormatPresetAsync(string format)
+    {
+        if (Value is null) return;
+        var copy = DesignerState.CloneValueFormat(Value)!;
+        copy.Format = format;
+        _error = copy.GetValidationError();
+        if (_error is null) await ValueChanged.InvokeAsync(copy);
+    }
+
+    private async Task ApplyBooleanPresetAsync(string trueText, string falseText)
+    {
+        if (Value?.Kind != ReportValueFormatKind.Boolean) return;
+        var copy = DesignerState.CloneValueFormat(Value)!;
+        copy.TrueText = trueText;
+        copy.FalseText = falseText;
+        _error = copy.GetValidationError();
+        if (_error is null) await ValueChanged.InvokeAsync(copy);
+    }
+
+    /// <summary>类型选择保留明确的默认规则，未知值不提交；不尝试静态推断表达式值。</summary>
+    private async Task ChangeKindAsync(ChangeEventArgs args)
+    {
+        string? kind = Convert.ToString(args.Value);
+        _error = null;
+        if (kind == "None") { await ValueChanged.InvokeAsync(null); return; }
+        if (!Enum.TryParse(kind, out ReportValueFormatKind parsed) || !Enum.IsDefined(parsed)) { _error = "请选择合法的显示类型。"; return; }
+        await ValueChanged.InvokeAsync(new ReportValueFormat { Kind = parsed, Format = parsed == ReportValueFormatKind.Date ? "d" : parsed == ReportValueFormatKind.Time ? "t" : "G" });
+    }
+
+    /// <summary>格式空白是业务内容，不Trim；格式运行时依赖真实值类型，配置只检查空值及类型。</summary>
+    private async Task ChangeFormatAsync(ChangeEventArgs args)
+    {
+        if (Value is null) return;
+        var copy = DesignerState.CloneValueFormat(Value)!;
+        copy.Format = Convert.ToString(args.Value) ?? string.Empty;
+        _error = copy.GetValidationError();
+        if (_error is null) await ValueChanged.InvokeAsync(copy);
+    }
+    /// <summary>真假文字使用共同副本提交入口，不Trim或求值，保留另一分支及独立父级事务。</summary>
+    private async Task ChangeBooleanTextAsync(bool trueBranch, ChangeEventArgs args)
+    {
+        if (Value?.Kind != ReportValueFormatKind.Boolean) return;
+        var copy = DesignerState.CloneValueFormat(Value)!;
+        string text = Convert.ToString(args.Value) ?? string.Empty;
+        if (trueBranch) copy.TrueText = text; else copy.FalseText = text;
+        _error = copy.GetValidationError();
+        if (_error is null) await ValueChanged.InvokeAsync(copy);
+    }
+}

@@ -1,0 +1,16 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\ArtsReport.Core\ArtsReport.Core.csproj" />
+    <ProjectReference Include="..\ArtsReport.Serialization\ArtsReport.Serialization.csproj" />
+    <ProjectReference Include="..\ArtsReport.Layout\ArtsReport.Layout.csproj" />
+    <ProjectReference Include="..\ArtsReport.Imaging\ArtsReport.Imaging.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

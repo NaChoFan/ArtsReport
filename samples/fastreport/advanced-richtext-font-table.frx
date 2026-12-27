@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 人工最小字体表回归样本，非FastReport官方/商业版导出；平铺字体表含GBK中文名称。 -->
+<Report ReportInfo.Name="RTF平铺及中文字体名称">
+  <ReportPage Name="Page1" PaperWidth="100" PaperHeight="100" LeftMargin="0" RightMargin="0" TopMargin="0" BottomMargin="0">
+    <ReportTitleBand Name="Title" Height="3.78">
+      <RichObject Name="FontNames" Width="340.2" Height="3.78" CanGrow="true" Text="{\rtf1\ansi\ansicpg936\deff0{\fonttbl\f0\fcharset134 \'cb\'ce\'cc\'e5;\f1\fnil Courier New;}\f0\fs24 \'d6\'d0\'ce\'c4\par\f1 Latin}" />
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

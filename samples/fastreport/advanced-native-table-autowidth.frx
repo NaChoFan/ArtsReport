@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 人工回归样本：先按完整文字计算列宽，再按最终宽度计算行高；非官方商业模板。 -->
+<Report><ReportPage><ReportTitleBand Height="113.4">
+  <TableObject Name="AutoColumns" Width="37.8" Height="7.56">
+    <TableColumn Width="37.8" AutoSize="true"/>
+    <TableRow Height="7.56" AutoSize="true"><TableCell Text="AAAA BBBB CCCC" Padding="0,0,0,0"/></TableRow>
+  </TableObject>
+</ReportTitleBand></ReportPage></Report>

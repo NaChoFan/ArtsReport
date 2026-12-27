@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <ArtsReportDllDirectory Condition="'$(ArtsReportDllDirectory)' == ''">$(MSBuildThisFileDirectory)../../src/ArtsReport.Integration/bin/$(Configuration)/net8.0</ArtsReportDllDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 真实DLL消费项目，不经Demo、HTTP或产品源码ProjectReference提供报表功能。 -->
+    <!-- 只引用普通DLL接入所需16个产品程序集；禁止通配引入测试、桌面或服务器外壳。 -->
+    <_ProductAssembly Include="Integration;Application;Core;Data;Serialization;Compatibility.FastReport;Layout;Scripting;Imaging;Rendering;Export.Common;Export.Pdf;Export.Excel;Export.Word;Printing.Core;Printing.Platform" />
+    <Reference Include="@(_ProductAssembly->'$(ArtsReportDllDirectory)/ArtsReport.%(Identity).dll')" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" Version="5.3.0" />
+    <PackageReference Include="SkiaSharp" Version="2.88.9" />
+    <PackageReference Include="SkiaSharp.HarfBuzz" Version="2.88.9" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="7.3.0.3" />
+  </ItemGroup>
+  <Target Name="CheckProductDll" BeforeTargets="ResolveReferences" Condition="!Exists('$(ArtsReportDllDirectory)/ArtsReport.Integration.dll')">
+    <Error Text="请提供包含20261031嵌套参数增量的产品DLL目录；已交付.84不含本阶段新模型。" />
+  </Target>
+</Project>

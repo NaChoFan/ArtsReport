@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Created="08/31/2026 10:00:00" ReportInfo.Modified="08/31/2026 10:00:00">
+  <ReportPage Name="Page1" PaperWidth="210" PaperHeight="297">
+    <DataBand Name="Data1" Width="718.2" Height="226.8">
+      <PictureObject Name="EffectPicture" Left="37.8" Top="18.9" Width="226.8" Height="151.2" ImageLocation="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=" Stretch="true" KeepAspectRatio="true" ImageAlign="Bottom_Right" Shape="Ellipse" TransparentColor="#ffffff" Angle="45" Grayscale="true" Transparency="0.25" Padding="7.56, 3.78, 11.34, 15.12" />
+      <PictureObject Name="TiledPicture" Left="302.4" Top="18.9" Width="151.2" Height="151.2" ImageLocation="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=" SizeMode="StretchImage" Tile="true" />
+      <PictureObject Name="ExpressionPicture" Left="491.4" Top="18.9" Width="151.2" Height="151.2" MaxWidth="113.4" MaxHeight="75.6" ShowErrorImage="true" ImageLocation="fallback.png" ImageSourceExpression="[PhotoBytes]" SizeMode="Zoom" />
+    </DataBand>
+  </ReportPage>
+</Report>

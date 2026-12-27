@@ -1,0 +1,1 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="ArtsReport.Avalonia.Views.DesignerWindow" Title="ArtsReport · 报表设计器" Width="1250" Height="850"><DockPanel><TextBlock Name="Status" DockPanel.Dock="Bottom" Margin="8" Text="正在加载产品设计器…"/><NativeWebView Name="Browser"/></DockPanel></Window>

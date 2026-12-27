@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="组尾与数据同页样本">
+  <Dictionary>
+    <BusinessObjectDataSource Name="Orders" Alias="Orders" ReferenceName="Orders">
+      <Column Name="Category" DataType="System.String" />
+      <Column Name="Name" DataType="System.String" />
+    </BusinessObjectDataSource>
+  </Dictionary>
+  <ReportPage Name="Page1" PaperWidth="100" PaperHeight="40" LeftMargin="5" RightMargin="5" TopMargin="5" BottomMargin="5">
+    <PageHeaderBand Name="PageHeader1" Height="7.55904">
+      <TextObject Name="HeaderText" Left="0" Top="0" Width="170.0784" Height="7.55904" Text="页眉" />
+    </PageHeaderBand>
+    <ReportTitleBand Name="Title1" Height="26.45664">
+      <TextObject Name="TitleText" Left="0" Top="0" Width="170.0784" Height="26.45664" Text="分组列表" />
+    </ReportTitleBand>
+    <GroupHeaderBand Name="CategoryHeader" Height="11.33856" Condition="[Orders.Category]" RepeatOnEveryPage="true" KeepWithData="true">
+      <TextObject Name="GroupText" Left="0" Top="0" Width="170.0784" Height="11.33856" Text="[Orders.Category]" />
+      <DataBand Name="OrderData" Height="22.67712" DataSource="Orders">
+        <TextObject Name="OrderText" Left="7.55904" Top="0" Width="162.51936" Height="22.67712" Text="[Orders.Name]" />
+      </DataBand>
+      <GroupFooterBand Name="CategoryFooter" Height="11.33856" KeepWithData="true">
+        <TextObject Name="FooterText" Left="0" Top="0" Width="170.0784" Height="11.33856" Text="组尾" />
+      </GroupFooterBand>
+    </GroupHeaderBand>
+    <PageFooterBand Name="PageFooter1" Height="18.8976">
+      <TextObject Name="PageFooterText" Left="0" Top="0" Width="170.0784" Height="18.8976" Text="页脚" />
+    </PageFooterBand>
+  </ReportPage>
+</Report>

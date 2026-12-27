@@ -1,0 +1,17 @@
+[
+  {
+    "Name": "铅笔",
+    "Quantity": 2,
+    "Amount": 6.5
+  },
+  {
+    "Name": "本子",
+    "Quantity": 1,
+    "Amount": 12
+  },
+  {
+    "Name": "文件夹",
+    "Quantity": 3,
+    "Amount": 18
+  }
+]

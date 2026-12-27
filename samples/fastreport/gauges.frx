@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ScriptLanguage="CSharp">
+  <ReportPage Name="Page1" PaperWidth="210" PaperHeight="148">
+    <ReportTitleBand Name="Title" Width="718.2" Height="220">
+      <TextObject Name="Heading" Top="5" Width="700" Height="35" Text="完成进度" Font="Arial, 16pt, style=Bold"/>
+      <RadialGauge Name="Kpi" Top="45" Width="216" Height="150" Minimum="0" Maximum="100" Value="74"/>
+      <LinearGauge Name="Level" Left="245" Top="45" Width="216" Height="150" Minimum="-50" Maximum="50" Value="-10"/>
+      <SimpleGauge Name="Progress" Left="490" Top="45" Width="216" Height="150" Minimum="0" Maximum="100" Value="82"/>
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

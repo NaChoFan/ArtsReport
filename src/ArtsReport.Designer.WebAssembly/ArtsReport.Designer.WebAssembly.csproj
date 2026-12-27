@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <ItemGroup>
+    <ProjectReference Include="..\ArtsReport.Core\ArtsReport.Core.csproj" />
+    <ProjectReference Include="..\ArtsReport.Compatibility.FastReport\ArtsReport.Compatibility.FastReport.csproj" />
+    <ProjectReference Include="..\ArtsReport.Data\ArtsReport.Data.csproj" />
+    <ProjectReference Include="..\ArtsReport.Designer.Abstractions\ArtsReport.Designer.Abstractions.csproj" />
+    <ProjectReference Include="..\ArtsReport.Export.Pdf\ArtsReport.Export.Pdf.csproj" />
+    <ProjectReference Include="..\ArtsReport.Export.Excel\ArtsReport.Export.Excel.csproj" />
+    <ProjectReference Include="..\ArtsReport.Export.Word\ArtsReport.Export.Word.csproj" />
+    <ProjectReference Include="..\ArtsReport.Layout\ArtsReport.Layout.csproj" />
+    <ProjectReference Include="..\ArtsReport.Rendering\ArtsReport.Rendering.csproj" />
+    <ProjectReference Include="..\ArtsReport.Scripting\ArtsReport.Scripting.csproj" />
+    <ProjectReference Include="..\ArtsReport.Serialization\ArtsReport.Serialization.csproj" />
+    <ProjectReference Include="..\ArtsReport.Export.Common\ArtsReport.Export.Common.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="8.0.22" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="8.0.22" PrivateAssets="all" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- 入口是构建号唯一来源，编译进程序集供徽标读取；运行时不借宿主index掩盖旧程序集。 -->
+    <DesignerBuildVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/wwwroot/index.html')), '(?&lt;=name="artsreport-designer-build" content=")[0-9]{8}\.[0-9]+').Value)</DesignerBuildVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ArtsReport.Tests" />
+    <AssemblyMetadata Include="ArtsReportDesignerBuild" Value="$(DesignerBuildVersion)" />
+  </ItemGroup>
+  <Target Name="ValidateDesignerBuildIdentity" BeforeTargets="GenerateAssemblyInfo">
+    <Error Condition="'$(DesignerBuildVersion)' == ''" Text="设计器入口缺少合法构建号，不能生成身份不明的程序集。" />
+  </Target>
+
+  <!-- 复用 Blazor SDK 同一份发布清单与目标路径，含本地化程序集和压缩资源。 -->
+  <Target Name="GetDesktopDesignerPublishFiles"
+          DependsOnTargets="ComputeFilesToPublish;LoadStaticWebAssetsPublishManifest"
+          Returns="@(_DesktopDesignerFile)">
+    <ComputeStaticWebAssetsForCurrentProject Assets="@(StaticWebAsset)" ProjectMode="$(StaticWebAssetProjectMode)"
+                                            AssetKind="Publish" Source="$(PackageId)">
+      <Output TaskParameter="StaticWebAssets" ItemName="_DesktopDesignerAsset" />
+    </ComputeStaticWebAssetsForCurrentProject>
+    <ComputeStaticWebAssetsTargetPaths Assets="@(_DesktopDesignerAsset)" PathPrefix="wwwroot/$(StaticWebAssetBasePath)">
+      <Output TaskParameter="AssetsWithTargetPath" ItemName="_DesktopDesignerTarget" />
+    </ComputeStaticWebAssetsTargetPaths>
+    <ItemGroup>
+      <_DesktopDesignerFile Include="@(_DesktopDesignerTarget->'%(FullPath)')"
+                            Condition="'%(_DesktopDesignerTarget.CopyToPublishDirectory)' != 'Never'">
+        <RelativePath>%(_DesktopDesignerTarget.TargetPath)</RelativePath>
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </_DesktopDesignerFile>
+    </ItemGroup>
+  </Target>
+
+</Project>

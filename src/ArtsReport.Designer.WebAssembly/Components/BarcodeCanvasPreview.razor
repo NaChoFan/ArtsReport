@@ -1,0 +1,67 @@
+@using ArtsReport.Export.Common
+@inject DesignerState State
+
+<div class="designer-barcode-preview @(ArtsReport.Layout.BarcodeModuleMetrics.IsMatrixKind(Barcode.Kind) ? "matrix" : "linear")" title="@_message" style="@(IsAutoQr ? "padding:0;overflow:hidden" : null)">
+    @if (_image is not null)
+    {
+        <img class="barcode-symbol" alt="@Barcode.Kind" src="@_image" draggable="false" style="@QrImageStyle" />
+    }
+    else
+    {
+        <span class="barcode-message">@_message</span>
+    }
+    @if (Barcode.ShowText)
+    {
+        <small>@DesignerComponentVisualBuilder.GetDisplayText(Barcode)</small>
+    }
+</div>
+
+@code {
+    /// <summary>获取或设置画布上的条码模型。设计状态不执行表达式或事件。</summary>
+    [Parameter, EditorRequired]
+    public BarcodeObject Barcode { get; set; } = default!;
+
+    private (BarcodeKind Kind, string Value, string? Expression, QrErrorCorrectionLevel Level,
+        bool Checksum, bool Trim, double Ratio, DataMatrixSymbolSize Size, int Columns, int Rows, int PdfLevel)? _previous;
+    private string? _image;
+    private string? _message;
+    private int _matrixSize;
+
+    private bool IsAutoQr => Barcode.Kind == BarcodeKind.QrCode && Barcode.QrAutoZoom.HasValue && _image is not null && _matrixSize > 0;
+
+    // PNG 编码器在矩阵两侧各加四个模块。关闭静区时只裁掉这一路预览留白，编码模块本身保持原样。
+    private string? QrImageStyle => IsAutoQr && !Barcode.QrQuietZone
+        ? FormattableString.Invariant($"transform:scale({(_matrixSize + 8d) / _matrixSize:0.######})") : null;
+
+    /// <summary>编码选项变化时才生成模块，拖动、缩放和选择操作复用本组件的图像。</summary>
+    protected override void OnParametersSet()
+    {
+        var key = (Barcode.Kind, Barcode.Value ?? string.Empty, Barcode.Expression, Barcode.QrErrorCorrection,
+            Barcode.Code39CalculateChecksum, Barcode.Code39Trim, Barcode.Code39WideBarRatio,
+            Barcode.DataMatrixSize, Barcode.Pdf417Columns, Barcode.Pdf417Rows, Barcode.Pdf417ErrorCorrection);
+        if (_previous == key) return;
+        _previous = key;
+        _image = null;
+        if (!string.IsNullOrWhiteSpace(Barcode.Expression))
+        {
+            _message = "动态条码，按 F5 预览";
+            return;
+        }
+
+        // 过长的一维编码不应在拖动画布时分配巨幅 PNG，正式预览仍按所选码制独立校验。
+        string value = Barcode.Value ?? string.Empty;
+        if (value.Length > 4096)
+        {
+            _message = "长条码，按 F5 预览";
+            return;
+        }
+        var content = State.GetStaticQrPreview(Barcode) ?? ReportPrimitiveContentFactory.CreateBarcode(Barcode, value);
+        _matrixSize = content.MatrixSize;
+        if (BarcodePngEncoder.TryEncode(content, out var image))
+        {
+            _image = "data:image/png;base64," + Convert.ToBase64String(image);
+            _message = null;
+        }
+        else _message = content.DiagnosticMessage ?? "请检查条码数据";
+    }
+}

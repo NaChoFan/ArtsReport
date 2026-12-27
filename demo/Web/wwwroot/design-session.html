@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+ <title>ArtsReport 模板设计器</title>
+ <style>
+  *{box-sizing:border-box}html,body{height:100%;margin:0}body{display:flex;flex-direction:column;background:#f5f7fb;color:#243348;font:14px/1.5 'Segoe UI','Microsoft YaHei',sans-serif}
+  header{display:flex;align-items:center;gap:16px;padding:12px 18px;background:#fff;border-bottom:1px solid #dce3ed;flex-wrap:wrap}strong{font-size:16px}#status{flex:1;min-width:180px}button{font:inherit;border:1px solid #cbd5e3;border-radius:5px;background:white;color:inherit;padding:8px 14px;cursor:pointer}#apply{background:#3d93a3;border-color:#3d93a3;color:white}button:disabled{opacity:.45;cursor:default}button:focus-visible{outline:2px solid #3d93a3;outline-offset:2px}
+  #error{margin:16px;padding:16px;border:1px solid #e6b0b0;background:#fff3f3;color:#8b2525;white-space:pre-wrap}iframe{flex:1;min-height:0;width:100%;border:0;background:white}#loading{margin:auto;padding:32px;text-align:center;color:#65748a}[hidden]{display:none!important}
+ </style>
+</head>
+<body>
+ <header><strong>模板设计器</strong><span id="status" role="status">正在打开设计器…</span><button id="retry" hidden>重新加载</button><button id="apply" disabled>应用设计并返回</button></header>
+ <div id="error" role="alert" hidden></div>
+ <div id="loading">正在加载当前模板和可视化设计器…</div>
+ <iframe id="designer" title="报表可视化设计器" hidden></iframe>
+ <script type="module" src="/design-session.js"></script>
+</body>
+</html>

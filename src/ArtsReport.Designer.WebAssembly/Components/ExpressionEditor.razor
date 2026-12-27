@@ -1,0 +1,201 @@
+@inject DesignerState State
+@inject IJSRuntime JavaScript
+@implements IDisposable
+
+<div class="expression-field">
+    <label>@Label<input value="@Value" placeholder="@Placeholder" @onchange="CommitDirectAsync" /></label>
+    <button type="button" class="expression-open" title="打开表达式编辑器，选择字段或函数" @onclick="Open" aria-label="@($"编辑{Label}")">fx</button>
+    @if (_draft is not null)
+    {
+        <section class="expression-editor" aria-label="表达式编辑器" @onkeydown="HandleKey" @onkeydown:stopPropagation="true">
+            <strong>@Label — 草稿</strong>
+            <label>编辑表达式<textarea @ref="_input" value="@_draft.Text" @oninput="EditDraft" spellcheck="false"></textarea></label>
+            <label>查找字段、参数或函数<input @bind="_search" @bind:event="oninput" /></label>
+            @if (MatrixConditionContext is { } matrixContext) { <small>矩阵聚合上下文：@matrixContext.Matrix.Name（无普通当前行）</small> }
+            else { <small>当前数据源：@(DataSourceName ?? (ContextDescription is null ? "未绑定，先在 Band 中选择数据源" : "未确定唯一行源"))</small> }
+            @if (!string.IsNullOrWhiteSpace(ContextDescription)) { <p class="hint">@ContextDescription</p> }
+            <div class="expression-candidates">
+                @foreach (DesignerExpressionItem item in Candidates)
+                {
+                    <button type="button" title="@item.Description" @onmousedown:preventDefault="true" @onclick="() => InsertAsync(item.Snippet)">
+                        <small>@item.Category</small> @item.Name <code>@item.Snippet</code>
+                    </button>
+                }
+            </div>
+            @if (_interactionError is not null) { <p role="alert" class="hint">@_interactionError</p> }
+            <p role="status">@(_draft.CheckStructure() ?? "表达式结构检查通过，实际值以预览为准。")</p>
+            @foreach (DesignerExpressionReferenceIssue issue in ReferenceIssues)
+            {
+                <p role="status" class="hint">@(issue.IsError ? "引用错误" : "待验证")：@issue.Message <code>@issue.Reference</code></p>
+            }
+            <div class="expression-actions">
+                <button type="button" class="primary-action" disabled="@(_draft.CheckStructure() is not null)" @onclick="ApplyAsync">应用表达式</button>
+                <button type="button" @onclick="Cancel">取消编辑</button>
+            </div>
+        </section>
+    }
+</div>
+
+@code {
+    /// <summary>当前模型表达式；草稿阶段不直接改动此值。</summary>
+    [Parameter] public string? Value { get; set; }
+    /// <summary>确认时一次性提交，由调用方进入统一撤销链。</summary>
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    /// <summary>当前运行行所属数据源的内部名称。</summary>
+    [Parameter] public string? DataSourceName { get; set; }
+    /// <summary>宿主明确提供的行上下文边界说明；不用于选择数据源或执行取数。</summary>
+    [Parameter] public string? ContextDescription { get; set; }
+    /// <summary>编辑字段的中文标签。</summary>
+    [Parameter] public string Label { get; set; } = "表达式";
+    /// <summary>输入框为空时显示的占位示例。</summary>
+    [Parameter] public string? Placeholder { get; set; }
+    /// <summary>标识当前表达式是否用于布尔条件上下文，保留兼容参数签名。</summary>
+    [Parameter] public bool RequireBooleanSample { get; set; }
+    /// <summary>仅矩阵正文角色提供的源格身份；非空启用专用候选与引用校验，不使用DataSourceName行源。</summary>
+    [Parameter] public DesignerMatrixConditionContext? MatrixConditionContext { get; set; }
+    private DesignerExpressionDraft? _draft;
+    private string _search = string.Empty;
+    private ElementReference _input;
+    private int? _focusPosition;
+    private bool _disposed;
+    private string? _interactionError;
+    private CancellationTokenSource? _interactionCancellation;
+    /// <summary>仅当前草稿拥有的浏览器等待作用域，不共享到State、报告或其他编辑器。</summary>
+    private CancellationToken InteractionToken => _interactionCancellation?.Token ?? CancellationToken.None;
+    private ReportDocument? _draftOwner;
+    private (ReportPage? Page, ReportBand? Band, ReportComponent? Component, TableCell? Cell) _draftSelection;
+    private string? _draftBaseValue;
+    private string? _draftSource;
+    private string? _draftContext;
+    private bool _draftRequiresBoolean;
+    private DesignerMatrixConditionContext? _draftMatrixContext;
+    private string? _draftMatrixName;
+    private IReadOnlyList<DesignerExpressionItem> AllCandidates => MatrixConditionContext is { } context
+        ? DesignerExpressionCatalog.BuildMatrixCondition(State.Report, context.Matrix.Name) : DesignerExpressionCatalog.Build(State.Report, DataSourceName);
+    private IEnumerable<DesignerExpressionItem> Candidates => AllCandidates
+        .Where(item => $"{item.Category} {item.Name} {item.Snippet} {item.Description}".Contains(_search, StringComparison.OrdinalIgnoreCase));
+    // 引用诊断不强行阻止保存：某些模板依赖宿主动态架构。
+    private IReadOnlyList<DesignerExpressionReferenceIssue> ReferenceIssues => _draft is null ? [] :
+        (MatrixConditionContext is { } context ? DesignerExpressionReferences.CheckMatrixCondition(State.Report, context.Matrix.Name, _draft.Text)
+            : DesignerExpressionReferences.Check(State.Report, DataSourceName, _draft.Text))
+        .Concat(DesignerExpressionReferences.DescribeDefaultParameterRisks(State.Report, _draft.Text)).ToArray();
+
+    private void Open()
+    {
+        if (_disposed) return;
+        Cancel(); _interactionCancellation = new();
+        _interactionError = null;
+        _draft = new() { Text = Value ?? string.Empty }; _draftOwner = State.Report; _draftBaseValue = Value ?? string.Empty;
+        _draftSelection = (State.SelectedPage, State.SelectedBand, State.SelectedComponent, State.SelectedTableCell);
+        _draftSource = DataSourceName; _draftContext = ContextDescription; _search = string.Empty;
+        _draftRequiresBoolean = RequireBooleanSample;
+        _draftMatrixContext = MatrixConditionContext; _draftMatrixName = MatrixConditionContext?.Matrix.Name;
+        _focusPosition = _draft.Text.Length;
+    }
+    private void Cancel()
+    {
+        CancellationTokenSource? cancellation = _interactionCancellation; _interactionCancellation = null;
+        // 先清归属再取消，防同步取消回调把错误贴回已结束的草稿。
+        _draft = null; _draftOwner = null; _draftSelection = default; _draftMatrixContext = null; _draftMatrixName = null;
+        _draftBaseValue = null; _draftSource = null; _draftContext = null;
+        _focusPosition = null; _interactionError = null;
+        try { cancellation?.Cancel(); } finally { cancellation?.Dispose(); }
+    }
+    /// <summary>释放编辑实例时清草稿引用；迟到浏览器回执不得重开或修改已关闭编辑器。</summary>
+    public void Dispose() { _disposed = true; Cancel(); }
+    /// <summary>报告、真实选择归属、原值或行上下文改变后原草稿失效；不依赖父面板是否已重绘或相同值的新回调。</summary>
+    private bool IsDraftCurrent() => !_disposed && _draftOwner is not null && State.CanApplyExpressionDraft(_draftOwner, _draftSelection) && _draftBaseValue == (Value ?? string.Empty)
+        && _draftSource == DataSourceName && _draftContext == ContextDescription && _draftRequiresBoolean == RequireBooleanSample
+        && Equals(_draftMatrixContext, MatrixConditionContext) && _draftMatrixName == MatrixConditionContext?.Matrix.Name
+        && (MatrixConditionContext is null || State.CanApplyMatrixConditionDraft(_draftOwner, MatrixConditionContext));
+    private void EditDraft(ChangeEventArgs args) { if (_draft is null || _disposed) return; _draft.Text = Convert.ToString(args.Value) ?? string.Empty; _interactionError = null; }
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        if (_draft is not null && !IsDraftCurrent()) Cancel();
+    }
+    private void HandleKey(KeyboardEventArgs args) { if (args.Key == "Escape") Cancel(); }
+    private async Task CommitDirectAsync(ChangeEventArgs args)
+    {
+        if (_disposed) return;
+        string text = Convert.ToString(args.Value) ?? string.Empty;
+        if (text != (Value ?? string.Empty)) await ValueChanged.InvokeAsync(text);
+    }
+    private async Task ApplyAsync()
+    {
+        if (_draft is null || _draft.CheckStructure() is not null) return;
+        if (!IsDraftCurrent()) { Cancel(); return; }
+        string text = _draft.Text;
+        Cancel();
+        if (text != (Value ?? string.Empty)) await ValueChanged.InvokeAsync(text);
+    }
+    private async Task InsertAsync(string snippet)
+    {
+        if (_draft is null) return;
+        DesignerExpressionDraft draft = _draft;
+        if (!OwnsDraft(draft)) { Cancel(); return; }
+        string originalText = draft.Text; _interactionError = null;
+        if (RejectUnavailableDictionaryCandidate(draft, snippet)) return;
+        CancellationToken token = InteractionToken;
+        int[]? selection;
+        try
+        {
+            Task<int[]?> request = JavaScript.InvokeAsync<int[]?>("artsReportDesigner.expressionSelection", token, _input).AsTask();
+            await AwaitInteractionAsync(request, token); selection = await request;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+        catch (Exception error) when (error is JSException or System.Text.Json.JsonException)
+        { SetInteractionFailure(draft, "无法读取编辑选区，未插入候选。草稿已保留，可手动编辑后重试。"); return; }
+        if (!OwnsDraft(draft)) return;
+        // 同一草稿也可能在等待选区时继续输入，旧坐标不得替换新内容；不猜位置或静默追加。
+        if (draft.Text != originalText) { SetInteractionFailure(draft, "草稿已变化，未应用旧选区。请重新选择插入位置后重试。"); return; }
+        if (RejectUnavailableDictionaryCandidate(draft, snippet)) return;
+        if (selection is null || selection.Length != 2 || selection[0] < 0 || selection[1] < selection[0] || selection[1] > draft.Text.Length)
+        { SetInteractionFailure(draft, "编辑选区无效，未插入候选。草稿已保留，请手动定位后重试。"); return; }
+        _focusPosition = draft.Insert(snippet, selection[0], selection[1]);
+    }
+    /// <summary>交互提示只属于原草稿和当前真实选择，不把旧错误写到新编辑实例，也不展示JS异常正文。</summary>
+    private bool OwnsDraft(DesignerExpressionDraft draft) => ReferenceEquals(draft, _draft) && IsDraftCurrent();
+    /// <summary>字段/参数候选在等待选区期间可能被删、禁用或改名；只查未过滤目录，不把搜索当授权或执行脚本。</summary>
+    private bool RejectUnavailableDictionaryCandidate(DesignerExpressionDraft draft, string snippet)
+    {
+        bool dictionaryReference = snippet.StartsWith('[') && snippet.EndsWith(']') && snippet.Contains('.');
+        if (!dictionaryReference || AllCandidates.Any(item => (item.Category is "字段" or "参数")
+            && string.Equals(item.Snippet, snippet, StringComparison.OrdinalIgnoreCase))) return false;
+        SetInteractionFailure(draft, "候选已随数据字典变化而失效，未插入。草稿已保留，请重新选择当前字段或参数。");
+        return true;
+    }
+    private bool SetInteractionFailure(DesignerExpressionDraft draft, string message)
+    {
+        if (!OwnsDraft(draft) || _interactionError == message) return false;
+        _interactionError = message; return true;
+    }
+    /// <summary>结束本草稿的托管等待，即使桥接忽略令牌也不继续挂住；不承诺停止已经执行的JS动作。</summary>
+    private static async Task AwaitInteractionAsync(Task request, CancellationToken token)
+    {
+        try { await request.WaitAsync(token); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // 已关闭作用域的迟到故障只观察以免成为未观察Task异常，不捕获UI/报告引用或显示异常正文。
+            _ = request.ContinueWith(static late => { _ = late.Exception; }, CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            throw;
+        }
+    }
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_draft is { } draft && _focusPosition is int position)
+        {
+            _focusPosition = null;
+            CancellationToken token = InteractionToken;
+            try { await AwaitInteractionAsync(JavaScript.InvokeVoidAsync("artsReportDesigner.focusExpression", token, _input, position).AsTask(), token); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception error) when (error is JSException or System.Text.Json.JsonException)
+            {
+                // AfterRender不会自动再绘制；只在新增提示时重绘一次，不能每帧重试焦点导致循环。
+                if (SetInteractionFailure(draft, "无法自动定位光标，草稿已保留，可点击文本框继续编辑。")) await InvokeAsync(StateHasChanged);
+            }
+        }
+    }
+}

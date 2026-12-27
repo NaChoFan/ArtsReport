@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="关系父表导航商品清单">
+  <Dictionary>
+    <BusinessObjectDataSource Name="Departments" Alias="Departments" ReferenceName="Departments">
+      <Column Name="Id" DataType="System.Int32" />
+      <Column Name="Name" DataType="System.String" />
+    </BusinessObjectDataSource>
+    <BusinessObjectDataSource Name="Categories" Alias="Categories" ReferenceName="Categories">
+      <Column Name="Id" DataType="System.Int32" />
+      <Column Name="DepartmentId" DataType="System.Int32" />
+      <Column Name="Name" DataType="System.String" />
+      <Column Name="Region" DataType="System.String" />
+    </BusinessObjectDataSource>
+    <BusinessObjectDataSource Name="Products" Alias="Products" ReferenceName="Products">
+      <Column Name="Id" DataType="System.Int32" />
+      <Column Name="CategoryId" DataType="System.Int32" />
+      <Column Name="Name" DataType="System.String" />
+      <CalculatedColumn Name="DepartmentName" DataType="System.String" Expression="[Products.Categories.Departments.Name]" />
+    </BusinessObjectDataSource>
+    <Relation Name="CategoriesDepartments" ParentDataSource="Departments" ChildDataSource="Categories" ParentColumns="Id" ChildColumns="DepartmentId" Enabled="true" />
+    <Relation Name="ProductsCategories" ParentDataSource="Categories" ChildDataSource="Products" ParentColumns="Id" ChildColumns="CategoryId" Enabled="true" />
+  </Dictionary>
+  <ReportPage Name="Page1" PaperWidth="210" PaperHeight="297">
+    <DataBand Name="ProductsData" Height="18.9" DataSource="Products" Filter="[Products.Categories.Region] == &quot;North&quot;">
+      <Sort>
+        <Sort Expression="[Products.Categories.Name]" Descending="false" />
+      </Sort>
+      <TextObject Name="ProductText" Width="75.6" Height="18.9" Text="[Products.Name]" />
+      <TextObject Name="CategoryText" Left="75.6" Width="75.6" Height="18.9" Text="[Products.Categories.Name]" />
+      <TextObject Name="DepartmentText" Left="151.2" Width="75.6" Height="18.9" Text="[Products.DepartmentName]" />
+    </DataBand>
+  </ReportPage>
+</Report>

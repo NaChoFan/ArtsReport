@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ScriptLanguage="CSharp" ReportInfo.Name="RFID 入库标签">
+  <ReportPage Name="InventoryLabel" PaperWidth="100" PaperHeight="65" LeftMargin="4" RightMargin="4" TopMargin="4" BottomMargin="4">
+    <ReportTitleBand Name="Label" Width="347.76" Height="208">
+      <TextObject Name="Heading" Width="220" Height="32" Text="入库标签" Font="Arial, 16pt, style=Bold" TextFill="#18384D"/>
+      <TextObject Name="Shelf" Left="223" Width="124" Height="32" Text="库位  A-12" Font="Arial, 12pt, style=Bold" HorzAlign="Right" TextFill="#18384D"/>
+      <TextObject Name="Description" Top="39" Width="220" Height="25" Text="物料  STOCK-0101" Font="Arial, 11pt"/>
+      <TextObject Name="Batch" Left="223" Top="39" Width="124" Height="25" Text="批次  AB01" Font="Arial, 11pt" HorzAlign="Right"/>
+      <BarcodeObject Name="StockCode" Left="5" Top="73" Width="337" Height="80" Barcode="Code128" Text="STOCK-0101" ShowText="true"/>
+      <RFIDLabel Name="StockTag" Top="169" Width="347" Height="38" EpcBank.Data="30000000000000000000A101" EpcBank.DataFormat="Hex" EpcBank.Offset="2" UserBank.Data="AB01" UserBank.DataFormat="ASCII" UserBank.Offset="0" UseAdjustForEPC="false"/>
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

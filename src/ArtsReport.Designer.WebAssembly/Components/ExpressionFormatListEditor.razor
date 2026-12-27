@@ -1,0 +1,129 @@
+<details class="property-sub-section data-source-editor">
+    <summary>
+        <span>多表达式格式（第 2 个起）</span>
+        <span class="property-badge @((Value?.Count ?? 0) > 0 ? "active" : "muted")">@((Value?.Count ?? 0) > 0 ? $"{Value!.Count} 项" : "单字段无需设置")</span>
+    </summary>
+    <small class="property-hint">当同一个文本框拼了多个 [字段] 时使用：第 1 个字段用上方格式，第 2 个起按出现顺序在此单独设置；超出部分回退到第 1 项。</small>
+    <div class="table-actions">
+        <button type="button" @onclick="AddAsync">＋ 添加后续字段格式</button>
+        <button type="button" disabled="@(Value is { Count: 0 })" @onclick="ClearAsync">清空</button>
+    </div>
+    @for (int position = 0; position < (Value?.Count ?? 0); position++)
+    {
+        int index = position;
+        ReportExpressionFormat? item = Value![index];
+        <details class="property-sub-section data-source-editor" @key="index">
+            <summary>
+                <span>第 @(index + 2) 个表达式</span>
+                <span class="property-badge muted">@Describe(item)</span>
+            </summary>
+            @if (item is not null)
+            {
+                @if (item.GetValidationError() is string error) { <small role="alert">@error；可删除此项或清空列表恢复。</small> }
+                <ReportNumberFormatEditor Value="@item.NumberFormat" ValueChanged="value => SetNumberAsync(index, value)" />
+                <ReportValueFormatEditor Value="@item.ValueFormat" ValueChanged="value => SetValueAsync(index, value)" />
+            }
+            else { <small role="alert">导入的格式项为空，请删除或清空列表。</small> }
+            <div class="table-actions">
+                <button type="button" disabled="@(index == 0)" @onclick="() => MoveAsync(index, -1)">上移</button>
+                <button type="button" disabled="@(index == Value!.Count - 1)" @onclick="() => MoveAsync(index, 1)">下移</button>
+                @if (SequenceChanged.HasDelegate) { <button type="button" title="将此项与上方第 1 个表达式的格式互换" @onclick="() => SwapPrimaryAsync(index)">与第 1 项互换</button> }
+                <button type="button" class="danger-button" @onclick="() => RemoveAsync(index)">删除</button>
+            </div>
+        </details>
+    }
+    @if (_error is not null) { <small role="alert">@_error</small> }
+</details>
+
+@code {
+    /// <summary>第二个及后续位置配置；只读父模型，每次编辑发送完整独立副本。</summary>
+    [Parameter] public List<ReportExpressionFormat>? Value { get; set; } = [];
+    /// <summary>合法完整列表交给父级单次撤销事务；空列表表示清除后续格式。</summary>
+    [Parameter] public EventCallback<List<ReportExpressionFormat>> ValueChanged { get; set; }
+    /// <summary>第一表达式数值配置，只在明确完整序列交换时读取，不随普通后续列表编辑修改。</summary>
+    [Parameter] public ReportNumberFormat? PrimaryNumberFormat { get; set; }
+    /// <summary>第一表达式值配置，含原生TrueText/FalseText和格式空白。</summary>
+    [Parameter] public ReportValueFormat? PrimaryValueFormat { get; set; }
+    /// <summary>含第一项的完整合法序列回调；未设置时不开放没有父级原子事务的交换按钮。</summary>
+    [Parameter] public EventCallback<List<ReportExpressionFormat>> SequenceChanged { get; set; }
+    private string? _error;
+
+    /// <summary>标签只描述策略，不静态推断运行表达式类型。</summary>
+    private static string Describe(ReportExpressionFormat? item)
+        => item is null ? "非法空项" : item.ValueFormat is not null ? item.ValueFormat.Kind switch
+        {
+            ReportValueFormatKind.Date => "日期",
+            ReportValueFormatKind.Time => "时间",
+            ReportValueFormatKind.Boolean => "布尔",
+            _ => "自定义",
+        }
+        : item.NumberFormat is ReportNumberFormat number ? (number.Percent ? "百分比" : number.Currency ? "货币" : "数字") : "默认显示";
+
+    /// <summary>完整位置副本与校验由状态层共用入口提供；非法导入项可通过清除恢复。</summary>
+    private List<ReportExpressionFormat>? Copy()
+    {
+        try { return DesignerState.CloneValidatedExpressionFormats(Value!); }
+        catch (ArgumentException exception) { _error = exception.Message; return null; }
+    }
+
+    /// <summary>新增默认General位置，不复制第一项业务配置。</summary>
+    private async Task AddAsync()
+    {
+        var copy = Copy(); if (copy is null) return; copy.Add(new()); await SendAsync(copy);
+    }
+    /// <summary>清除提供恢复非法导入列表的入口，不影响其他格式。</summary>
+    private Task ClearAsync() => SendAsync([]);
+    /// <summary>删除当前位置，后续位置随之向前；不修改表达式正文。</summary>
+    private async Task RemoveAsync(int index)
+    {
+        if (Value is null || index < 0 || index >= Value.Count) return;
+        var remaining = Value.Where((_, position) => position != index).ToList();
+        List<ReportExpressionFormat> copy;
+        try { copy = DesignerState.CloneValidatedExpressionFormats(remaining); }
+        catch (ArgumentException exception) { _error = exception.Message; return; }
+        await SendAsync(copy);
+    }
+    /// <summary>移动仅在后续列表内进行，不交换第一项及其独立Excel配置。</summary>
+    private async Task MoveAsync(int index, int offset)
+    {
+        if (offset is not (-1 or 1) || Value is null || index < 0 || index >= Value.Count || index + offset < 0 || index + offset >= Value.Count) return;
+        var copy = Copy(); if (copy is null) return;
+        (copy[index], copy[index + offset]) = (copy[index + offset], copy[index]); await SendAsync(copy);
+    }
+    /// <summary>首项和指定后续项原子交换，任何非法项在父事务前拒绝，普通列表回调不会同时触发。</summary>
+    private async Task SwapPrimaryAsync(int index)
+    {
+        if (!SequenceChanged.HasDelegate || Value is null || index < 0 || index >= Value.Count) return;
+        List<ReportExpressionFormat> sequence;
+        try
+        {
+            sequence = DesignerState.CloneValidatedFormatSequence([new() { NumberFormat = PrimaryNumberFormat, ValueFormat = PrimaryValueFormat }, .. Value]);
+        }
+        catch (ArgumentException exception) { _error = exception.Message; return; }
+        (sequence[0], sequence[index + 1]) = (sequence[index + 1], sequence[0]);
+        _error = null; await SequenceChanged.InvokeAsync(sequence);
+    }
+
+    /// <summary>数值子编辑器启用时清除同位置值策略，空仅清除数值策略。</summary>
+    private async Task SetNumberAsync(int index, ReportNumberFormat? number)
+    {
+        var copy = Copy(); if (copy is null || index < 0 || index >= copy.Count) return;
+        copy[index].NumberFormat = DesignerState.CloneNumberFormat(number); if (number is not null) copy[index].ValueFormat = null;
+        await SendAsync(copy);
+    }
+    /// <summary>日期/布尔子编辑器启用时替换同位置数字策略，空不影响另一策略。</summary>
+    private async Task SetValueAsync(int index, ReportValueFormat? value)
+    {
+        var copy = Copy(); if (copy is null || index < 0 || index >= copy.Count) return;
+        copy[index].ValueFormat = DesignerState.CloneValueFormat(value); if (value is not null) copy[index].NumberFormat = null;
+        await SendAsync(copy);
+    }
+    /// <summary>最终统一校验与独立副本提交，子编辑器回调不能绕过完整列表边界。</summary>
+    private async Task SendAsync(List<ReportExpressionFormat> value)
+    {
+        List<ReportExpressionFormat> copy;
+        try { copy = DesignerState.CloneValidatedExpressionFormats(value); }
+        catch (ArgumentException exception) { _error = exception.Message; return; }
+        _error = null; await ValueChanged.InvokeAsync(copy);
+    }
+}

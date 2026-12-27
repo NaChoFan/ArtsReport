@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="ShiftMode 动态位移样本">
+  <ReportPage Name="Page1" PaperWidth="160" PaperHeight="120" LeftMargin="5" RightMargin="5" TopMargin="5" BottomMargin="5">
+    <DataBand Name="Data1" Height="75.5904" RowCount="1">
+      <TextObject Name="FirstGrowing" Left="0" Top="0" Width="75.5904" Height="7.55904" CanGrow="true" WordWrap="true" Text="第一层&#10;继续增长&#10;第三行" />
+      <TextObject Name="SecondGrowing" Left="0" Top="18.8976" Width="75.5904" Height="7.55904" CanGrow="true" WordWrap="true" ShiftMode="Always" Text="第二层&#10;继续增长" />
+      <TextObject Name="AlwaysTarget" Left="94.488" Top="37.7952" Width="37.7952" Height="7.55904" ShiftMode="Always" Text="始终跟随" />
+      <TextObject Name="OverlapTarget" Left="18.8976" Top="37.7952" Width="37.7952" Height="7.55904" ShiftMode="WhenOverlapped" Text="重叠跟随" />
+      <TextObject Name="SeparateTarget" Left="94.488" Top="37.7952" Width="37.7952" Height="7.55904" ShiftMode="WhenOverlapped" Text="分离不跟随" />
+      <TextObject Name="NeverTarget" Left="18.8976" Top="56.6928" Width="37.7952" Height="7.55904" ShiftMode="Never" Text="始终固定" />
+    </DataBand>
+  </ReportPage>
+</Report>

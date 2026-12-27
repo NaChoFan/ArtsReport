@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\ArtsReport.Designer.Abstractions\ArtsReport.Designer.Abstractions.csproj" />
+    <!-- 设计器在浏览器运行，随项目还原和构建，但不作为桌面 CLR 程序集载入。 -->
+    <ProjectReference Include="..\ArtsReport.Designer.WebAssembly\ArtsReport.Designer.WebAssembly.csproj"
+                      ReferenceOutputAssembly="false" Private="false"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishReadyToRun;PublishAot;PublishDir;PublishProfile;PlatformTarget" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Avalonia" Version="12.0.1" />
+    <PackageReference Include="Avalonia.Controls.WebView" Version="12.0.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.0.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.0.1" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <Target Name="DisableAvaloniaStats" BeforeTargets="AvaloniaStats">
+    <PropertyGroup>
+      <UsedAvaloniaProducts></UsedAvaloniaProducts>
+    </PropertyGroup>
+  </Target>
+
+  <!-- 本地宿主从自身目录下的 wwwroot 提供页面，使用同次发布的浏览器资源。 -->
+  <Target Name="CollectDesktopDesignerPublishFiles" AfterTargets="ComputeResolvedFilesToPublishList">
+    <MSBuild Projects="../ArtsReport.Designer.WebAssembly/ArtsReport.Designer.WebAssembly.csproj"
+             Targets="GetDesktopDesignerPublishFiles" Properties="Configuration=$(Configuration)"
+             RemoveProperties="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishReadyToRun;PublishAot;PublishDir;PublishProfile;TargetFramework;PlatformTarget">
+      <Output TaskParameter="TargetOutputs" ItemName="ResolvedFileToPublish" />
+    </MSBuild>
+  </Target>
+
+</Project>

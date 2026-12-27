@@ -1,0 +1,10 @@
+<Project>
+  <Import Project="../Directory.Build.props" />
+  <!-- 本地包每次使用独立版本。显式传入版本时也可直接使用已配置的 NuGet 源。 -->
+  <Import Project="packages/Current.props" Condition="'$(ArtsReportPackageVersion)' == '' and Exists('$(MSBuildThisFileDirectory)packages/Current.props')" />
+  <PropertyGroup>
+    <ArtsReportPackageVersion Condition="'$(ArtsReportPackageVersion)' == ''">$(Version)</ArtsReportPackageVersion>
+    <ArtsReportLocalFeed>$(MSBuildThisFileDirectory)packages/$(ArtsReportPackageVersion)</ArtsReportLocalFeed>
+    <RestoreAdditionalProjectSources Condition="Exists('$(ArtsReportLocalFeed)')">$(ArtsReportLocalFeed);$(RestoreAdditionalProjectSources)</RestoreAdditionalProjectSources>
+  </PropertyGroup>
+</Project>

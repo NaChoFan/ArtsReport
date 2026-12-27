@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 两类最小列宽是ArtsReport毫米扩展，不是商业Matrix TableColumn.MinWidth原生映射；宿主提供Rows的R/C/L/V。 -->
+<Report ReportInfo.Name="Matrix动态列宽下限">
+  <ReportPage Name="Page1" PaperWidth="300" PaperHeight="200">
+    <ReportTitleBand Name="Title1" Height="75.6">
+      <MatrixObject Name="WideMatrix" DataSource="Rows" Width="226.8" Height="30.24" ArtsReport.RowHeaderMinWidth="20" ArtsReport.DataColumnMinWidth="30" ShowSubtotal="true" ShowColumnSubtotal="true">
+        <MatrixRow Expression="[Rows.R]" Sort="None" />
+        <MatrixRow Expression="[Rows.L]" Sort="None" />
+        <MatrixColumn Expression="[Rows.C]" Sort="None" />
+        <MatrixColumn Expression="[Rows.L]" Sort="None" />
+        <MatrixCell Expression="[Rows.V]" AggregateFunction="Sum" />
+      </MatrixObject>
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

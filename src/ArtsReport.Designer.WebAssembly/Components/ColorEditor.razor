@@ -1,0 +1,48 @@
+<div class="color-editor" title="@Hint">
+    <span>@Label</span>
+    <div class="color-editor-inputs @(string.IsNullOrWhiteSpace(Value) ? "is-unset" : null)">
+        <input type="color" class="color-swatch" aria-label="@($"选择{Label}")" title="@($"点击选择{Label}")"
+               value="@PickerValue" disabled="@Disabled" @onchange="PickAsync" />
+        <input type="text" aria-label="@($"{Label}色值")" value="@Value" placeholder="@Placeholder"
+               spellcheck="false" disabled="@Disabled" @onchange="Changed" />
+    </div>
+</div>
+
+@code {
+    /// <summary>属性名称，同步用于两个输入控件的无障碍标签。</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+
+    /// <summary>模板颜色原值。显示取色器时不转换或覆盖继承、命名颜色等原值。</summary>
+    [Parameter] public string? Value { get; set; }
+
+    /// <summary>原属性的提交入口，沿用其校验、清空和撤销规则。</summary>
+    [Parameter, EditorRequired] public EventCallback<ChangeEventArgs> Changed { get; set; }
+
+    /// <summary>为空时的输入提示。</summary>
+    [Parameter] public string Placeholder { get; set; } = "继承";
+
+    /// <summary>是否禁止编辑。</summary>
+    [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>属性的额外说明。</summary>
+    [Parameter] public string? Hint { get; set; }
+
+    private string Hex => Value?.Trim() is { } text && text.StartsWith('#') && text.Skip(1).All(Uri.IsHexDigit)
+        ? text[1..] : string.Empty;
+
+    // 原生取色器只接受六位 RGB。模板中的八位色值按 AARRGGBB 处理。
+    private string PickerValue => Hex switch
+    {
+        { Length: 8 } hex => "#" + hex[2..],
+        { Length: 6 } hex => "#" + hex,
+        { Length: 3 } hex => $"#{hex[0]}{hex[0]}{hex[1]}{hex[1]}{hex[2]}{hex[2]}",
+        _ => "#000000"
+    };
+
+    private Task PickAsync(ChangeEventArgs args)
+    {
+        if (Disabled || args.Value is not string rgb) return Task.CompletedTask;
+        string value = Hex is { Length: 8 } hex ? $"#{hex[..2]}{rgb[1..]}" : rgb;
+        return Changed.InvokeAsync(new ChangeEventArgs { Value = value.ToUpperInvariant() });
+    }
+}

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="字典降级诊断负例">
+  <Dictionary>
+    <Total Name="SalesTotal" Expression="[Orders.Amount]" />
+    <CubeDataSource Name="Cube1" />
+    <Parameter Name="Filters">
+      <Parameter Name="Year" DataType="System.Int32" Value="2026" />
+    </Parameter>
+  </Dictionary>
+  <ReportPage Name="Page1" />
+</Report>

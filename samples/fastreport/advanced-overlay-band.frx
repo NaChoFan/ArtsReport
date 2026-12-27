@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="OverlayBand 回归">
+  <Dictionary />
+  <ReportPage Name="Page1" PaperWidth="100" PaperHeight="60" LeftMargin="5" RightMargin="5" TopMargin="5" BottomMargin="5">
+    <OverlayBand Name="Overlay1" Height="189">
+      <TextObject Name="Watermark" Left="18.9" Top="56.7" Width="226.8" Height="37.8" Text="CONFIDENTIAL [Page#]" TextFill="Solid #D9D9D9" Font="Arial, 18pt, style=Bold" />
+    </OverlayBand>
+    <DataBand Name="Data1" Height="37.8" RowCount="12">
+      <TextObject Name="RowText" Left="0" Top="0" Width="151.2" Height="18.9" Text="正文记录" />
+    </DataBand>
+  </ReportPage>
+</Report>

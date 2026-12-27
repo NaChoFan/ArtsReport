@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="普通表跨页合并格正文接续">
+  <ReportPage Name="Page1" PaperWidth="30" PaperHeight="100" LeftMargin="0" RightMargin="0" TopMargin="0" BottomMargin="0">
+    <DataBand Name="Data1" Height="151.2">
+      <TableObject Name="Merged" Width="226.8" Height="151.2" CanBreak="true" FixedRows="0" FixedColumns="0" RepeatHeaders="false" Layout="AcrossThenDown" Font="Arial, 10pt">
+        <TableColumn Width="113.4"/><TableColumn Width="113.4"/>
+        <TableRow Height="37.8"><TableCell Text="Span-A&#10;Span-B&#10;Span-C&#10;Span-D&#10;Span-E&#10;Span-F&#10;Span-G&#10;Span-H&#10;Span-I&#10;Span-J" RowSpan="4" CanBreak="true" WordWrap="false"/><TableCell Text="R0"/></TableRow>
+        <TableRow Height="37.8"><TableCell Text="覆盖格1"/><TableCell Text="R1"/></TableRow>
+        <TableRow Height="37.8" PageBreak="true"><TableCell Text="覆盖格2"/><TableCell Text="R2"/></TableRow>
+        <TableRow Height="37.8"><TableCell Text="覆盖格3"/><TableCell Text="R3"/></TableRow>
+      </TableObject>
+    </DataBand>
+  </ReportPage>
+</Report>

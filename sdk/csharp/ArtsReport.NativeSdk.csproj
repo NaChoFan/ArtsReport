@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>ArtsReport Native C ABI 的 C# P/Invoke SDK。</Description>
+    <PackageId>ArtsReport.NativeSdk</PackageId>
+    <RootNamespace>ArtsReport.NativeSdk</RootNamespace>
+    <AssemblyName>ArtsReport.NativeSdk</AssemblyName>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+</Project>

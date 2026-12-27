@@ -1,0 +1,103 @@
+@using Microsoft.AspNetCore.Components.Forms
+@using ArtsReport.Layout.Maps
+@inject DesignerState State
+
+<section class="map-editor">
+    <strong>地图图层</strong>
+    <label>分析数据源
+        <select value="@Map.DataSourceName" @onchange="e => Change(m => m.DataSourceName = e.Value?.ToString())">
+            <option value="">使用图形自带数据</option>
+            @foreach (var source in State.Report.DataSources.Where(x => x.Enabled)) { <option value="@source.Name">@source.Name</option> }
+        </select>
+    </label>
+    <label>加载本地地图
+        <InputFile @key="_revision" accept=".geojson,.json,.shp,.dbf" multiple OnChange="ReadAsync" aria-label="加载本地地图" />
+    </label>
+    <small>选择 GeoJSON 或同时选中同名 SHP 和 DBF。坐标为 WGS84 经纬度，文字编码为 UTF-8。</small>
+    @if (!string.IsNullOrWhiteSpace(Map.GeoJson))
+    {
+        <label>空间键<input value="@Map.SpatialColumn" @onchange="e => Change(m => m.SpatialColumn = e.Value?.ToString() ?? string.Empty)" /></label>
+        <label>图形名称列<input value="@Map.LabelColumn" @onchange="e => Change(m => m.LabelColumn = e.Value?.ToString() ?? string.Empty)" /></label>
+        <button type="button" @onclick="() => _message = State.ReplaceMapLayer(Map, string.Empty)">移除图形，改用经纬度点图</button>
+    }
+    else
+    {
+        <label>经度字段<input value="@Map.LongitudeField" @onchange="e => Change(m => m.LongitudeField = e.Value?.ToString() ?? string.Empty)" /></label>
+        <label>纬度字段<input value="@Map.LatitudeField" @onchange="e => Change(m => m.LatitudeField = e.Value?.ToString() ?? string.Empty)" /></label>
+    }
+    @if (!string.IsNullOrWhiteSpace(Map.DataSourceName))
+    {
+        <label>名称或关联字段<input value="@Map.KeyField" @onchange="e => Change(m => m.KeyField = e.Value?.ToString() ?? string.Empty)" /></label>
+        @if (!string.IsNullOrWhiteSpace(Map.GeoJson))
+        {
+            <label>聚合函数<select value="@Map.Aggregate" @onchange="AggregateChanged">
+                <option value="Sum">求和</option><option value="Avg">平均</option><option value="Count">计数</option>
+                <option value="CountDistinct">去重计数</option><option value="Min">最小值</option><option value="Max">最大值</option>
+            </select></label>
+        }
+    }
+    <label>数值字段<input value="@Map.ValueField" @onchange="e => Change(m => m.ValueField = e.Value?.ToString() ?? string.Empty)" /></label>
+    <label>低值色<input type="color" value="@Map.LowColor" @onchange="e => Change(m => m.LowColor = e.Value!.ToString()!)" /></label>
+    <label>高值色<input type="color" value="@Map.HighColor" @onchange="e => Change(m => m.HighColor = e.Value!.ToString()!)" /></label>
+    <label><input type="checkbox" checked="@Map.ShowLabels" @onchange="e => Change(m => m.ShowLabels = e.Value is true)" /> 地区名称</label>
+    <label><input type="checkbox" checked="@Map.ShowValues" @onchange="e => Change(m => m.ShowValues = e.Value is true)" /> 分析值</label>
+    <label><input type="checkbox" checked="@Map.ShowLegend" @onchange="e => Change(m => m.ShowLegend = e.Value is true)" /> 图例</label>
+    <label><input type="checkbox" checked="@Map.Mercator" @onchange="e => Change(m => m.Mercator = e.Value is true)" /> 墨卡托投影</label>
+    @if (!string.IsNullOrEmpty(_message)) { <p role="alert">@_message</p> }
+</section>
+
+@code {
+    /// <summary>属性面板当前编辑的地图对象，切换文档后旧选择不能提交。</summary>
+    [Parameter, EditorRequired] public MapObject Map { get; set; } = default!;
+    private int _revision;
+    private string? _message;
+
+    /// <summary>转交给状态层生成撤销步骤。</summary>
+    private void Change(Action<MapObject> change) => State.EditMap(Map, change);
+
+    /// <summary>仅接受已定义的分析函数。</summary>
+    private void AggregateChanged(ChangeEventArgs e)
+    {
+        if (Enum.TryParse<ReportTotalKind>(e.Value?.ToString(), out var kind) && Enum.IsDefined(kind))
+            Change(m => m.Aggregate = kind);
+    }
+
+    /// <summary>读取用户显式提供的输入；解析、校验完成前保持原地图不变。</summary>
+    private async Task ReadAsync(InputFileChangeEventArgs e)
+    {
+        var map = Map;
+        try
+        {
+            if (e.FileCount is < 1 or > 2) throw new InvalidDataException("请选择一个 GeoJSON 文件，或一组 SHP 和 DBF。");
+            var files = e.GetMultipleFiles(2);
+            string json;
+            if (files.Count == 1 && Path.GetExtension(files[0].Name).ToLowerInvariant() is ".json" or ".geojson")
+                json = new System.Text.UTF8Encoding(false, true).GetString(await BytesAsync(files[0])).TrimStart('\uFEFF');
+            else
+            {
+                var shp = files.FirstOrDefault(f => f.Name.EndsWith(".shp", StringComparison.OrdinalIgnoreCase));
+                var dbf = files.FirstOrDefault(f => f.Name.EndsWith(".dbf", StringComparison.OrdinalIgnoreCase));
+                if (shp is null || files.Count == 2 && (dbf is null ||
+                    !string.Equals(Path.GetFileNameWithoutExtension(shp.Name), Path.GetFileNameWithoutExtension(dbf.Name), StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidDataException("请检查地图文件类型，SHP 和 DBF 需要同名。");
+                json = ShapefileImporter.ToGeoJson(await BytesAsync(shp), dbf is null ? ReadOnlyMemory<byte>.Empty : await BytesAsync(dbf));
+            }
+            if (string.IsNullOrWhiteSpace(json)) throw new InvalidDataException("地图文件不能为空。");
+            _message = State.ReplaceMapLayer(map, json);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.DecoderFallbackException or JSException)
+        {
+            _message = ex.Message;
+        }
+        finally { _revision++; }
+    }
+
+    /// <summary>单个文件最多 8 MiB，读取范围限于浏览器传入的文件句柄。</summary>
+    private static async Task<byte[]> BytesAsync(IBrowserFile file)
+    {
+        await using var input = file.OpenReadStream(8 * 1024 * 1024);
+        using MemoryStream output = new();
+        await input.CopyToAsync(output);
+        return output.ToArray();
+    }
+}

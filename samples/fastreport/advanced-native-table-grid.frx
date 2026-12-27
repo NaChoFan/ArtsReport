@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 人工回归样本：按原生逐物理列存储结构构造，不是官方商业模板。覆盖表达式不得执行。 -->
+<Report><ReportPage Name="Page1"><ReportTitleBand Name="Title1" Height="113.4">
+  <TableObject Name="NativeGrid" Width="226.8" Height="113.4">
+    <TableColumn Width="75.6"/><TableColumn Width="75.6"/><TableColumn Width="75.6"/>
+    <TableRow Height="37.8"><TableCell Text="wide" ColSpan="2"/><TableCell Text="[Fields.Hidden]" Fill.Color="Red"/><TableCell Text="vertical" RowSpan="3"/></TableRow>
+    <TableRow Height="37.8"><TableCell Text="a"/><TableCell Text="b"/><TableCell Text="covered2"/></TableRow>
+    <TableRow Height="37.8"><TableCell Text="c"/><TableCell Text="d"/><TableCell Text="covered3"/></TableRow>
+  </TableObject>
+</ReportTitleBand></ReportPage></Report>

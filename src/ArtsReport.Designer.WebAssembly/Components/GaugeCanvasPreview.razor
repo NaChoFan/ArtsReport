@@ -1,0 +1,51 @@
+@if (_parts is null)
+{
+    <small>请检查量程</small>
+}
+else
+{
+    <svg width="100%" height="100%" viewBox="@FormattableString.Invariant($"0 0 {Gauge.Width} {Gauge.Height}")" preserveAspectRatio="none" role="img" aria-label="仪表预览">
+        @foreach (var part in _parts.Components.OfType<ShapeObject>())
+        {
+            string paint = DesignerComponentVisualBuilder.NormalizeColor(part.StrokeColor, "#176B9F");
+            <svg x="@Number(part.Left)" y="@Number(part.Top)" width="@Number(part.Width)" height="@Number(part.Height)" viewBox="0 0 100 100" preserveAspectRatio="none">
+                @switch (part.Kind)
+                {
+                    case ShapeKind.Polyline:
+                        <polyline points="@ShapeGeometry.ToSvgPoints(part.Points)" stroke="@paint" stroke-width="1.5" fill="none" />
+                        break;
+                    case ShapeKind.Polygon:
+                        <polygon points="@ShapeGeometry.ToSvgPoints(part.Points)" fill="@paint" />
+                        break;
+                    case ShapeKind.Ellipse:
+                        <circle cx="50" cy="50" r="50" fill="@paint" />
+                        break;
+                    case ShapeKind.Triangle:
+                        <polygon points="0,100 50,0 100,100" fill="@paint" />
+                        break;
+                    default:
+                        <rect width="100" height="100" fill="@paint" />
+                        break;
+                }
+            </svg>
+        }
+        <text x="50%" y="94%" text-anchor="middle" fill="@DesignerComponentVisualBuilder.NormalizeColor(Gauge.AccentColor, "#176B9F")" font-size="@Number(Gauge.Height * .18)">@(string.IsNullOrWhiteSpace(Gauge.Expression) ? Gauge.Value.ToString("0.##", CultureInfo.InvariantCulture) : "F5 预览")</text>
+    </svg>
+}
+
+@code {
+    /// <summary>设计期仅预览静态读数，不执行模板数据表达式。</summary>
+    [Parameter, EditorRequired] public GaugeObject Gauge { get; set; } = default!;
+
+    private ContainerObject? _parts;
+
+    /// <summary>重新生成与布局共用的刻度和指针，允许用户暂时输入无效量程。</summary>
+    protected override void OnParametersSet()
+    {
+        try { _parts = GaugeGeometry.Create(Gauge, Gauge.Value); }
+        catch (ReportLayoutException) { _parts = null; }
+    }
+
+    /// <summary>保证 SVG 坐标在任何语言环境都使用小数点。</summary>
+    private static string Number(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
+}

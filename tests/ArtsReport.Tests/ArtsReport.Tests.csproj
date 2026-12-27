@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\sdk\csharp\ArtsReport.NativeSdk.csproj" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
+    <PackageReference Include="DocumentFormat.OpenXml" Version="3.3.0" PrivateAssets="all" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="8.0.2" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.7" PrivateAssets="all" />
+    <PackageReference Include="xunit" Version="2.5.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\samples\fastreport\*.frx" Link="Samples\FastReport\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\samples\fastreport\*.fpx" Link="Samples\FastReport\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\samples\templates\*.*" Link="samples\templates\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ArtsReport.Core\ArtsReport.Core.csproj" />
+    <ProjectReference Include="..\..\src\ArtsReport.Integration\ArtsReport.Integration.csproj" />
+    <ProjectReference Include="..\..\src\ArtsReport.Serialization\ArtsReport.Serialization.csproj" />
+    <ProjectReference Include="..\..\src\ArtsReport.Compatibility.FastReport\ArtsReport.Compatibility.FastReport.csproj" />
+    <ProjectReference Include="..\..\src\ArtsReport.Data\ArtsReport.Data.csproj" />
+    <ProjectReference Include="..\..\src\ArtsReport.Data.Providers\ArtsReport.Data.Providers.csproj" />
+    <ProjectReference Include="..\..\src\ArtsReport.Layout\ArtsReport.Layout.csproj" />
+    <ProjectReference Include="..\..\src\ArtsReport.Viewer.Web\ArtsReport.Viewer.Web.csproj" />
+    <ProjectReference Include="..\..\src\ArtsReport.Imaging\ArtsReport.Imaging.csproj" />
+    <ProjectReference Include="..\..\src\ArtsReport.Rendering\ArtsReport.Rendering.csproj" />
+    <ProjectReference Include="..\..\src\ArtsReport.Export.Pdf\ArtsReport.Export.Pdf.csproj" />
+    <ProjectReference Include="..\..\src\ArtsReport.Export.Excel\ArtsReport.Export.Excel.csproj" />
+    <ProjectReference Include="..\..\src\ArtsReport.Export.Word\ArtsReport.Export.Word.csproj" />
+    <ProjectReference Include="..\..\src\ArtsReport.Scripting\ArtsReport.Scripting.csproj" />
+    <ProjectReference Include="..\..\src\ArtsReport.Designer.WebAssembly\ArtsReport.Designer.WebAssembly.csproj" />
+    <ProjectReference Include="..\..\src\ArtsReport.Desktop\ArtsReport.Desktop.csproj" />
+    <ProjectReference Include="..\..\src\ArtsReport.Application\ArtsReport.Application.csproj" />
+    <ProjectReference Include="..\..\src\ArtsReport.Printing.Platform\ArtsReport.Printing.Platform.csproj" />
+    <ProjectReference Include="..\..\src\ArtsReport.Printing.Native\ArtsReport.Printing.Native.csproj" />
+    <ProjectReference Include="..\..\src\ArtsReport.Export.Common\ArtsReport.Export.Common.csproj" />
+  </ItemGroup>
+
+</Project>

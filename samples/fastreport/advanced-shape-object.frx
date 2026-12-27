@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Created="09/01/2026 10:00:00" ReportInfo.Modified="09/01/2026 10:00:00">
+  <ReportPage Name="Page1" PaperWidth="210" PaperHeight="297">
+    <DataBand Name="Data1" Width="718.2" Height="151.2">
+      <ShapeObject Name="RoundCard" Left="18.9" Top="18.9" Width="151.2" Height="75.6" Shape="RoundRectangle" Fill="#eaf2ff" Border.Color="#2459a9" Border.Width="2" />
+      <ShapeObject Name="TriangleBadge" Left="207.9" Top="18.9" Width="113.4" Height="75.6" Shape="Triangle" Fill="#fff1cc" Border.Color="#9a6700" Border.Width="1.5" />
+      <ShapeObject Name="DiamondBadge" Left="359.1" Top="18.9" Width="113.4" Height="75.6" Shape="Diamond" Fill="#f3e8ff" Border.Color="#6f42c1" Border.Width="2.5" />
+      <ShapeObject Name="EllipseBadge" Left="510.3" Top="18.9" Width="113.4" Height="75.6" Shape="Ellipse" Fill="#dafbe1" Border.Color="#1a7f37" Border.Width="1" />
+    </DataBand>
+  </ReportPage>
+</Report>

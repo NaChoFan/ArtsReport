@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="ContainerObject 回归">
+  <Dictionary />
+  <ReportPage Name="Page1" PaperWidth="120" PaperHeight="80" LeftMargin="5" RightMargin="5" TopMargin="5" BottomMargin="5">
+    <DataBand Name="Data1" Height="151.2">
+      <ContainerObject Name="Card" Left="37.8" Top="18.9" Width="302.4" Height="75.6" CanGrow="true" Fill="Solid #F5F5F5" Border.Lines="All">
+        <TextObject Name="CardTitle" Left="7.56" Top="7.56" Width="151.2" Height="18.9" Text="容器标题" Font="Arial, 12pt, style=Bold" />
+        <ContainerObject Name="Inner" Left="37.8" Top="37.8" Width="189" Height="37.8" Fill="Solid #FFFFFF" Border.Lines="All">
+          <TextObject Name="InnerText" Left="11.34" Top="7.56" Width="113.4" Height="18.9" Text="嵌套内容" />
+        </ContainerObject>
+        <TextObject Name="GrowingBottom" Left="7.56" Top="83.16" Width="151.2" Height="18.9" Text="触发容器增长" />
+      </ContainerObject>
+    </DataBand>
+  </ReportPage>
+</Report>

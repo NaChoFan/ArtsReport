@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<preparedreport ReportInfo.Name="FPX脱敏结构夹具">
+  <pages>
+    <p1 PaperHeight="210">
+      <b1 Top="12" Height="22">
+        <t1 Text="已计算金额37.5" />
+        <t1 Text="" />
+      </b1>
+    </p1>
+    <p1><b1 Top="15"><t1 Text="第二页固定内容" /></b1></p1>
+  </pages>
+  <sourcepages>
+    <ReportPage Name="OriginalPage" PaperWidth="210" PaperHeight="297">
+      <DataBand Name="Rows" Height="18" DataSource="Items">
+        <TextObject Name="Amount" Left="4" Width="90" Font="Arial, 10pt" Text="[Items.Amount]" />
+        <TextObject Name="NotPrinted" Text="不能自动复制到运行页" />
+      </DataBand>
+    </ReportPage>
+  </sourcepages>
+  <dictionary>
+    <p1 name="Page0" />
+    <b1 name="Page0.Rows" />
+    <t1 name="Page0.Amount" />
+  </dictionary>
+  <bookmarks><item Text="脱敏书签" /></bookmarks>
+  <outline><item Text="脱敏目录" /></outline>
+  <blobstore><item Payload="AAECAw==" /></blobstore>
+</preparedreport>

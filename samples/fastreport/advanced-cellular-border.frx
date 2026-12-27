@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="分格字独立边框颜色与线宽回归">
+  <ReportPage Name="Page1" PaperWidth="100" PaperHeight="80" LeftMargin="5" RightMargin="5" TopMargin="5" BottomMargin="5">
+    <ReportTitleBand Name="Title1" Height="37.8">
+      <CellularTextObject Name="ColoredGrid" Width="60.48" Height="30.24" Text="A" CellWidth="30.24" CellHeight="30.24"
+        Font="Arial, 10pt" TextFill="Solid #0000FF" Fill="Solid #F0F0F0"
+        Border.Lines="None" Border.Color="#FF0000" Border.Width="2.5" />
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report>
+  <ReportPage Name="Paper" PaperWidth="60" PaperHeight="50" LeftMargin="5" TopMargin="5" RightMargin="5" BottomMargin="5">
+    <ReportTitleBand Name="Title" Height="132.3">
+      <TextObject Name="Heading" Width="94.5" Height="18.9" Text="核 对 单" HorzAlign="Center"
+                  Font="宋体, 14pt, style=Bold, Underline" TextFill.Color="#0000FF"/>
+      <TextObject Name="Lines" Top="28.35" Width="151.2" Height="75.6" Text="AA  BB&#10;&#10;M"
+                  HorzAlign="Right" Font="Arial, 12pt, style=Underline"/>
+      <TextObject Name="Plain" Top="103.95" Width="151.2" Height="28.35" Text="AA  BB"
+                  Font="Arial, 12pt, style=Bold" WordWrap="false"/>
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

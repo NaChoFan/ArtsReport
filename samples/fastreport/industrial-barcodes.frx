@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ScriptLanguage="CSharp">
+  <ReportPage Name="Industrial" PaperWidth="210" PaperHeight="297">
+    <ReportTitleBand Name="Codes" Width="718.2" Height="620">
+      <BarcodeObject Name="Batch" Barcode="Datamatrix" Barcode.SymbolSize="Size8x32" Text="AB20261226" Width="320" Height="80" ShowText="false" />
+      <BarcodeObject Name="Trace" Barcode="GS1 Datamatrix" Barcode.SymbolSize="Size12x36" Text="(01)09506000134352(10)LOT7(21)SN1" Top="120" Width="360" Height="120" ShowText="false" />
+      <BarcodeObject Name="Retail" Barcode="GS1 DataBar Omnidirectional" Text="09506000134352" Top="280" Width="384" Height="150" ShowText="false" />
+      <BarcodeObject Name="Order" Barcode="PDF417" Barcode.Columns="4" Barcode.Rows="9" Barcode.ErrorCorrection="Level2" Barcode.CodePage="65001" Text="订单 AR-2026-001" Top="470" Width="548" Height="108" ShowText="false" />
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

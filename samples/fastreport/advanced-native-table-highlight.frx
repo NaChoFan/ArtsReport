@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 构造的普通表格原生Highlight回归样本，不冒称完整商业模板。 -->
+<Report ReportInfo.Name="普通表格条件样式">
+  <ReportPage Name="Page1">
+    <DataBand Name="Data1" DataSource="Rows" Height="37.8">
+      <TableObject Name="Table1" Width="151.2" Height="37.8">
+        <TableColumn Name="Column1" Width="151.2" />
+        <TableRow Name="Row1" Height="37.8">
+          <TableCell Name="AmountCell" Text="[Rows.Amount]" Font="Segoe UI, 12pt, style=Bold">
+            <Highlight>
+              <Condition Expression="[Rows.Amount] &gt; 2" ApplyTextFill="false" ApplyFill="true" Fill="Gainsboro" />
+              <Condition Expression="[Rows.Amount] &gt; 2" ApplyFont="true" Font="Calibri, 14pt, style=Italic" ApplyBorder="true" Border.Lines="All" Border.Color="Blue" Border.Width="2" />
+            </Highlight>
+          </TableCell>
+        </TableRow>
+      </TableObject>
+    </DataBand>
+  </ReportPage>
+</Report>

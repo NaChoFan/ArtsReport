@@ -1,0 +1,81 @@
+@using ArtsReport.Data.Greenplum
+@using ArtsReport.Designer.WebAssembly.State.Queries
+@inject DesignerState State
+
+<details class="data-source-editor">
+    <summary>Greenplum 查询构造器</summary>
+    <p>只生成单表查询，不连接数据库。实际取数由宿主授权。</p>
+    <div class="property-grid">
+        <label>连接名<input @bind="_draft.Connection" /></label>
+        <label>数据源名<input @bind="_draft.Source" /></label>
+        <label>数据库<input @bind="_draft.Database" /></label>
+        <label>架构<input @bind="_draft.Schema" /></label>
+        <label>表名<input @bind="_draft.Table" /></label>
+        <label>最多行数<input type="number" min="1" max="1000" @bind="_draft.Limit" /></label>
+    </div>
+    @foreach (var column in _draft.Columns)
+    {
+        <section class="data-source-editor" @key="column">
+            <div class="table-row-header">
+                <label><input type="checkbox" @bind="column.Selected" /> 输出此列</label>
+                <button type="button" @onclick="() => _draft.Columns.Remove(column)">移除</button>
+            </div>
+            <div class="property-grid">
+                <label>列名<input @bind="column.Name" /></label>
+                <label>类型<select @bind="column.Type">
+                    @foreach (var type in GreenplumQueryBuilder.AllowedTypes)
+                    {
+                        <option value="@type">@type</option>
+                    }
+                </select></label>
+                <label>条件<select @bind="column.Comparison">
+                    <option value="">不限</option>
+                    <option value="Equal">等于</option><option value="NotEqual">不等于</option>
+                    <option value="LessThan">小于</option><option value="LessThanOrEqual">小于等于</option>
+                    <option value="GreaterThan">大于</option><option value="GreaterThanOrEqual">大于等于</option>
+                    <option value="IsNull">为空</option><option value="IsNotNull">非空</option>
+                </select></label>
+                @if (column.NeedsParameter)
+                {
+                    <label>参数名<input @bind="column.Parameter" placeholder="OrderId" /></label>
+                }
+            </div>
+        </section>
+    }
+    <button type="button" @onclick="() => _draft.Columns.Add(new())">添加列</button>
+    <div class="property-grid">
+        <label>排序列<select @bind="_draft.OrderBy">
+            <option value="">不排序</option>
+            @foreach (var column in _draft.Columns)
+            {
+                <option value="@column.Name">@column.Name</option>
+            }
+        </select></label>
+        <label><input type="checkbox" @bind="_draft.Descending" disabled="@string.IsNullOrEmpty(_draft.OrderBy)" /> 降序</label>
+    </div>
+    @{ var query = _draft.Build(out var error); }
+    @if (query is not null)
+    {
+        <label>SQL 预览<textarea readonly rows="4" value="@query.CommandText"></textarea></label>
+        <button type="button" disabled="@State.IsBusy" @onclick="Apply">生成数据源</button>
+    }
+    else
+    {
+        <p role="alert">@error</p>
+    }
+    @if (_message.Length > 0) { <p role="status">@_message</p> }
+</details>
+
+@code {
+    private readonly GreenplumQueryDraft _draft = new();
+    private string _message = "";
+
+    /// <summary>重新检查当前草稿并提交到设计器的一次撤销操作。</summary>
+    private void Apply()
+    {
+        var query = _draft.Build(out _message);
+        if (query is null) return;
+        _message = State.AddGreenplumQuery(query);
+        if (_message.Length == 0) _message = $"已生成数据源 {query.SourceName}。";
+    }
+}

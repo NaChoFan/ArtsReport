@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ReportInfo.Name="不等宽表格样本">
+  <ReportPage Name="Page1" PaperWidth="120" PaperHeight="80" LeftMargin="10" RightMargin="10" TopMargin="10" BottomMargin="10">
+    <DataBand Name="Data1" Height="75.5904" RowCount="1">
+      <TableObject Name="UnevenTable" Left="0" Top="0" Width="377.952" Height="60.47232" RepeatHeaders="true">
+        <TableColumn Name="CodeColumn" Width="75.5904" />
+        <TableColumn Name="NameColumn" Width="170.0784" />
+        <TableColumn Name="AmountColumn" Width="132.2832" />
+        <TableRow Height="30.23616">
+          <TableCell Text="编码" />
+          <TableCell Text="商品名称" />
+          <TableCell Text="金额" HorzAlign="Right" />
+        </TableRow>
+        <TableRow Height="30.23616">
+          <TableCell Text="A-001" />
+          <TableCell Text="测试商品" />
+          <TableCell Text="123.45" HorzAlign="Right" Format.Format="# ,##0.00" />
+        </TableRow>
+      </TableObject>
+    </DataBand>
+  </ReportPage>
+</Report>

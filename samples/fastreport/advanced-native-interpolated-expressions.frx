@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 合成原生FRX回归：普通文本与表格共用插值孔/静态文字规则，不宣称来自商业模板。 -->
+<Report>
+  <Dictionary>
+    <TableDataSource Name="Rows" ReferenceName="Rows">
+      <Column Name="N" DataType="System.Int32" />
+    </TableDataSource>
+  </Dictionary>
+  <ReportPage Name="Page1">
+    <DataBand Name="Data1" DataSource="Rows" Height="75.6">
+      <TextObject Name="Value1" Width="600" Height="37.8" Text="值：[$&quot;字面[Rows.Keep] {[Rows.N]:D2}&quot;]|[Rows.N]">
+        <Formats><GeneralFormat /><NumberFormat UseLocale="false" DecimalDigits="2" DecimalSeparator="." /></Formats>
+      </TextObject>
+      <TableObject Name="Table1" Top="37.8" Width="600" Height="37.8">
+        <TableColumn Width="600" />
+        <TableRow Height="37.8">
+          <TableCell Name="Cell1" Text="值：[$&quot;字面[Rows.Keep] {[Rows.N]:D2}&quot;]|[Rows.N]">
+            <Formats><GeneralFormat /><NumberFormat UseLocale="false" DecimalDigits="2" DecimalSeparator="." /></Formats>
+          </TableCell>
+        </TableRow>
+      </TableObject>
+    </DataBand>
+  </ReportPage>
+</Report>

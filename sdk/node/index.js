@@ -1,0 +1,107 @@
+const ffi = require("ffi-napi");
+const ref = require("ref-napi");
+
+const FA_SUCCESS = 0;
+const FA_BUFFER_TOO_SMALL = 3;
+
+class NativeCallError extends Error {
+  constructor(resultCode, message) {
+    super(message);
+    this.name = "NativeCallError";
+    this.resultCode = resultCode;
+  }
+}
+
+class ArtsReportNativeClient {
+  constructor(libraryPath) {
+    this.library = ffi.Library(libraryPath || defaultLibraryName(), {
+      fa_get_printers: ["int", ["char *", "int"]],
+      fa_print_pdf: ["int", ["string", "string", "string"]],
+      fa_render_preview_html: ["int", ["string", "string", "string", "string"]],
+      fa_export_pdf: ["int", ["string", "string", "string", "string"]],
+      fa_last_error: ["int", ["char *", "int"]],
+    });
+  }
+
+  getPrintersJson() {
+    return this.#readWithBuffer((buffer, size) => this.library.fa_get_printers(buffer, size));
+  }
+
+  printPdf(pdfPath, printerName = null, options = null) {
+    const result = this.library.fa_print_pdf(pdfPath, printerName, optionsToJson(options));
+    this.#throwIfFailed(result);
+  }
+
+  renderPreviewHtml(templateContent, dataJson, outputHtmlPath, options = null) {
+    const result = this.library.fa_render_preview_html(
+      templateContent,
+      dataJson,
+      outputHtmlPath,
+      optionsToJson(options)
+    );
+    this.#throwIfFailed(result);
+  }
+
+  exportPdf(templateContent, dataJson, outputPdfPath, options = null) {
+    const result = this.library.fa_export_pdf(
+      templateContent,
+      dataJson,
+      outputPdfPath,
+      optionsToJson(options)
+    );
+    this.#throwIfFailed(result);
+  }
+
+  lastError() {
+    return this.#readWithBuffer((buffer, size) => this.library.fa_last_error(buffer, size));
+  }
+
+  #readWithBuffer(action) {
+    let size = 4096;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const buffer = Buffer.alloc(size);
+      const result = action(buffer, size);
+      if (result === FA_SUCCESS) {
+        return ref.readCString(buffer, 0);
+      }
+      if (result !== FA_BUFFER_TOO_SMALL) {
+        this.#throwIfFailed(result);
+      }
+      size *= 2;
+    }
+    this.#throwIfFailed(FA_BUFFER_TOO_SMALL);
+    return "";
+  }
+
+  #throwIfFailed(result) {
+    if (result === FA_SUCCESS) {
+      return;
+    }
+    const message = this.lastError() || `Native 调用失败，错误码：${result}。`;
+    throw new NativeCallError(result, message);
+  }
+}
+
+function defaultLibraryName() {
+  if (process.platform === "win32") {
+    return "ArtsReportPrint.dll";
+  }
+  if (process.platform === "darwin") {
+    return "libArtsReportPrint.dylib";
+  }
+  return "libArtsReportPrint.so";
+}
+
+function optionsToJson(options) {
+  if (options === null || options === undefined) {
+    return null;
+  }
+  return typeof options === "string" ? options : JSON.stringify(options);
+}
+
+module.exports = {
+  ArtsReportNativeClient,
+  NativeCallError,
+  FA_SUCCESS,
+  FA_BUFFER_TOO_SMALL,
+};

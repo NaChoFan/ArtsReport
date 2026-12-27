@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 原生单指标结构的百分比回归样本；不代表商业Matrix百分比汇总计算已实现。 -->
+<Report><ReportPage Name="Page1"><ReportTitleBand Name="Title" Height="100">
+  <MatrixObject Name="NativePercent" DataSource="Rows" Width="226.8" Height="56.7" AutoSize="false">
+    <MatrixRows><Header Expression="[Rows.R]" Totals="false"/></MatrixRows>
+    <MatrixColumns><Header Expression="[Rows.C]" Totals="false"/></MatrixColumns>
+    <MatrixCells><Cell Expression="[Rows.V]" Function="Sum"/></MatrixCells>
+    <TableColumn Name="Header" Width="113.4" AutoSize="false"/>
+    <TableColumn Name="Detail" Width="113.4" AutoSize="false"/>
+    <TableRow Name="Heading" Height="22.68" AutoSize="false">
+      <TableCell Text="Category"/><TableCell Text="[C]"/>
+    </TableRow>
+    <TableRow Name="Body" Height="34.02" AutoSize="false">
+      <TableCell Text="[R]"/>
+      <TableCell Text="[V]" Format="Percent" Format.UseLocale="false" Format.DecimalDigits="2" Format.DecimalSeparator="." Format.GroupSeparator="," Format.PercentSymbol="%" Format.PositivePattern="1" Format.NegativePattern="1" HorzAlign="Right"/>
+    </TableRow>
+  </MatrixObject>
+</ReportTitleBand></ReportPage></Report>

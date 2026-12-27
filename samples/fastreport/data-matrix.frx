@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report ScriptLanguage="CSharp">
+  <ReportPage Name="DataMatrixCodes" PaperWidth="210" PaperHeight="297">
+    <ReportTitleBand Name="Examples" Width="718.2" Height="180">
+      <BarcodeObject Name="SerialNumber" Barcode="Datamatrix" Text="123456" Width="140" Height="140" ShowText="false" />
+      <BarcodeObject Name="Batch" Barcode="Datamatrix" Text="批次 A20261226" Left="180" Width="140" Height="140" ShowText="false" />
+    </ReportTitleBand>
+  </ReportPage>
+</Report>

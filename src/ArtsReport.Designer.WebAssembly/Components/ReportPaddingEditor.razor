@@ -1,0 +1,64 @@
+<details class="data-source-editor" data-property-category="@(ForText ? "layout" : null)">
+    <summary>@(ForText ? "文本内留白（毫米）" : "单元格内留白（毫米）")</summary>
+    <label><input type="checkbox" checked="@(Value is not null)" @onchange="ToggleAsync" /> @(ForText ? "指定文本留白" : "指定单元格留白")</label>
+    @if (Value is not null)
+    {
+        <div class="property-grid">
+            <label>左<input type="number" min="0" step="any" value="@DesignerState.FormatMillimeters(Value.Left)" @onchange="args => EditAsync(args, nameof(ReportPadding.Left))" /></label>
+            <label>上<input type="number" min="0" step="any" value="@DesignerState.FormatMillimeters(Value.Top)" @onchange="args => EditAsync(args, nameof(ReportPadding.Top))" /></label>
+            <label>右<input type="number" min="0" step="any" value="@DesignerState.FormatMillimeters(Value.Right)" @onchange="args => EditAsync(args, nameof(ReportPadding.Right))" /></label>
+            <label>下<input type="number" min="0" step="any" value="@DesignerState.FormatMillimeters(Value.Bottom)" @onchange="args => EditAsync(args, nameof(ReportPadding.Bottom))" /></label>
+        </div>
+    }
+    @if (ForText)
+    {
+        <small>留白从文本框内扣除，影响对齐、换行和自动缩小。四边填零表示使用整个文本框。</small>
+    }
+    else
+    {
+        <small>未指定时沿用旧模板的留白。指定为零表示无留白。</small>
+    }
+    @if (_error is not null) { <small role="alert">@_error</small> }
+</details>
+
+@code {
+    private string? _error;
+    /// <summary>普通文本使用文本框提示。默认沿用表格单元格的说明和编辑方式。</summary>
+    [Parameter] public bool ForText { get; set; }
+    /// <summary>父模型只读留白；null表示未指定，编辑始终提交独立副本。</summary>
+    [Parameter] public ReportPadding? Value { get; set; }
+    /// <summary>将合法完整留白或null交给父级统一撤销事务。</summary>
+    [Parameter] public EventCallback<ReportPadding?> ValueChanged { get; set; }
+
+    /// <summary>启用时创建独立的四边留白，关闭时恢复未指定状态。</summary>
+    /// <param name="args">来自勾选框的布尔值。</param>
+    /// <returns>等待父级完成本次编辑的任务。</returns>
+    private async Task ToggleAsync(ChangeEventArgs args)
+    {
+        _error = null;
+        await ValueChanged.InvokeAsync(Convert.ToBoolean(args.Value) ? Value?.Clone() ?? new ReportPadding() : null);
+    }
+
+    /// <summary>按浏览器数值控件的格式读取毫米数，非法输入不修改父级模型。</summary>
+    /// <param name="args">使用小数点的数值字符串。</param>
+    /// <param name="edge">待更新的留白属性名，其他三边保留原精度。</param>
+    /// <returns>验证并提交完整副本的任务。</returns>
+    private async Task EditAsync(ChangeEventArgs args, string edge)
+    {
+        if (Value is null) return;
+        if (!double.TryParse(Convert.ToString(args.Value, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out double value) || !double.IsFinite(value) || value < 0)
+        { _error = "内留白必须为非负有限毫米值。"; return; }
+        var copy = Value.Clone();
+        switch (edge)
+        {
+            case nameof(ReportPadding.Left): copy.Left = value; break;
+            case nameof(ReportPadding.Top): copy.Top = value; break;
+            case nameof(ReportPadding.Right): copy.Right = value; break;
+            case nameof(ReportPadding.Bottom): copy.Bottom = value; break;
+            default: return;
+        }
+        if (!double.IsFinite(copy.Left + copy.Right) || !double.IsFinite(copy.Top + copy.Bottom))
+        { _error = "同一方向的留白总和超出有效范围。"; return; }
+        _error = null; await ValueChanged.InvokeAsync(copy);
+    }
+}

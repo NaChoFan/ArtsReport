@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 人工回归：两行固定表头和四行正文。25mm高页面每页显示2+2行；不是官方商业样本。 -->
+<Report><ReportPage PaperHeight="25" TopMargin="0" BottomMargin="0">
+<ReportTitleBand Height="151.2"><TableObject Name="Headers" Width="75.6" Height="151.2" FixedRows="2">
+<TableColumn Width="75.6"/>
+<TableRow Height="15.12"><TableCell Text="HeaderA"/></TableRow>
+<TableRow Height="15.12"><TableCell Text="HeaderB"/></TableRow>
+<TableRow Height="30.24"><TableCell Text="[Body1]"/></TableRow>
+<TableRow Height="30.24"><TableCell Text="[Body2]"/></TableRow>
+<TableRow Height="30.24"><TableCell Text="[Body3]"/></TableRow>
+<TableRow Height="30.24"><TableCell Text="[Body4]"/></TableRow>
+</TableObject></ReportTitleBand></ReportPage></Report>
