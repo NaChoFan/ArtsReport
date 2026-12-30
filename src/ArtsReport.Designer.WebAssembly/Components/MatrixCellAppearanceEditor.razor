@@ -8,7 +8,14 @@
         <label>字体<input value="@Cell.FontFamily" @onchange="args => CommitAsync(args, nameof(TableCell.FontFamily))" placeholder="留空继承" /></label>
         <label>字号(pt)<input type="number" min="0.1" step="0.5" value="@Cell.FontSize" @onchange="args => CommitAsync(args, nameof(TableCell.FontSize))" placeholder="留空继承" /></label>
         <ColorEditor Label="文字颜色" Value="@Cell.Foreground" Changed="args => CommitAsync(args, nameof(TableCell.Foreground))" Placeholder="#RRGGBB，留空继承" />
-        <ColorEditor Label="背景颜色" Value="@Cell.Background" Changed="args => CommitAsync(args, nameof(TableCell.Background))" Placeholder="#RRGGBB，留空继承" />
+        <ColorEditor Label="背景颜色" Value="@BaseColor" Changed="args => CommitAsync(args, nameof(TableCell.Background))" Placeholder="#RRGGBB，留空继承" />
+        <label><input type="checkbox" checked="@HasGlass" @onchange="e => ChangeGlassAsync(e.Value is true ? 0.25 : null)" /> 上半格玻璃高光</label>
+        @if (HasGlass)
+        {
+            <label>高光比例<input type="number" min="0" max="1" step="0.01" value="@GlassBlend" @onchange="ChangeBlendAsync" /></label>
+            <label><input type="checkbox" checked="@MatrixGlassFill.HasHatch(Cell.Background)" @onchange="ChangeHatchAsync" /> 叠加斜纹</label>
+            <small>使用六位背景色和白色文字。高光会覆盖上半格，比例越高越亮。</small>
+        }
         <label>粗体<select value="@Cell.Bold" @onchange="args => CommitAsync(args, nameof(TableCell.Bold))"><option value="">继承</option><option value="True">开启</option><option value="False">关闭</option></select></label>
         <label>斜体<select value="@Cell.Italic" @onchange="args => CommitAsync(args, nameof(TableCell.Italic))"><option value="">继承</option><option value="True">开启</option><option value="False">关闭</option></select></label>
         <label>水平对齐<select value="@Cell.HorizontalAlignment" @onchange="args => CommitAsync(args, nameof(TableCell.HorizontalAlignment))">@foreach (var alignment in Enum.GetValues<TextHorizontalAlignment>()) { <option value="@alignment">@alignment</option> }</select></label>
@@ -29,11 +36,72 @@
 
 @code {
     private string? _error;
+
+    /// <summary>获取当前角色是否已启用无斜纹高光。</summary>
+    private bool HasGlass => MatrixGlassFill.TryRead(Cell.Background, out _, out _);
+
+    /// <summary>获取颜色编辑器使用的纯色底层。无高光时仍支持继承和透明色。</summary>
+    private string? BaseColor => MatrixGlassFill.TryRead(Cell.Background, out var color, out _) ? color : Cell.Background;
+
+    /// <summary>读取混合量并按浏览器数字输入框使用的小数点格式输出。</summary>
+    private string GlassBlend => MatrixGlassFill.TryRead(Cell.Background, out _, out var value)
+        ? value.ToString("R", CultureInfo.InvariantCulture) : "";
+
+    /// <summary>更新高光比例，拒绝非数字或越界值，保留原有外观。</summary>
+    /// <param name="args">用户在数字框内输入的零到一的比例。</param>
+    /// <returns>更新成功时提交一个可撤销事务。</returns>
+    private Task ChangeBlendAsync(ChangeEventArgs args)
+    {
+        if (double.TryParse(Convert.ToString(args.Value), NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+            && double.IsFinite(value) && value is >= 0 and <= 1) return ChangeGlassAsync(value);
+        _error = "高光比例需要在 0 到 1 之间。";
+        return Task.CompletedTask;
+    }
+
+    /// <summary>开启高光时自动设置白字和缺省深灰底色，关闭时保留原底色，所有变更可一起撤销。</summary>
+    /// <param name="value">混合比例，空值表示移除高光。</param>
+    /// <returns>父级应用外观副本的任务。</returns>
+    private Task ChangeGlassAsync(double? value)
+    {
+        var copy = CopyRole();
+        _error = null;
+        copy.Background = BaseColor;
+        if (value is double blend)
+        {
+            var color = BaseColor ?? "#404040";
+            if (color.Length != 7 || color[0] != '#' || !color.Skip(1).All(Uri.IsHexDigit))
+            {
+                _error = "请先设置六位 RGB 背景色。";
+                return Task.CompletedTask;
+            }
+            copy.Foreground = "#ffffff";
+            copy.Background = MatrixGlassFill.HasHatch(Cell.Background) ? MatrixGlassFill.CreateHatched(color, blend) : MatrixGlassFill.Create(color, blend);
+        }
+        return CellChanged.InvokeAsync(copy);
+    }
+
+    /// <summary>只切换高光的斜纹选项，保留当前底色、比例和其他单元格设置。</summary>
+    private Task ChangeHatchAsync(ChangeEventArgs args)
+    {
+        if (!MatrixGlassFill.TryRead(Cell.Background, out var color, out var blend)) return Task.CompletedTask;
+        var copy = CopyRole();
+        copy.Background = args.Value is true ? MatrixGlassFill.CreateHatched(color, blend) : MatrixGlassFill.Create(color, blend);
+        return CellChanged.InvokeAsync(copy);
+    }
+
+    /// <summary>复制角色格的全部外观和身份。修改外观时保留原有标题图片，避免重置子对象。</summary>
+    /// <returns>独立的角色外观，图片列表只复制引用，不在此处修改图片。</returns>
+    private TableCell CopyRole()
+    {
+        TableCell copy = new() { Name = Cell.Name, ColumnSpan = Cell.ColumnSpan, RowSpan = Cell.RowSpan, Components = [.. Cell.Components] };
+        DesignerState.CopyTableCellContentAndStyle(Cell, copy);
+        return copy;
+    }
     /// <summary>留白副本通过同一父事务提交，保留正文、跨度、条件与数字格式。</summary>
     private async Task CommitPaddingAsync(ReportPadding? padding)
     {
-        TableCell copy = new() { ColumnSpan = Cell.ColumnSpan, RowSpan = Cell.RowSpan };
-        DesignerState.CopyTableCellContentAndStyle(Cell, copy); copy.Padding = padding?.Clone();
+        var copy = CopyRole();
+        copy.Padding = padding?.Clone();
         await CellChanged.InvokeAsync(copy);
     }
     /// <summary>当前列角色中文名称。</summary>
@@ -65,8 +133,7 @@
     /// <summary>条件列表替换通过完整单元格副本进入原父级事务，保留其他外观和格式。</summary>
     private async Task CommitConditionsAsync(List<ReportConditionalFormat> formats)
     {
-        TableCell copy = new() { ColumnSpan = Cell.ColumnSpan, RowSpan = Cell.RowSpan };
-        DesignerState.CopyTableCellContentAndStyle(Cell, copy);
+        var copy = CopyRole();
         copy.ConditionalFormats = formats.Select(DesignerState.CloneConditionalFormat).ToList();
         await CellChanged.InvokeAsync(copy);
     }
@@ -74,8 +141,7 @@
     /// <summary>合法原生格式通过单元格副本提交，保持字体/正文/跨度与独立Excel格式。</summary>
     private async Task CommitNumberFormatAsync(ReportNumberFormat? value)
     {
-        TableCell copy = new() { ColumnSpan = Cell.ColumnSpan, RowSpan = Cell.RowSpan };
-        DesignerState.CopyTableCellContentAndStyle(Cell, copy);
+        var copy = CopyRole();
         copy.NumberFormat = DesignerState.CloneNumberFormat(value);
         if (value is not null) copy.ValueFormat = null;
         await CellChanged.InvokeAsync(copy);
@@ -84,8 +150,7 @@
     /// <summary>值显示编辑提交独立单格副本；数字策略互斥，保留其他外观及Excel格式。</summary>
     private async Task CommitValueFormatAsync(ReportValueFormat? value)
     {
-        TableCell copy = new() { ColumnSpan = Cell.ColumnSpan, RowSpan = Cell.RowSpan };
-        DesignerState.CopyTableCellContentAndStyle(Cell, copy);
+        var copy = CopyRole();
         copy.ValueFormat = DesignerState.CloneValueFormat(value);
         if (value is not null) copy.NumberFormat = null;
         await CellChanged.InvokeAsync(copy);
@@ -96,8 +161,7 @@
     {
         string? text = Convert.ToString(args.Value)?.Trim();
         if (string.IsNullOrEmpty(text)) text = null;
-        TableCell copy = new() { ColumnSpan = Cell.ColumnSpan, RowSpan = Cell.RowSpan };
-        DesignerState.CopyTableCellContentAndStyle(Cell, copy);
+        var copy = CopyRole();
         _error = null;
         if (field is nameof(TableCell.FontSize) or nameof(TableCell.BorderWidth))
         {
@@ -114,7 +178,12 @@
         {
             if (text is not null && !System.Text.RegularExpressions.Regex.IsMatch(text, "^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"))
             { _error = "颜色请使用#RRGGBB或#AARRGGBB，留空继承。"; return; }
-            if (field == nameof(TableCell.Foreground)) copy.Foreground = text;
+            if (field == nameof(TableCell.Background) && MatrixGlassFill.TryRead(Cell.Background, out _, out var blend))
+            {
+                if (text is not { Length: 7 }) { _error = "请使用六位底色，或先取消玻璃高光。"; return; }
+                copy.Background = MatrixGlassFill.HasHatch(Cell.Background) ? MatrixGlassFill.CreateHatched(text, blend) : MatrixGlassFill.Create(text, blend);
+            }
+            else if (field == nameof(TableCell.Foreground)) copy.Foreground = text;
             else if (field == nameof(TableCell.Background)) copy.Background = text;
             else copy.BorderColor = text;
         }

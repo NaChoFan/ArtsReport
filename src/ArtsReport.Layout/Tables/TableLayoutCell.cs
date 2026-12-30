@@ -7,6 +7,21 @@ namespace ArtsReport.Layout;
 /// </summary>
 public sealed class TableLayoutCell
 {
+    /// <summary>获取或设置本次交互预览生成的矩阵命令标识。命令只在会话内有效，不能作为代码执行。</summary>
+    public string? PreviewTableCommand { get; set; }
+
+    /// <summary>矩阵趋势行按数据顺序保存的原始指标值，只在本次布局的最终尺寸确定后生成图形。</summary>
+    internal IReadOnlyList<double>? MatrixTrend { get; set; }
+
+    /// <summary>矩阵明细占其所在列总计的比率，最终尺寸确定后将其变为进度条。</summary>
+    internal double? MatrixProgress { get; set; }
+
+    /// <summary>获取或设置只供 HTML 预览处理明细跳转的 JSON 参数，不作为模板属性保存。</summary>
+    public string? MatrixDetailPayload { get; set; }
+
+    /// <summary>获取或设置 HTML 预览时鼠标悬停单元格的背景色，不改变纸面上的颜色。</summary>
+    public string? MatrixHoverBackground { get; set; }
+
     /// <summary>当前记录已求值的子对象，坐标相对本格。分页可共享只读快照，输出时按片段位置复制外壳。</summary>
     internal IReadOnlyList<LayoutComponent> Components { get; set; } = [];
 
@@ -41,7 +56,23 @@ public sealed class TableLayoutCell
     /// <summary>
     /// 获取或设置单元格文本。
     /// </summary>
-    public string Text { get; set; } = string.Empty;
+    public string Text
+    {
+        get => _text;
+        set
+        {
+            // 去重、续页拆分等操作替换正文后，不能继续显示原格的视觉行。
+            if (value != _text) MeasuredLines = null;
+            _text = value;
+        }
+    }
+    private string _text = string.Empty;
+
+    /// <summary>获取适应可打印宽度后按当前格实际字体冻结的视觉行。为空时由输出端按原有策略折行。</summary>
+    public IReadOnlyList<string>? MeasuredLines { get; internal set; }
+
+    /// <summary>获取冻结视觉行的基线间距，单位为毫米。只在有视觉行时使用。</summary>
+    public double MeasuredLineHeight { get; internal set; }
 
     /// <summary>
     /// 获取或设置列跨度。

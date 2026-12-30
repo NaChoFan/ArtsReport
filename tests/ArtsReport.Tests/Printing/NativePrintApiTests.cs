@@ -1,6 +1,8 @@
 using ArtsReport.Tests.Fixtures;
 using System.Runtime.InteropServices;
 using System.Text;
+using ArtsReport.Layout;
+using ArtsReport.Printing.Core;
 using ArtsReport.Printing.Native;
 using ArtsReport.Serialization;
 
@@ -11,6 +13,47 @@ namespace ArtsReport.Tests.Printing;
 /// </summary>
 public sealed class NativePrintApiTests
 {
+    /// <summary>只准备原生打印任务，验证独立参数、选项、模板和系统默认的优先级，以及打印条件与数据求值。</summary>
+    /// <param name="explicitPrinter">独立的打印机参数。</param>
+    /// <param name="optionsPrinter">选项 JSON 中的打印机。</param>
+    /// <param name="templatePrinter">报表默认打印机。</param>
+    /// <param name="expected">期望队列，空值由平台选择系统默认。</param>
+    [Theory]
+    [InlineData("指定", "选项", "模板", "指定")]
+    [InlineData("", "选项", "模板", "选项")]
+    [InlineData("", " ", "模板", "模板")]
+    [InlineData("", "", null, null)]
+    public async Task NativeReportPrintUsesFilteredLayout(string explicitPrinter, string optionsPrinter, string? templatePrinter, string? expected)
+    {
+        var report = ReportTestFactory.CreateInvoiceReport();
+        report.DefaultPrinterName = templatePrinter;
+        report.Pages[0].Bands[0].Components[0].Exportable = false;
+        report.Pages[0].Bands[^1].Components[0].Printable = false;
+        await using var stream = new MemoryStream();
+        await new ReportTemplateService().SaveAsync(stream, "native.artsreport.json", report);
+        using var template = NativeString.FromString(Encoding.UTF8.GetString(stream.ToArray()));
+        using var data = NativeString.FromString("[{\"Name\":\"原生条目\",\"Quantity\":3}]");
+        using var printer = NativeString.FromString(explicitPrinter);
+        using var options = NativeString.FromString($$$"""
+            {"templateFileName":"native.artsreport.json","dataSourceName":"Items","printerName":"{{{optionsPrinter}}}",
+             "copies":2,"parameters":{"Title":"本次打印标题"}}
+            """);
+        var recorder = new Integration.LayoutPrintRecorder();
+        Assert.True(NativePrintApi.PrintReportCore(template.Pointer, data.Pointer,
+            printer.Pointer, options.Pointer, recorder).Success);
+        var job = recorder.SingleJob;
+        Assert.Equal(PrintJobContentKind.Layout, job.ContentKind);
+        Assert.Empty(job.FilePath);
+        Assert.Equal(report.Name, job.Name);
+        Assert.Equal(2, job.Options.Copies);
+        Assert.Equal(expected, job.Options.PrinterName);
+        var page = Assert.Single(Assert.IsType<ReportLayoutDocument>(job.Layout).Pages);
+        var components = page.Bands.SelectMany(band => band.Components).ToList();
+        Assert.Contains(components, c => c.Content is TextLayoutContent { Text: "本次打印标题" });
+        Assert.Contains(components, c => c.Content is TextLayoutContent { Text: "原生条目" });
+        Assert.DoesNotContain(components, c => c.SourceName == "FooterText");
+    }
+
     /// <summary>运行参数从Native选项进入统一编排，未提供时继续使用模板默认值。</summary>
     [Theory]
     [InlineData("{\"templateFileName\":\"native.artsreport.json\",\"parameters\":{\"Title\":\"业务系统传入标题\"}}", "业务系统传入标题")]

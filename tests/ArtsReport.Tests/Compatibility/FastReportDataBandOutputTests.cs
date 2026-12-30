@@ -15,6 +15,37 @@ namespace ArtsReport.Tests.Compatibility;
 /// </summary>
 public sealed class FastReportDataBandOutputTests
 {
+    /// <summary>验证显式基础标记沿用普通文本的对齐，忽略事件及外链，未启用时逐字显示。</summary>
+    [Fact]
+    public async Task HtmlTagsAllowOnlyInlineFormattingAndKeepPlainOutput()
+    {
+        const string frx = """
+            <Report><ReportPage Name="Page1"><ReportTitleBand Name="Heading" Height="150">
+              <TextObject Name="Formatted" Width="400" Height="80" HorzAlign="Justify" TextRenderType="HtmlTags"
+                Text="&lt;b onclick='discard()'&gt;A&lt;/b&gt; &lt;font color='red'&gt;B&lt;/font&gt; &lt;i&gt;C&lt;/i&gt;&lt;img src='bad.png'&gt;"/>
+              <TextObject Name="Plain" Top="85" Width="400" Height="50" Text="&lt;b&gt;A&lt;/b&gt;"/>
+            </ReportTitleBand></ReportPage></Report>
+            """;
+        FrxReportTemplateSerializer serializer = new();
+        await using MemoryStream input = new(Encoding.UTF8.GetBytes(frx));
+        ReportDocument report = await serializer.ReadAsync(input, new ReportLoadOptions());
+        ReportLayoutDocument layout = await LayoutAsync(report, new ReportExecutionContext());
+        TextLayoutContent first = Assert.IsType<TextLayoutContent>(layout.Pages[0].Bands[0].Components[0].Content);
+        Assert.Equal("A B C", first.Text);
+        string html = Encoding.UTF8.GetString((await new HtmlReportRenderer().RenderAsync(
+            new RenderContext { LayoutDocument = layout })).Content);
+        Assert.Contains("<b>A</b> <span style=\"color:red\">B</span> <i>C</i>", html);
+        Assert.Contains("text-align:justify", html);
+        Assert.Contains("&lt;b&gt;A&lt;/b&gt;", html);
+        Assert.DoesNotContain("discard()", html);
+        Assert.DoesNotContain("bad.png", html);
+        await using MemoryStream output = new();
+        await serializer.WriteAsync(report, output, new ReportSaveOptions());
+        output.Position = 0;
+        Assert.Equal("HtmlTags", Assert.Single(XDocument.Load(output).Descendants("TextObject")
+            .Attributes("TextRenderType")).Value);
+    }
+
     /// <summary>旧式RichObject的显式回车必须成为安全分页点，与LF生成相同页面和文字顺序。</summary>
     [Theory]
     [InlineData("\r")]

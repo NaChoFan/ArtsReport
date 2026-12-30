@@ -49,6 +49,9 @@ public sealed class DesignerQrAndCellObjectTests
         Assert.Empty(cell.Components);
         Assert.True(state.MergeSelectedTableCells());
         state.InsertCellObject(table, cell, DesignerToolKind.Barcode);
+        var barcode = Assert.IsType<BarcodeObject>(state.SelectedCellObject);
+        Assert.Same(barcode, Assert.Single(cell.Components));
+        state.RemoveCellObject(barcode);
         Assert.Empty(cell.Components);
         state.InsertCellObject(table, cell, DesignerToolKind.Text);
         var child = Assert.IsType<TextObject>(state.SelectedCellObject);

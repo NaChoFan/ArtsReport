@@ -91,6 +91,27 @@ internal static partial class BarcodePatternGenerator
             ? value : value.Trim();
         List<double>? widths = source.Kind == BarcodeKind.Code39 && source.Code39WideBarRatio != 3 ? [] : null;
         List<bool> modules;
+        // 旧宿主可将输入末位视为待重新计算的槽位。只在显式启用时使用，不能改变通常的严格校验。
+        if (source.RecalculateCheckDigit && normalizedValue.Length > 0 && normalizedValue.All(char.IsAsciiDigit))
+        {
+            int digits = source.Kind switch
+            {
+                BarcodeKind.Ean8 => 7, BarcodeKind.UpcA => 11, BarcodeKind.Ean13 => 12, BarcodeKind.Itf14 => 13,
+                _ => 0,
+            };
+            if (digits > 0 && normalizedValue.Length <= digits + 1)
+            {
+                string body = normalizedValue.PadLeft(digits, '0')[..digits];
+                normalizedValue = RetailBarcodeEncoder.CompleteGtin(body, digits + 1, source.Kind.ToString(), out _)!;
+                value = normalizedValue;
+            }
+            if (source.Kind is BarcodeKind.UpcE0 or BarcodeKind.UpcE1 && normalizedValue.Length is 6 or 7)
+            {
+                char system = source.Kind == BarcodeKind.UpcE0 ? '0' : '1';
+                string body = normalizedValue.Length == 7 && normalizedValue[0] == system ? normalizedValue[1..] : normalizedValue[..6];
+                value = normalizedValue = RetailBarcodeEncoder.CompleteUpcE(body, system);
+            }
+        }
         if (normalizedValue.Length == 0 || source.Kind != BarcodeKind.Code39 && string.IsNullOrWhiteSpace(normalizedValue))
         {
             diagnosticMessage = "条码值不能为空。";
@@ -116,13 +137,14 @@ internal static partial class BarcodePatternGenerator
                 RetailBarcodeEncoder.Encode(source.Kind, normalizedValue, out diagnosticMessage),
             BarcodeKind.Itf14 => RetailBarcodeEncoder.CompleteGtin(normalizedValue, 14, "ITF-14", out diagnosticMessage) is string gtin
                 ? CreateInterleaved2Of5Modules(gtin, out diagnosticMessage) : [],
-            BarcodeKind.Pharmacode => CreatePharmacodeModules(normalizedValue, out diagnosticMessage),
+            BarcodeKind.Pharmacode => CreatePharmacodeModules(normalizedValue, source.ExtendedPharmacode, out diagnosticMessage),
             BarcodeKind.Interleaved2Of5 => CreateInterleaved2Of5Modules(normalizedValue, out diagnosticMessage),
             BarcodeKind.Codabar => CreateCodabarModules(normalizedValue, out diagnosticMessage),
             BarcodeKind.Code93 => CreateCode93Modules(normalizedValue, out diagnosticMessage),
             _ => [],
         };
-        return new() { Kind = source.Kind, Value = value, ShowText = source.ShowText, Modules = modules, ModuleWidths = widths,
+        if (modules.Count == 0 && diagnosticMessage is null) diagnosticMessage = $"{source.Kind} 需要宿主条码编码器。";
+        return new() { Kind = source.Kind, Value = value, Angle = source.Angle, ShowText = source.ShowText, Modules = modules, ModuleWidths = widths,
             MatrixSize = source.Kind == BarcodeKind.QrCode ? (int)Math.Sqrt(modules.Count) : columns, DiagnosticMessage = diagnosticMessage };
     }
 

@@ -8,6 +8,12 @@ namespace ArtsReport.Data;
 /// </summary>
 public sealed class ReportDataResolveOptions
 {
+    /// <summary>本次解析的缺列校验策略。默认检查声明式汇总直接使用的输入列。</summary>
+    public ReportBindingMode BindingMode { get; set; }
+
+    /// <summary>按数据源内部名显式指定每行必须提供的直接输入列。三种模式均检查，不限制列的显式空值。</summary>
+    public Dictionary<string, string[]> RequiredFields { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// 获取或设置运行时报表参数集合。
     /// </summary>

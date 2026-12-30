@@ -59,9 +59,22 @@ internal static class HostProtocol
             throw new InvalidDataException("不支持的窗口协议版本。");
     }
 
+    /// <summary>读取原生调用方提交的模板和运行数据。设计器只有得到本次显式授权才可预览 data。</summary>
+    /// <param name="report">当前请求独占的报表实例。</param>
+    /// <param name="root">通过帧长和重复字段校验的请求。</param>
+    /// <param name="allowBlank">仅 --design-stdin 为真，允许空白设计、指定保存文件和授权样本预览。</param>
+    /// <param name="token">取消加载和样本校验的令牌。</param>
+    /// <returns>模板、运行数据以及可选的设计预览样本全部就绪后完成。</returns>
     internal static async Task LoadAsync(Report report, JsonElement root, bool allowBlank, CancellationToken token)
     {
-        RequireFields(root, "version", "templateFileName", "template", "data", "parameters", "savePath");
+        RequireFields(root, "version", "templateFileName", "template", "data", "parameters", "savePath", "useDataForDesigner");
+        bool useDataForDesigner = false;
+        if (root.TryGetProperty("useDataForDesigner", out var permission))
+        {
+            if (!allowBlank || permission.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                throw new InvalidDataException("只有设计窗口可以通过布尔值 useDataForDesigner 授权预览样本。");
+            useDataForDesigner = permission.GetBoolean();
+        }
         if (root.TryGetProperty("template", out var template))
         {
             string fileName = root.GetProperty("templateFileName").GetString() ?? "";
@@ -70,7 +83,7 @@ internal static class HostProtocol
                 throw new InvalidDataException("模板名必须为JSON、XML或FRX文件名。");
             await report.LoadContentAsync(template.GetString() ?? throw new InvalidDataException("模板正文不能为空。"), fileName, token);
         }
-        else if (!allowBlank || root.TryGetProperty("templateFileName", out _)) throw new InvalidDataException("请提供模板正文和格式文件名。");
+        else if (!allowBlank || useDataForDesigner || root.TryGetProperty("templateFileName", out _)) throw new InvalidDataException("请提供模板正文和格式文件名。");
 
         // 仅私有原生设计入口接受可信客户端明确授权的保存路径；Web接口不使用此字段。
         if(root.TryGetProperty("savePath",out var savePath))
@@ -117,6 +130,15 @@ internal static class HostProtocol
                 if(!parameterNames.Add(parameter.Name))throw new InvalidDataException("参数名称大小写冲突。");
                 report.SetParameter(parameter.Name, Scalar(parameter.Value));
             }
+        }
+        if (useDataForDesigner)
+        {
+            if (data.ValueKind != JsonValueKind.Object || !data.EnumerateObject().Any())
+                throw new InvalidDataException("设计预览需要在 data 中提供模板数据源和对应样本。");
+
+            // 仅转交本次授权的行集，运行参数和文件路径不进入设计器。源名和大小限制沿用正式预览入口。
+            string preview = JsonSerializer.Serialize(new { version = 1, dataSources = data }, JsonOptions);
+            await report.SetDesignerPreviewDataAsync(preview, token);
         }
     }
 

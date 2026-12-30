@@ -7,6 +7,12 @@ namespace ArtsReport.Layout;
 /// </summary>
 public sealed class ReportLayoutOptions
 {
+    /// <summary>可选的宿主条码编码器。接收已解析的实际值，只返回内嵌 PNG，空值使用布局层编码器。</summary>
+    public Func<BarcodeObject, string, string?>? EncodeBarcodeImage { get; init; }
+
+    /// <summary>当前预览会话的高级矩阵排序、折叠及允许触发的命令。布局不写模板，正常打印不设置该属性。</summary>
+    internal MatrixPreviewState? MatrixPreview { get; set; }
+
     /// <summary>仅本次作业的断打选择。为空时执行普通整单布局。</summary>
     public PrintContinuation? Continuation { get; set; }
 
@@ -19,6 +25,9 @@ public sealed class ReportLayoutOptions
     /// <summary>获取或设置是否按旧桌面宿主的段落终止、字体测量和外框裁切方式准备普通文本。提供真实字体指标时预排未旋转文字，表格和分格文本沿用各自规则。</summary>
     public bool UseLegacyTextLayout { get; set; }
 
+    /// <summary>是否在分页前使用真实字体指标固定自动增高段落的折行和默认行距。设计器启用，普通 SDK 默认沿用自身行高和换行规则。</summary>
+    public bool PremeasureParagraphs { get; set; }
+
     /// <summary>空白版式预览是否保留空文本框的设计高度，避免占位空行触发收缩并上移后续组件。默认按实际内容排版。</summary>
     public bool PreserveEmptyTextHeight { get; set; }
 
@@ -30,6 +39,12 @@ public sealed class ReportLayoutOptions
 
     /// <summary>当前内联子报表深度，主报表为零。进入内部页时递增，退出时恢复，防止重新规划时丢失递归保护。</summary>
     internal int SubreportDepth { get; set; }
+
+    /// <summary>当前正在布局的报表及页面正文宽度（毫米），用于解析动态表格的字典、关系及缩宽规则，完成时恢复上层作用域。</summary>
+    internal (ReportDocument? Report, double Width) TableContext { get; set; }
+
+    /// <summary>当前准备批次的预览名和各联打印名，仅在布局期间使用，不向输入数据或业务参数写值。</summary>
+    internal string[]? CopyNames { get; set; }
 
     /// <summary>
     /// 获取或设置报表运行上下文。
@@ -50,6 +65,8 @@ public sealed class ReportLayoutOptions
 
     /// <summary>本次准备的逐行文字前景色和装饰线显隐。空值沿用原属性，不能变更文字内容、图片来源或打印和导出权限。</summary>
     public Func<ReportComponent, ReportExecutionContext, (string? Foreground, bool? LineVisible)>? ResolveRowAppearance { get; set; }
+    /// <summary>获取或设置当前行的文字方向读取器。仅使用已验证的数据列绑定，未匹配的文字沿用正常方向。</summary>
+    public Func<ReportComponent, ReportExecutionContext, bool>? ResolveRightToLeft { get; set; }
 
     /// <summary>获取或设置按逻辑页码选择页眉及页脚子带的规则。未绑定的子带沿用模板初始可见性。</summary>
     public IReadOnlyDictionary<ReportBand, Func<int, bool>>? PageChildVisibility { get; set; }

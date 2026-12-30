@@ -1,6 +1,7 @@
 #include "Report.hpp"
 #include <fstream>
 #include <iterator>
+#include <mutex>
 #include <stdexcept>
 #include <vector>
 #include <objbase.h>
@@ -40,27 +41,36 @@ static std::string JsonString(const std::string& value) {
     }
     return result + "\"";
 }
+// Native AOT 不支持卸载。每个绝对路径只装载一次，多个 Report 实例可以共用相同模块。
+static HMODULE LoadPrintingModule(const fs::path& library) {
+    static std::mutex gate;
+    static std::map<fs::path, HMODULE> modules;
+    const auto path = fs::absolute(library).lexically_normal();
+    std::lock_guard guard(gate);
+    auto& module = modules[path];
+    if (!module) module = LoadLibraryExW(path.c_str(), nullptr,
+        LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+    return module;
+}
 Report::Report(const fs::path& library) {
-    // 绝对路径限定要加载的 DLL；标志让系统从 DLL 同目录解析本机依赖。
-    library_ = LoadLibraryExW(fs::absolute(library).c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+    library_ = LoadPrintingModule(library);
     if (!library_) throw std::runtime_error("无法加载 ArtsReportPrint.dll 及其同目录依赖");
-    // 按 C ABI 导出名获取函数地址；缺少任一入口时拒绝继续调用。
+    // 旧版 DLL 仍可提供导出和窗口服务，只有直接打印时才要求新版报表打印入口。
     exportPdf_ = reinterpret_cast<RenderFunction>(GetProcAddress(library_, "fa_export_pdf"));
     exportHtml_ = reinterpret_cast<RenderFunction>(GetProcAddress(library_, "fa_render_preview_html"));
-    print_ = reinterpret_cast<PrintFunction>(GetProcAddress(library_, "fa_print_pdf"));
+    printReport_ = reinterpret_cast<RenderFunction>(GetProcAddress(library_, "fa_print_report"));
     error_ = reinterpret_cast<BufferFunction>(GetProcAddress(library_, "fa_last_error"));
     printers_ = reinterpret_cast<BufferFunction>(GetProcAddress(library_, "fa_get_printers"));
-    if (!exportPdf_ || !exportHtml_ || !print_ || !error_ || !printers_) { FreeLibrary(library_); library_ = nullptr; throw std::runtime_error("Native ABI 入口缺失"); }
+    if (!exportPdf_ || !exportHtml_ || !error_ || !printers_) { throw std::runtime_error("Native ABI 入口缺失"); }
     GUID id{};
-    if (FAILED(CoCreateGuid(&id))) { FreeLibrary(library_); library_ = nullptr; throw std::runtime_error("创建会话标识失败"); }
+    if (FAILED(CoCreateGuid(&id))) { throw std::runtime_error("创建会话标识失败"); }
     wchar_t guid[40]{}; StringFromGUID2(id, guid, 40);
     temporary_ = fs::temp_directory_path() / "ArtsReportCpp" / guid;
     designer_ = fs::absolute(library).parent_path() / "DesktopHost" / "ArtsReport.DesktopHost.exe";
 }
 Report::~Report() {
-    // Shell 打印可能仍使用临时 PDF，清理失败时留给系统临时目录管理。
+    // 仅清理本次会话的临时目录，析构期间不抛出文件系统异常。
     std::error_code ignored; fs::remove_all(temporary_, ignored);
-    if (library_) FreeLibrary(library_);
 }
 void Report::Check(int code) const {
     if (code == 0) return;
@@ -97,12 +107,9 @@ std::string Report::Printers() const {
     Check(code); return buffer.data();
 }
 void Report::Print(const std::wstring& printer) const {
-    fs::create_directories(temporary_);
-    // 每次保留独立文件，避免覆盖尚被系统阅读器异步读取的打印内容。
-    GUID id{}; if (FAILED(CoCreateGuid(&id))) throw std::runtime_error("创建打印标识失败");
-    wchar_t guid[40]{}; StringFromGUID2(id, guid, 40);
-    fs::path pdf = temporary_ / (std::wstring(guid) + L".pdf"); ExportPdf(pdf);
-    auto path = Utf8(pdf.wstring()); auto name = Utf8(printer);
-    Check(print_(path.c_str(), name.empty() ? nullptr : name.c_str(), "{\"copies\":1}"));
+    if (!printReport_) throw std::runtime_error("缺少 fa_print_report，请升级 ArtsReportPrint 动态库后再打印");
+    auto options = Options();
+    auto name = Utf8(printer);
+    Check(printReport_(content_.c_str(), data_.c_str(), name.empty() ? nullptr : name.c_str(), options.c_str()));
 }
 }

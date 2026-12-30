@@ -1,0 +1,98 @@
+<div class="designer-chart-preview" title="画布显示示意数据，按 F5 查看实际图表">
+    @if (!string.IsNullOrWhiteSpace(Chart.Title))
+    {
+        <strong>@Chart.Title</strong>
+    }
+    <svg viewBox="0 0 100 55" preserveAspectRatio="@(Chart.Kind is ChartKind.Pie or ChartKind.Doughnut or ChartKind.Radar ? "xMidYMid meet" : "none")"
+         role="img" aria-label="@($"{DesignerState.ChartKindName(Chart.Kind)}示意图")">
+        @switch (Chart.Kind)
+        {
+            case ChartKind.Pie:
+                <path d="M50 28V5A23 23 0 1 0 71 37Z" fill="@Primary" />
+                <path d="M50 28V5A23 23 0 0 1 71 37Z" fill="@Secondary" />
+                break;
+            case ChartKind.Doughnut:
+                @if (Option("PieLabelStyle") == "Outside")
+                {
+                    <g fill="none" stroke-width="9">
+                        <circle cx="50" cy="28" r="13" stroke="@(Option("Palette") == "SeaGreen" ? "#2e8b57" : Primary)" />
+                        <path d="M50 15A13 13 0 1 0 63 28" stroke="@(Option("Palette") == "SeaGreen" ? "#66cdaa" : Secondary)" />
+                        <path d="M37 28A13 13 0 0 0 50 41" stroke="#4682b4" />
+                        <path d="M33 22L28 17H10M67 30L72 35H90M44 45L40 50H21" stroke="@Leader" stroke-width=".6"/>
+                    </g>
+                }
+                else
+                {
+                <g fill="none" stroke-width="10">
+                    <path d="M50 10A18 18 0 1 0 68 28" stroke="@Primary" />
+                    <path d="M50 10A18 18 0 0 1 68 28" stroke="@Secondary" />
+                </g>
+                }
+                break;
+            case ChartKind.Radar:
+                <path d="M50 3L74 20L65 49H35L26 20Z M50 3V28L74 20 M35 49L50 28L65 49 M26 20L50 28" fill="none" stroke="#aabacc" />
+                <polygon points="50,10 62,24 63,46 44,36 30,21" fill="@Primary" fill-opacity=".3" stroke="@Primary" stroke-width="2" />
+                break;
+            case ChartKind.HorizontalBar:
+                @if (Option("Collect") == "TopN")
+                {
+                    <path d="M8 6H93V14H8Z M8 18H60V26H8Z M8 30H36V38H8Z" fill="@Primary" />
+                    <path d="M8 42H50V50H8Z" fill="@Remainder" />
+                }
+                else
+                {
+                    <path d="M8 6H82V16H8Z M8 22H60V32H8Z M8 38H94V48H8Z" fill="@Primary" />
+                }
+                break;
+            case ChartKind.StackedBar:
+                <path d="M12 34H26V48H12Z M42 21H56V48H42Z M72 28H86V48H72Z" fill="@Primary" />
+                <path d="M12 12H26V34H12Z M42 5H56V21H42Z M72 19H86V28H72Z" fill="@Secondary" />
+                break;
+            default:
+                @if (Chart.ShowMajorGridLines)
+                {
+                    <path d="M5 10H95 M5 28H95 M5 46H95" fill="none" stroke="#dfe7ee" />
+                }
+                @if (ColorFor(ChartKind.Area) is { } area)
+                {
+                    <path d="M5 48V35L26 11L48 28L72 20L95 9V48Z" fill="@area" fill-opacity=".4" stroke="@area" />
+                }
+                @if (ColorFor(ChartKind.Bar) is { } bar)
+                {
+                    <path d="M12 26H26V48H12Z M42 12H56V48H42Z M72 20H86V48H72Z" fill="@bar" />
+                }
+                @if (ColorFor(ChartKind.Line) is { } line)
+                {
+                    <polyline points="3,44 19,23 38,32 52,10 68,25 81,19 97,5" fill="none" stroke="@line" stroke-width="@LineWidth" vector-effect="non-scaling-stroke" />
+                }
+                break;
+        }
+    </svg>
+</div>
+
+@code {
+    /// <summary>画布中正在设计的图表。只读取类型、标题、样式及系列，设计阶段不求值。</summary>
+    [Parameter, EditorRequired] public ChartObject Chart { get; set; } = default!;
+
+    private string? Option(string key) => Chart.Series.FirstOrDefault()?.FrxOptions.GetValueOrDefault(key);
+    private string Leader => DesignerComponentVisualBuilder.NormalizeColor(Option("PieLineColor"), "#696969");
+    private string Remainder => DesignerComponentVisualBuilder.NormalizeColor(Option("CollectedItemColor"), "#5f9ea0");
+    private string LineWidth => Option("FastLine") == "true" ? Option("StrokeWidth") ?? "1" : "2";
+
+    /// <summary>第一系列颜色，缺失或无效时使用默认调色板。</summary>
+    private string Primary => DesignerComponentVisualBuilder.NormalizeColor(Chart.Series.FirstOrDefault()?.Color, "#4e79a7");
+
+    /// <summary>第二系列颜色，用于展示堆积和扇区的区分。</summary>
+    private string Secondary => DesignerComponentVisualBuilder.NormalizeColor(Chart.Series.ElementAtOrDefault(1)?.Color, "#f28e2b");
+
+    /// <summary>按正式渲染器允许的柱、线与面积组合选取首个匹配系列的颜色。</summary>
+    /// <param name="kind">正在绘制的组合图层类型。</param>
+    /// <returns>有效颜色。图表中没有这一系列类型时返回空值。</returns>
+    private string? ColorFor(ChartKind kind)
+    {
+        if (Chart.Series.Count == 0) return Chart.Kind == kind ? Primary : null;
+        var series = Chart.Series.FirstOrDefault(item =>
+            (item.Kind is ChartKind.Bar or ChartKind.Line or ChartKind.Area ? item.Kind : Chart.Kind) == kind);
+        return series is null ? null : DesignerComponentVisualBuilder.NormalizeColor(series.Color, Primary);
+    }
+}

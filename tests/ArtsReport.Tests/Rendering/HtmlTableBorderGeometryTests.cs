@@ -64,6 +64,8 @@ public sealed class HtmlTableBorderGeometryTests
         if (overridden) { cell.BorderStyle = ReportBorderStyle.Dash; cell.BorderSides = new() { Left = new() { Style = ReportBorderStyle.Solid }, Top = new() { Style = ReportBorderStyle.Solid }, Right = new() { Style = ReportBorderStyle.Solid }, Bottom = new() { Style = ReportBorderStyle.Solid } }; }
         string html = await Render(component); Assert.DoesNotContain("table-border-layer", html);
         Assert.Contains("border-top:2px solid #123456", html); Assert.Contains("<table>", html);
+        Assert.Contains("table-layout:fixed;", html);
+        Assert.Contains("overflow-wrap:anywhere;", html);
     }
 
     /// <summary>未定义Custom图案仍拒绝，不能通过HTML消费入口伪造输出。</summary>
@@ -91,6 +93,7 @@ public sealed class HtmlTableBorderGeometryTests
         cell.HorizontalAlignment = TextHorizontalAlignment.Right; cell.VerticalAlignment = TextVerticalAlignment.Center;
         string html = await Render(component); Assert.Contains("A&lt;&amp;\nB", html);
         Assert.Contains("padding:2mm 3mm 4mm 1mm", html); Assert.Contains("text-align:right", html);
+        Assert.Contains("vertical-align:middle;", html);
         Assert.Contains("justify-content:center", html); Assert.Contains("overflow:hidden", html);
     }
 

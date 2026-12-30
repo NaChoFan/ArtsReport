@@ -22,7 +22,12 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>../Desktop.Shared/Assets/artsreport.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="../Desktop.Shared/Assets/artsreport.ico" LogicalName="ArtsReport.Icon.ico" />
+  </ItemGroup>
 
   <Target Name="DisableAvaloniaStats" BeforeTargets="AvaloniaStats">
     <PropertyGroup>

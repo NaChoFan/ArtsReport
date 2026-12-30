@@ -13,6 +13,7 @@
     <Compile Include="../Desktop.Shared/Preview/PreviewDispatchJob.cs" Link="Shared/Preview/PreviewDispatchJob.cs" />
     <Compile Include="../Desktop.Shared/Preview/IPreviewTarget.cs" Link="Shared/Preview/IPreviewTarget.cs" />
     <Compile Include="../Desktop.Shared/Preview/ContinuationDraft.cs" Link="Shared/Preview/ContinuationDraft.cs" />
+    <EmbeddedResource Include="../Desktop.Shared/Assets/artsreport.ico" LogicalName="ArtsReport.Icon.ico" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3179.45" PrivateAssets="contentfiles;analyzers;build;buildTransitive" />

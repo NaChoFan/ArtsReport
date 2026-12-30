@@ -25,10 +25,12 @@ public sealed partial class BasicReportExpressionEvaluator : IReportExpressionEv
         }
         if (string.IsNullOrWhiteSpace(normalizedExpression)) return string.Empty;
         if (TryEvaluateTextLiteral(normalizedExpression, out object? literalValue)) return literalValue;
+        if (options.ExecutionContext.DialogValues?.TryGetValue(normalizedExpression, out var input) == true) return input;
         if (TryEvaluateBoolean(normalizedExpression, options, out bool booleanValue)) return booleanValue;
         if (TryEvaluateSystemVariable(normalizedExpression, options, out object? systemValue)) return systemValue;
         if (TryEvaluateMatrixVariable(normalizedExpression, options, out object? matrixValue)) return matrixValue;
         if (TryEvaluateComparison(normalizedExpression, options, out bool comparisonValue)) return comparisonValue;
+        if (TryJoinText(normalizedExpression, options, out object? joined)) return joined;
         int openIndex = normalizedExpression.IndexOf('(');
         if (openIndex > 0 && TryEvaluateFunction(normalizedExpression, openIndex, options, out object? functionValue)) return functionValue;
         if (TryEvaluateArithmetic(normalizedExpression, options, out object? arithmeticValue)) return arithmeticValue;
@@ -55,6 +57,8 @@ public sealed partial class BasicReportExpressionEvaluator : IReportExpressionEv
         value = expression.ToLowerInvariant() switch
         {
             "date" => options.ExecutionContext.ReportDate,
+            "row#" => options.ExecutionContext.RowNumbers.Group,
+            "absrow#" => options.ExecutionContext.RowNumbers.Absolute,
             "page" => options.ExecutionContext.CurrentPageNumber,
             "pagen" => options.FormatPageNumber?.Invoke(options.ExecutionContext.CurrentPageNumber, null)
                 ?? $"Page {options.ExecutionContext.CurrentPageNumber}",
@@ -92,6 +96,9 @@ public sealed partial class BasicReportExpressionEvaluator : IReportExpressionEv
     {
         value = null;
         if (!expression.Any(character => character is '+' or '-' or '*' or '/' or '%')) return false;
+        // 已登记的 Sub-Total 一类完整名称具有标识符语义，不能把连接符当作减号。
+        if (!expression.Contains('[') && expression.Contains('-') && options.ExecutionContext.TryGetTotalValue(expression, out _))
+            return false;
 
         // 单个限定字段可能含连接符。仅已知源名中的标点或行中真实存在的完整列名可以优先于算术运算。
         if (TryEvaluateQualifiedField(expression, options.ExecutionContext, out value, requireSingleField: true)) return true;
@@ -203,8 +210,17 @@ public sealed partial class BasicReportExpressionEvaluator : IReportExpressionEv
         }
 
         string argumentText = expression[(openIndex + 1)..closeIndex].Trim();
+        if (name.EndsWith(".substring", StringComparison.Ordinal))
+        {
+            value = ReadSubstring(expression[..openIndex].Trim()[..^".Substring".Length], argumentText, options);
+            return true;
+        }
         switch (name)
         {
+            case "engine.getbookmarkpage":
+                var bookmark = Convert.ToString(EvaluateArgument(argumentText, options), CultureInfo.InvariantCulture);
+                value = bookmark is null ? 0 : options.ExecutionContext.BookmarkPages?.GetValueOrDefault(bookmark) ?? 0;
+                break;
             case "formatnumber":
                 value = EvaluateFormatNumber(argumentText, options);
                 break;

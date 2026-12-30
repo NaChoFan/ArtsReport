@@ -2,6 +2,7 @@ using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.Json;
 using ArtsReport.Core;
 
 namespace ArtsReport.Data.Database;
@@ -60,6 +61,30 @@ public sealed class DatabaseMetadataService
     public DatabaseMetadataService(DatabaseProviderRegistry registry)
     {
         _registry = registry ?? throw new ArgumentNullException(nameof(registry));
+    }
+
+    /// <summary>返回当前宿主注册表中已注册并向设计器公开的数据库驱动清单。</summary>
+    /// <returns>按数据库种类排序的驱动信息列表。</returns>
+    public IReadOnlyList<DatabaseProviderInfo> ListProviders()
+    {
+        return _registry.GetRegisteredFactories()
+            .Select(factory =>
+            {
+                DatabaseProviderDescriptor descriptor = DatabaseProviderCatalog.GetDescriptor(factory.Kind);
+                string providerName = string.IsNullOrWhiteSpace(factory.ProviderName)
+                    ? descriptor.ProviderName
+                    : factory.ProviderName.Trim();
+                string displayName = string.Equals(providerName, "GreenplumDataConnection", StringComparison.OrdinalIgnoreCase)
+                    ? "Greenplum"
+                    : descriptor.DisplayName;
+                return new DatabaseProviderInfo(
+                    providerName,
+                    displayName,
+                    factory.Kind,
+                    descriptor.DefaultPort,
+                    descriptor.ConnectionStringExample);
+            })
+            .ToArray();
     }
 
     /// <summary>测试目标数据库连接能否正常打开，并返回数据库版本与耗时。</summary>
@@ -272,7 +297,7 @@ public sealed class DatabaseMetadataService
             if (request.ParameterValues is not null)
             {
                 foreach (KeyValuePair<string, object?> entry in request.ParameterValues)
-                    bindOptions.Parameters.Set(entry.Key, entry.Value);
+                    bindOptions.Parameters.Set(entry.Key, ReadPreviewParameter(entry.Value));
             }
             SqlParameterBinder.Bind(command, tempSource, bindOptions);
         }
@@ -359,6 +384,23 @@ public sealed class DatabaseMetadataService
         Type effective = Nullable.GetUnderlyingType(type) ?? type;
         if (effective == typeof(byte[])) return "System.Byte[]";
         return effective.FullName ?? "System.String";
+    }
+
+    /// <summary>解开代理请求中的 JSON 标量，让 SQL 绑定器统一按声明类型转换，保留直接调用时的 CLR 类型。</summary>
+    /// <param name="value">宿主传入的参数值，代理请求使用 JsonElement 承载。</param>
+    /// <returns>待绑定的标量。数字保留原始十进制文本，避免大整数和金额经过浮点转换。</returns>
+    /// <exception cref="ReportDataSourceException">传入数组、对象或未定义值，不回显其内容。</exception>
+    private static object? ReadPreviewParameter(object? value)
+    {
+        if (value is not JsonElement element) return value;
+        return element.ValueKind switch
+        {
+            JsonValueKind.Null => null,
+            JsonValueKind.String => element.GetString(),
+            JsonValueKind.Number => element.GetRawText(),
+            JsonValueKind.True or JsonValueKind.False => element.GetBoolean(),
+            _ => throw new ReportDataSourceException("SQL 预览参数必须是标量或空值。"),
+        };
     }
 
     private static object? NormalizePreviewScalar(object value) => value switch

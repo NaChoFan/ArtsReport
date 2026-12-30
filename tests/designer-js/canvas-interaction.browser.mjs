@@ -123,48 +123,95 @@ test("单击合并选中和捕获，方向键微移和撤销各刷新一次", as
     assert.equal(await page.evaluate(() => window.canvasRenders) - beforeMove, 2);
 });
 
-test("独立 FRX 的版式预览与临时测试数据共用 F5，关闭设置释放草稿且不写回模板", async t => {
+test("页面设置切换纸张大小和方向同步画布，手动改宽显示自定义并可逐步撤销", async t => {
+    const page = await openDesigner(t, { width: 1680, height: 1050 });
+    await page.getByRole("button", { name: "页面设置", exact: true }).click();
+    const paper = page.locator(".inspector-panel .property-section").filter({ hasText: "纸张与边距" });
+    const size = paper.getByLabel("纸张大小", { exact: true });
+    const orientation = paper.getByLabel("纸张方向", { exact: true });
+    const width = paper.getByLabel("宽度", { exact: true });
+    const height = paper.getByLabel("高度", { exact: true });
+    const undo = page.locator(".quick-access [data-designer-command=undo]");
+
+    async function expectPaper(name, direction, w, h) {
+        assert.deepEqual([await size.inputValue(), await orientation.inputValue(),
+            Number(await width.inputValue()), Number(await height.inputValue())], [name, direction, w, h]);
+        assert.equal(Number(await page.locator(".band-surface").first().getAttribute("data-report-width")), w);
+    }
+
+    await expectPaper("A4", "Portrait", 210, 297);
+    await size.selectOption("A3");
+    await expectPaper("A3", "Portrait", 297, 420);
+    await orientation.selectOption("Landscape");
+    await expectPaper("A3", "Landscape", 420, 297);
+    await size.selectOption("A4");
+    await expectPaper("A4", "Landscape", 297, 210);
+    await width.fill("280");
+    await width.press("Tab");
+    await expectPaper("", "Landscape", 280, 210);
+    await undo.click();
+    await expectPaper("A4", "Landscape", 297, 210);
+    await undo.click();
+    await expectPaper("A3", "Landscape", 420, 297);
+});
+
+test("宿主提供订单数据和参数后可直接 F5，报表页签没有手动数据设置", async t => {
+    const page = await openDesigner(t, { width: 1366, height: 768 });
+    const template = readFileSync(new URL("../../demo/SqlParameters/orders.artsreport.json", import.meta.url), "utf8");
+    const sample = JSON.stringify({
+        version: 1,
+        dataSources: { Items: [{ Name: "TEST-ORDER-ITEM", Quantity: 3, Amount: 12 }] },
+        parameters: { OrderId: 9876, MinQuantity: 2 }
+    });
+    assert.ok(await page.evaluate(([content, data]) =>
+        window.artsReportHost.openWithPreviewData(content, "orders.artsreport.json", data), [template, sample]));
+    const settings = page.getByRole("button", { name: "预览数据设置", exact: true });
+    assert.equal(await settings.count(), 0);
+    await page.keyboard.press("F5");
+    const body = page.frameLocator('iframe[title="报表预览"]').locator("body");
+    await body.filter({ hasText: "TEST-ORDER-ITEM" }).waitFor();
+    assert.match(await body.innerText(), /9876/);
+    await page.keyboard.press("Escape");
+    await page.locator(".preview-panel").waitFor({ state: "detached" });
+    await page.locator(".ribbon-tabs").getByRole("button", { name: "报表", exact: true }).click();
+    await page.locator("#ribbon-actions").getByRole("button", { name: "报表设置", exact: true }).waitFor();
+    assert.equal(await settings.count(), 0);
+    assert.equal(await page.locator('[data-designer-command="preview-data"], .preview-data-dialog').count(), 0);
+
+    // 切换到没有数据源或参数的模板后，即使停留在报表页签也不再显示设置。
+    assert.ok(await page.evaluate(() => window.artsReportHost.open('{"pages":[{"name":"Page1"}]}', "blank.json")));
+    await page.locator("#ribbon-actions").getByRole("button", { name: "报表设置", exact: true }).waitFor();
+    assert.equal(await settings.count(), 0);
+});
+
+test("独立 FRX 可用 F5 预览版式，宿主后续传入的记录只用于预览", async t => {
     const page = await openDesigner(t, { width: 1366, height: 768 });
     const frx = readFileSync(new URL("../../samples/fastreport/data-band-fields.frx", import.meta.url), "utf8")
         .replace(/\s+ArtsReport\.InlineJson='[^']*'/g, "");
     assert.ok(!frx.includes("InlineJson"));
     assert.ok(await page.evaluate(content => window.artsReportHost.open(content, "test.frx"), frx));
     const quick = page.locator(".quick-access");
-    const settings = quick.getByRole("button", { name: "预览数据设置", exact: true });
-    const dialog = page.getByRole("dialog", { name: "预览数据设置" });
-    const input = dialog.locator("textarea");
     const preview = page.locator(".preview-panel");
     assert.equal(await page.locator(".ribbon-tabs").getByText("预览", { exact: true }).count(), 0);
     await quick.getByRole("button", { name: "校验", exact: true }).click();
     await page.keyboard.press("F5");
     await preview.getByText("版式预览", { exact: true }).waitFor();
+    assert.doesNotMatch(await preview.innerText(), /报表 → 预览数据/);
     assert.equal(await preview.locator("a[download]").count(), 0);
     await page.keyboard.press("Escape");
     await preview.waitFor({ state: "detached" });
     await page.setViewportSize({ width: 390, height: 650 });
-    await settings.click();
-    await dialog.getByText("生成空表 JSON").click();
-    assert.deepEqual(JSON.parse(await input.inputValue()).dataSources, { 基本信息: [], 处方明细: [] });
-    const bounds = await dialog.boundingBox();
-    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 390 && bounds.y >= 0 && bounds.y + bounds.height <= 650);
-    await input.press("F5");
-    assert.ok(await dialog.isVisible());
-    await page.keyboard.press("Escape");
-    await page.locator(".preview-data-editor").waitFor({ state: "detached" });
-    await settings.click();
-    assert.equal(await input.inputValue(), "");
-    const apply = dialog.getByRole("button", { name: "应用临时数据" });
-    await input.fill(JSON.stringify({ version: 1, dataSources: {
+    await page.locator(".ribbon-tabs").getByRole("button", { name: "报表", exact: true }).click();
+    await page.locator("#ribbon-actions").getByRole("button", { name: "报表设置", exact: true }).waitFor();
+    assert.equal(await page.locator('[data-designer-command="preview-data"], .preview-data-dialog').count(), 0);
+    const sample = JSON.stringify({ version: 1, dataSources: {
         基本信息: [{ 处方编号: "TEST-0001" }],
         处方明细: [{ 药品名称: "TEST-ITEM", 规格: "TEST-SIZE" }]
-    }}));
-    assert.ok(await apply.isDisabled());
-    await dialog.getByRole("checkbox").check();
-    await apply.click();
-    await dialog.getByRole("status").filter({ hasText: "已应用" }).waitFor();
-    assert.equal(await input.inputValue(), "");
-    await dialog.getByRole("button", { name: "关闭", exact: true }).click();
-    await page.locator(".preview-data-editor").waitFor({ state: "detached" });
+    }});
+    assert.ok(await page.evaluate(async data => {
+        const host = window.artsReportHost;
+        return host.setPreviewData(data, await host.getPreviewDataScope());
+    }, sample));
     await quick.getByRole("button", { name: "预览", exact: true }).click();
     const body = page.frameLocator('iframe[title="报表预览"]').locator("body");
     await body.filter({ hasText: "TEST-ITEM" }).waitFor();

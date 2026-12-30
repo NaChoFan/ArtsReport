@@ -11,8 +11,12 @@ public static class SkiaTableBorderPainter
     /// <param name="strokes">共享几何生成的只读笔画。</param>
     /// <param name="legacyPixelWidth">当前画布一个96DPI像素的宽度；仅旧实线超出单精度时保留历史回退，不用于双线/图案降级。</param>
     public static void Draw(SKCanvas canvas, IReadOnlyList<TableBorderStroke> strokes, double legacyPixelWidth = 1)
+        => Draw((DrawingCanvas)canvas, strokes, legacyPixelWidth);
+
+    /// <summary>绘制到共享的布局画布。</summary>
+    internal static void Draw(DrawingCanvas canvas, IReadOnlyList<TableBorderStroke> strokes, double legacyPixelWidth = 1)
     {
-        ArgumentNullException.ThrowIfNull(canvas); ArgumentNullException.ThrowIfNull(strokes);
+        ArgumentNullException.ThrowIfNull(strokes);
         foreach (TableBorderStroke stroke in strokes)
         {
             bool legacySolid = stroke.DashPattern.Count == 0 && !stroke.SquareCaps;

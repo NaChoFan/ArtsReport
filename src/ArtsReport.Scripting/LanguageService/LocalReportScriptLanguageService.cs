@@ -1,9 +1,11 @@
 using System.Text.RegularExpressions;
 using ArtsReport.Core;
 using ArtsReport.Scripting.DisplayRules;
+#if !ARTSREPORT_NO_SCRIPTS
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+#endif
 
 namespace ArtsReport.Scripting.LanguageService;
 
@@ -426,6 +428,10 @@ public sealed partial class LocalReportScriptLanguageService : IReportScriptLang
         List<(string Name, string TypeName)> results = [];
         if (string.IsNullOrWhiteSpace(code)) return results;
 
+#if ARTSREPORT_NO_SCRIPTS
+        throw new PlatformNotSupportedException(CSharpReportScriptEngine.DynamicScriptUnavailable);
+    }
+#else
         SyntaxTree tree = ParseTree(code, cancellationToken);
         CompilationUnitSyntax root = tree.GetCompilationUnitRoot(cancellationToken);
 
@@ -479,6 +485,7 @@ public sealed partial class LocalReportScriptLanguageService : IReportScriptLang
         return "object";
     }
 
+#endif
     private static IEnumerable<(ReportComponent Component, string BandName)> EnumerateComponentsWithBand(ReportDocument report, CancellationToken cancellationToken)
     {
         HashSet<ReportComponent> visited = [];
@@ -503,6 +510,7 @@ public sealed partial class LocalReportScriptLanguageService : IReportScriptLang
         }
     }
 
+#if !ARTSREPORT_NO_SCRIPTS
     private static SyntaxTree ParseTree(string scriptCode, CancellationToken cancellationToken)
     {
         bool looksLikeClass = scriptCode.Contains("namespace ", StringComparison.Ordinal)
@@ -511,6 +519,7 @@ public sealed partial class LocalReportScriptLanguageService : IReportScriptLang
         return CSharpSyntaxTree.ParseText(scriptCode, options, cancellationToken: cancellationToken);
     }
 
+#endif
     private static bool TryFindMemberReceiverBefore(string code, int wordStart, out string receiverChain)
     {
         receiverChain = string.Empty;

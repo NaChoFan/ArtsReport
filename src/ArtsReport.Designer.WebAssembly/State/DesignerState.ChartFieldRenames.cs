@@ -5,6 +5,17 @@ namespace ArtsReport.Designer.WebAssembly.State;
 
 public sealed partial class DesignerState
 {
+    /// <summary>同步更新图表系列的主从筛选，限定引用使用与常规表达式相同的改名规则，保留其余扩展属性。</summary>
+    /// <param name="report">修改字典之前的设计文档，包括容器中的图表。</param>
+    /// <param name="rename">根据旧字典判定真实所属表后改写限定字段的操作。</param>
+    internal static void RenameChartFilters(ReportDocument report, Func<string, string> rename)
+    {
+        var components = report.Pages.SelectMany(page => page.Bands).SelectMany(band => band.Components);
+        foreach (var series in EnumerateComponents(components).OfType<ChartObject>().SelectMany(chart => chart.Series))
+            if (series.FrxOptions.TryGetValue("Filter", out var filter))
+                series.FrxOptions["Filter"] = rename(filter);
+    }
+
     /// <summary>图表内容按声明源维护；系列继承分类跨源时显式保留各自原语义，不借宿主Band或猜首表。</summary>
     private static void RenameChartFieldReferences(ChartObject chart, string dataSourceName, string oldName, string newName)
     {

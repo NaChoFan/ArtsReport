@@ -9,7 +9,9 @@ using ArtsReport.Export.Pdf;
 using ArtsReport.Integration;
 using ArtsReport.Layout;
 using ArtsReport.Layout.Maps;
+using ArtsReport.Layout.Output;
 using ArtsReport.Rendering;
+using ArtsReport.Rendering.Navigation;
 using ArtsReport.Serialization;
 
 namespace ArtsReport.Tests.Components;
@@ -18,6 +20,112 @@ namespace ArtsReport.Tests.Components;
 public sealed class MapObjectTests
 {
     private static readonly string Sample = Path.Combine(AppContext.BaseDirectory, "Samples", "FastReport", "regions.frx");
+
+    /// <summary>一组岛屿使用同一个填色和单份主岛标签，第二个地物使用独立颜色和标注。</summary>
+    /// <returns>通过模板服务读取合成地理数据并核对投影位置。</returns>
+    [Fact]
+    public async Task MultipartRegionsShareOnePaletteSlotAndLabel()
+    {
+        var map = await ReadRegionMapAsync(false);
+        var container = MapGeometry.Create(map);
+        var areas = container.Components.OfType<ShapeObject>().Where(shape => shape.Kind == ShapeKind.Polygon).ToArray();
+        Assert.Equal(new[] { "#BFE089", "#BFE089", "#C8BDB7" }, areas.Select(shape => shape.FillColor));
+        Assert.Equal(0, areas[0].Left, 5);
+        Assert.Equal(10, areas[0].Top, 5);
+        Assert.Equal(100, areas[2].Left + areas[2].Width, 5);
+        var labels = container.Components.OfType<TextObject>().ToArray();
+        Assert.Equal(new[] { "West", "East" }, labels.Select(label => label.Text));
+        Assert.Equal(20, labels[0].Left + labels[0].Width / 2, 5);
+    }
+
+    /// <summary>图形与标签都携带同一受控空间键，预览不公开原始参数，离线输出不携带交互命令。</summary>
+    /// <returns>基于同一次布局生成交互预览与静态快照。</returns>
+    [Fact]
+    public async Task MapDetailCommandsBindToSpatialKeysInPreviewOnly()
+    {
+        const string xml = """
+            <Report><Dictionary><Parameter Name="Region" DataType="System.String"/></Dictionary>
+              <ReportPage Name="P"><ReportTitleBand Name="Title" Height="320">
+                <MapObject Name="Areas" Width="300" Height="300" Hyperlink.Kind="DetailPage" Hyperlink.DetailPageName="Details" Hyperlink.ReportParameter="Region">
+                  <MapLayer Name="Layer" LabelColumn="label" SpatialColumn="key"
+                    ArtsReport.GeoJson='{"type":"Feature","properties":{"key":"opaque-zone-55","label":"North"},"geometry":{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,1],[0,0]]]}}'/>
+                </MapObject>
+              </ReportTitleBand></ReportPage>
+              <ReportPage Name="Details" Visible="false"/>
+            </Report>
+            """;
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        var report = await new FrxReportTemplateSerializer().ReadAsync(stream, new() { RejectUnsupportedContent = true });
+        var layout = await new ReportLayoutEngine().LayoutAsync(report, new());
+        int registrations = 0;
+        var interaction = new HtmlPreviewInteraction
+        {
+            DetailCommand = (_, component) =>
+            {
+                if (component.MapRegionLabel is null) return null;
+                Assert.Equal("opaque-zone-55", component.HyperlinkValue);
+                Assert.Equal("North", component.MapRegionLabel);
+                Assert.Equal("Region", component.DetailParameterName);
+                return "token" + ++registrations;
+            },
+        };
+        var renderer = new HtmlReportRenderer();
+        var preview = await renderer.RenderAsync(new() { LayoutDocument = layout, Purpose = RenderPurpose.Preview, FormatOptions = interaction });
+        var html = Encoding.UTF8.GetString(preview.Content);
+        Assert.Equal(2, registrations);
+        Assert.Contains("report-map-layer", html);
+        Assert.Contains("data-ar-detail=\"token2\"", html);
+        Assert.DoesNotContain("opaque-zone-55", html);
+        var snapshot = Encoding.UTF8.GetString((await renderer.RenderAsync(new() { LayoutDocument = layout })).Content);
+        Assert.DoesNotContain("report-map-layer", snapshot);
+        Assert.DoesNotContain("data-ar-detail", snapshot);
+    }
+
+    /// <summary>从原生独立图层读取等距分级，验证中点、边界颜色、货币标签和分级图例。</summary>
+    /// <returns>由 FRX 读取并排版的地图回归。</returns>
+    [Fact]
+    public async Task ClassedLayersUseColorStopsAndExplicitLabelFormat()
+    {
+        var map = await ReadRegionMapAsync(true);
+        Assert.Equal(3, map.RangeCount);
+        var container = MapGeometry.Create(map);
+        var colors = container.Components.OfType<ShapeObject>().Where(shape => shape.Name.StartsWith("Map1_Key", StringComparison.Ordinal));
+        Assert.Equal(new[] { "#ADD8E6", "#F0E68C", "#E9967A" }, colors.Select(shape => shape.FillColor));
+        var areas = container.Components.OfType<ShapeObject>().Where(shape => shape.Kind == ShapeKind.Polygon).ToArray();
+        Assert.All(areas, area => Assert.Equal("#f5f5f5", area.StrokeColor));
+        Assert.Equal(new[] { "#ADD8E6", "#ADD8E6", "#E9967A" }, areas.Select(shape => shape.FillColor));
+        var labels = container.Components.OfType<TextObject>().Where(t => t.Name.StartsWith("Map1_Label", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(2, labels.Length);
+        Assert.Equal("West\n" + 10d.ToString("C2", System.Globalization.CultureInfo.CurrentCulture), labels[0].Text);
+        Assert.Equal("Segoe UI", labels[0].FontFamily);
+        Assert.Equal(9d, labels[0].FontSize);
+    }
+
+    /// <summary>读取由矩形与小岛组成的最小合法地图，两个测试共用相同地理范围。</summary>
+    private static async Task<MapObject> ReadRegionMapAsync(bool showValues)
+    {
+        const string geometry = """
+            {"type":"FeatureCollection","features":[
+              {"type":"Feature","properties":{"name":"West","v":10},"geometry":{"type":"MultiPolygon",
+               "coordinates":[[[[0,0],[4,0],[4,5],[0,5],[0,0]]],[[[4.5,0],[5,0],[5,1],[4.5,1],[4.5,0]]]]}},
+              {"type":"Feature","properties":{"name":"East","v":40},"geometry":{"type":"Polygon",
+               "coordinates":[[[6,0],[10,0],[10,5],[6,5],[6,0]]]}}]}
+            """;
+        string layer = showValues
+            ? """ArtsReport.ValueField="v" LabelFormat="C" ColorRanges.StartColor="LightBlue" ColorRanges.MiddleColor="Khaki" ColorRanges.EndColor="DarkSalmon" ColorRanges.RangesAsString="auto&#10;auto&#10;auto" DefaultShapeStyle.BorderColor="WhiteSmoke" """
+            : """Palette="Pastel" """;
+        string frx = $"""
+            <Report><ReportPage Name="P"><ReportTitleBand Name="Title" Height="340.2">
+              <MapObject Name="Map1" Width="378" Height="302.4" MercatorProjection="false" OffsetY="37.8">
+                <MapLayer Name="Layer" BoxAsString="0,0,10,5" DefaultShapeStyle.Font="Segoe UI, 9pt"
+                          ArtsReport.GeoJson='{geometry}' {layer}/>
+              </MapObject>
+            </ReportTitleBand></ReportPage></Report>
+            """;
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(frx));
+        var report = await new FrxReportTemplateSerializer().ReadAsync(stream, new() { RejectUnsupportedContent = true });
+        return Assert.IsType<MapObject>(report.Pages[0].Bands[0].Components[0]);
+    }
 
     /// <summary>FRX、XML、JSON 往返保留投影、分析列、色标与几何，修改原始地图不改变已准备页。</summary>
     [Fact]

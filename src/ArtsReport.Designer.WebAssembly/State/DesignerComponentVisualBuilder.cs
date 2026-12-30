@@ -51,7 +51,8 @@ public static partial class DesignerComponentVisualBuilder
         bool useInlineBorder = named?.ApplyBorder != true || component.BorderLines != ReportBorderLines.None;
         ReportBorderLines borderLines = useInlineBorder ? component.BorderLines : named!.BorderLines;
         // 表格外边由边缘单元格决定，直线使用专用笔画。重复叠画组件框会覆盖单边颜色和显式无边框。
-        if (component is TableObject or LineObject) borderLines = ReportBorderLines.None;
+        if (component is TableObject or LineObject or GaugeObject { DetailedScale: true, Kind: GaugeKind.Radial })
+            borderLines = ReportBorderLines.None;
         double borderWidth = Math.Min(ReportBorderWidthConverter.NormalizePixels(useInlineBorder ? component.BorderWidth : named!.BorderWidth), 20);
         string borderColor = NormalizeColor(useInlineBorder ? component.BorderColor : named!.BorderColor, "#000000");
         return $"{BuildFontStyle(component, named, zoomScale)}color:{foreground};background:{background};{BuildBorders(borderLines, borderWidth * zoomScale, borderColor)}";
@@ -100,7 +101,7 @@ public static partial class DesignerComponentVisualBuilder
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(viewport);
-        string horizontal = text.HorizontalAlignment switch { TextHorizontalAlignment.Center => "center", TextHorizontalAlignment.Right => "right", _ => "left" };
+        string horizontal = text.HorizontalAlignment switch { TextHorizontalAlignment.Center => "center", TextHorizontalAlignment.Right => "right", TextHorizontalAlignment.Justify => "justify", _ => "left" };
         string justify = text.HorizontalAlignment switch { TextHorizontalAlignment.Center => "center", TextHorizontalAlignment.Right => "flex-end", _ => "flex-start" };
         string vertical = text.VerticalAlignment switch { TextVerticalAlignment.Center => "center", TextVerticalAlignment.Bottom => "flex-end", _ => "flex-start" };
         double lineHeight = text.LineHeight > 0 ? Math.Clamp(text.LineHeight, .5, 5) : 1.2;
@@ -118,24 +119,20 @@ public static partial class DesignerComponentVisualBuilder
     public static string BuildCellularGridStyle(CellularTextObject text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        double fontMillimeters = Math.Max(1, text.FontSize ?? 10) * .3527777778;
-        double cellWidth = text.CellWidth > 0 ? text.CellWidth : Math.Max(1, fontMillimeters * .8);
-        double spacing = Math.Max(0, text.HorizontalSpacing);
-        int columns = Math.Max(1, (int)Math.Floor((text.Width + spacing) / (cellWidth + spacing)));
-        return FormattableString.Invariant($"display:grid;grid-template-columns:repeat({columns},1fr);gap:{spacing * 3.78:0.###}px;width:100%;height:100%;align-content:start;");
+        CellularTextGrid grid = new(text, text.Width, text.Height, text.FontSize ?? 10);
+        double x = 100 / Math.Max(.01, text.Width), y = 100 / Math.Max(.01, text.Height);
+        double width = ReportBorderWidthConverter.NormalizePixels(text.BorderWidth);
+        string color = NormalizeColor(text.BorderColor, "#000000");
+        string line = Rendering.HtmlReportRenderer.CellularBorderStyle(text.CellBorderStyle);
+        return FormattableString.Invariant($"display:grid;grid-template-columns:repeat({grid.Columns},{grid.Width * x:0.######}%);grid-template-rows:repeat({grid.Rows},{grid.Height * y:0.######}%);gap:{grid.GapY * y:0.######}% {grid.GapX * x:0.######}%;width:100%;height:100%;align-content:start;--cell-border:{width:0.###}px {line} {color};--overlap-x:{(grid.GapX == 0 ? -width / 2 : 0):0.###}px;--overlap-y:{(grid.GapY == 0 ? -width / 2 : 0):0.###}px;");
     }
 
     /// <summary>生成设计期格阵字符及空格占位，使组件外观可直接辨认而非退化为普通文本。</summary>
     public static IReadOnlyList<string> GetCellularPreviewCells(CellularTextObject text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        double fontMillimeters = Math.Max(1, text.FontSize ?? 10) * .3527777778;
-        double cellWidth = text.CellWidth > 0 ? text.CellWidth : Math.Max(1, fontMillimeters * .8);
-        double cellHeight = text.CellHeight > 0 ? text.CellHeight : Math.Max(1, fontMillimeters * 1.2);
-        int columns = Math.Max(1, (int)Math.Floor((text.Width + Math.Max(0, text.HorizontalSpacing)) / (cellWidth + Math.Max(0, text.HorizontalSpacing))));
-        int rows = Math.Max(1, (int)Math.Floor((text.Height + Math.Max(0, text.VerticalSpacing)) / (cellHeight + Math.Max(0, text.VerticalSpacing))));
-        string[] characters = GetDisplayText(text).Replace("\r", string.Empty, StringComparison.Ordinal).Replace("\n", string.Empty, StringComparison.Ordinal).EnumerateRunes().Select(rune => rune.ToString()).ToArray();
-        return Enumerable.Range(0, columns * rows).Select(index => index < characters.Length ? characters[index] : string.Empty).ToArray();
+        CellularTextGrid grid = new(text, text.Width, text.Height, text.FontSize ?? 10);
+        return grid.Arrange(GetDisplayText(text), text.WordWrap, text.HorizontalAlignment);
     }
 
     /// <summary>构建设计期邮编分段 CSS，使段数量和 FastReport 的相邻段原点距离直接可见。</summary>

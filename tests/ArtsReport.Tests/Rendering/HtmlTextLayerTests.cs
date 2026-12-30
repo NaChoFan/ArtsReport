@@ -40,6 +40,35 @@ public sealed class HtmlTextLayerTests
 
     private const string ComponentPattern = "<div class=\"report-component text-object\"[^>]*><div class=\"report-text-viewport\"[^>]*><div class=\"report-text-lines\"[^>]*>.*?</div></div></div>";
 
+    /// <summary>窄长标签按旋转后的阅读方向排版，反向旋转同样围绕原框中心；斜角和倒置保持原视口。</summary>
+    [Theory]
+    [InlineData(90, true)]
+    [InlineData(270, true)]
+    [InlineData(45, false)]
+    [InlineData(180, false)]
+    public async Task FrxTextUsesLongEdgeForQuarterTurn(int angle, bool swapAxes)
+    {
+        string frx = $"""
+            <Report><ReportPage Name="Page1"><ReportTitleBand Name="Title" Height="226.8">
+              <TextObject Name="Label" Width="75.6" Height="226.8" Angle="{angle}" Text="Long label" HorzAlign="Right" VertAlign="Bottom" />
+            </ReportTitleBand></ReportPage></Report>
+            """;
+        using MemoryStream input = new(Encoding.UTF8.GetBytes(frx));
+        var report = await new FrxReportTemplateSerializer().ReadAsync(input, new());
+        var layout = await new ReportLayoutEngine().LayoutAsync(report, new());
+        var result = await new HtmlReportRenderer().RenderAsync(new() { LayoutDocument = layout });
+        string html = Encoding.UTF8.GetString(result.Content);
+        XElement outer = XElement.Parse(Assert.Single(Regex.Matches(html, ComponentPattern, RegexOptions.Singleline).Cast<Match>()).Value);
+        XElement viewport = Assert.Single(outer.Elements());
+        string style = (string)viewport.Attribute("style")!;
+        Assert.Contains(swapAxes ? "left:50%;top:50%;width:60mm;height:20mm;margin-left:-30mm;margin-top:-10mm;" : "inset:0;", style);
+        Assert.Equal(swapAxes, style.Contains("line-height:normal;", StringComparison.Ordinal));
+        Assert.Contains($"transform:rotate({angle}deg);transform-origin:center;", style);
+        Assert.Contains("justify-content:flex-end;", style);
+        Assert.Contains("text-align:right;", (string)Assert.Single(viewport.Elements()).Attribute("style")!);
+        Assert.DoesNotContain("transform:", (string)outer.Attribute("style")!);
+    }
+
     /// <summary>九种对齐组合使用整个文字块；旋转只作用于文字视口，固定框不携带transform。</summary>
     [Theory]
     [InlineData(TextHorizontalAlignment.Left, TextVerticalAlignment.Top)]
@@ -65,7 +94,7 @@ public sealed class HtmlTextLayerTests
         Assert.Equal("report-text-viewport", (string?)viewport.Attribute("class"));
         string viewportStyle = (string)viewport.Attribute("style")!;
         Assert.Contains("transform:rotate(90deg);transform-origin:center;", viewportStyle);
-        Assert.Contains("position:absolute;inset:0;", viewportStyle);
+        Assert.Contains("position:absolute;left:50%;top:50%;width:20mm;height:30mm;margin-left:-10mm;margin-top:-15mm;", viewportStyle);
         Assert.Contains("justify-content:" + (vertical switch { TextVerticalAlignment.Center => "center", TextVerticalAlignment.Bottom => "flex-end", _ => "flex-start" }) + ";", viewportStyle);
         XElement lines = Assert.Single(viewport.Elements());
         string style = (string)lines.Attribute("style")!;

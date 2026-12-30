@@ -1,0 +1,47 @@
+/* 结构与属性。左栏管理对象，右栏保留原生表单焦点、输入法和键盘导航。 */
+dialog.structure-window {
+    --structure-border:#d5dfe9;
+    width:min(1340px, 95vw); height:min(885px, 94vh); max-width:95vw; max-height:94vh;
+    padding:0; border:1px solid #afc2d2; border-radius:9px; color:#23394e; background:white;
+    box-shadow:0 12px 48px #0f283139; font:14px/1.45 "Microsoft YaHei UI",sans-serif;
+}
+dialog.structure-window[open]{display:flex;flex-direction:column}
+.structure-window::backdrop{background:#14273955}
+.structure-window :is(header,nav,.structure-row){display:flex;align-items:center;gap:8px}
+.structure-window header{padding:14px 20px;border-bottom:1px solid var(--structure-border)}
+.structure-window header strong{font-size:18px}
+.structure-window header span{color:#586e80;font-size:12px;flex:1}
+.structure-window nav{padding:7px 20px;overflow:auto;flex:none;background:#edf3f8;white-space:nowrap}
+.structure-window button{border:1px solid var(--structure-border);border-radius:4px;padding:6px 10px;background:white;color:#174976;cursor:pointer;font-size:13px}
+.structure-window button:not(:disabled):hover{background:#e0efff;border-color:#619fd3}
+.structure-window button:disabled{color:#486079;background:transparent;cursor:default}
+.structure-window button.apply{background:#15558f;color:white;border-color:#15558f;padding-inline:22px}
+.structure-window button.apply:not(:disabled):hover{background:#074175}
+.structure-window :focus-visible{outline:2px solid #2870c0;outline-offset:1px}
+.structure-window [role=alert]{background:#fff1db;color:#953c00;padding:6px 18px}
+.structure-layout{display:grid;grid-template-columns: minmax(248px,27%) 1fr;min-height:0;flex:1}
+.structure-layout aside,.structure-fields{min-height:0;overflow:auto;box-sizing:border-box;padding:14px 16px}
+.structure-layout aside{background:#f6f8fb;border-right:1px solid var(--structure-border)}
+.structure-window h3{font-size:14px;margin:0 0 12px}
+.structure-window h3 small{font-weight:400;color:#627a90;padding-left:8px}
+.structure-window section{border-top:1px solid var(--structure-border);padding:7px 0}
+.structure-row{justify-content:space-between;min-height:32px;padding:2px}
+.structure-window .structure-child{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.structure-window :is(.structure-remove,.structure-clear){background:transparent;color:#56748f;border-color:transparent;flex:none;padding:4px}
+.structure-tools{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;margin:4px 0 10px}
+.structure-tools button{text-align:left}
+.structure-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px, 100%),1fr));gap:6px 16px}
+.structure-value{display:flex;gap:6px;align-items:center;min-width:0;border-bottom:1px solid #eff1f3;padding-block:4px}
+.structure-value.long{grid-column:1/-1}
+.structure-value label{max-width:45%;width:155px;overflow-wrap:anywhere;color:#3f5670;font-size:13px}
+.structure-window :is(input:not([type=checkbox]),textarea){
+    padding:5px 7px;background:white;color:#112f4d;border:1px solid #c6d4e1;border-radius:3px;
+    min-width:0;flex:1;font:13px/1.45 "Microsoft YaHei UI",sans-serif;resize:vertical;box-sizing:border-box;
+}
+.structure-window input[type=checkbox]{height:16px;width:16px;accent-color:#15558f}
+@media(max-width:680px){
+    .structure-layout{display:flex;flex-direction:column}
+    .structure-layout aside{max-height:35%;flex:none}
+    .structure-window header span{display:none}
+    .structure-window header{justify-content:space-between}
+}

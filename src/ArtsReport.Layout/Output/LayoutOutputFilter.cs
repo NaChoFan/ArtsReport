@@ -7,6 +7,12 @@ internal sealed class LayoutOutputFilter
     private readonly bool _includeSignatureFields;
     private readonly CancellationToken _token;
 
+    /// <summary>从一开始的打印副本序号。默认打印用途选取首份，预览和文件导出保留预览名。</summary>
+    internal int CopyIndex { get; init; } = 1;
+
+    /// <summary>本次输出中是否存在实际可打印、需要按份替换的文本。未打印的隐藏对象不会触发分份作业。</summary>
+    internal bool HasNamedCopies { get; private set; }
+
     /// <summary>绑定单次输出用途，在遍历页面和容器时响应取消。</summary>
     /// <param name="purpose">本次预览、打印或文件导出。</param>
     /// <param name="token">调用方的取消令牌。</param>
@@ -55,6 +61,8 @@ internal sealed class LayoutOutputFilter
         return components == band.Components ? band : new()
         {
             SourceName = band.SourceName, Kind = band.Kind, Bounds = band.Bounds, Components = components,
+            Background = band.Background, BorderLines = band.BorderLines, BorderColor = band.BorderColor,
+            BorderWidth = band.BorderWidth, BorderStyle = band.BorderStyle,
         };
     }
 
@@ -67,6 +75,9 @@ internal sealed class LayoutOutputFilter
         if (!_includeSignatureFields && component.ComponentKind == nameof(Core.DigitalSignatureObject)) return null;
         switch (component.Content)
         {
+            case TextLayoutContent { NeedsCopyName: true } text when _purpose == RenderPurpose.Print:
+                HasNamedCopies = true;
+                return component.CopyAt(component.Bounds, text.ForCopy(CopyIndex));
             case ContainerLayoutContent container:
                 var children = Filter(container.Components, SelectComponent);
                 return children == container.Components ? component

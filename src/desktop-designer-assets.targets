@@ -3,6 +3,8 @@
   <PropertyGroup>
     <_DesignerHostPath>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../.artifacts/desktop-ui/$(MSBuildProjectName)/'))</_DesignerHostPath>
     <ArtsReportDesignerRoot>$(_DesignerHostPath)assets/</ArtsReportDesignerRoot>
+    <!-- 双运行时由同一发布任务先生成一次 WASM；显式传入的目录须包含完整 wwwroot。 -->
+    <ArtsReportDesignerRoot Condition="'$(ArtsReportPreparedDesignerRoot)' != ''">$(ArtsReportPreparedDesignerRoot)/</ArtsReportDesignerRoot>
     <ArtsReportDesignerBuild>$(_DesignerHostPath)build/</ArtsReportDesignerBuild>
   </PropertyGroup>
   <!-- 制包时由独立资源包传递设计器；直接引用源码的宿主仍各自发布到隔离目录。 -->
@@ -18,12 +20,18 @@
   <Target Name="PrepareArtsReportDesignerAssets" BeforeTargets="AssignTargetPaths"
           Condition="'$(ArtsReportUseDesignerPackage)' != 'true'">
     <!-- 末尾加点，避免Windows命令行把目录末尾反斜杠当成右引号转义。 -->
-    <Exec Condition="'$(DesignTimeBuild)' != 'true'" Command="dotnet publish &quot;$(MSBuildThisFileDirectory)ArtsReport.Designer.WebAssembly/ArtsReport.Designer.WebAssembly.csproj&quot; -c Release -o &quot;$(ArtsReportDesignerRoot).&quot; --artifacts-path &quot;$(ArtsReportDesignerBuild).&quot; -m:1 --nologo" />
+    <Exec Condition="'$(DesignTimeBuild)' != 'true' and '$(ArtsReportPreparedDesignerRoot)' == ''" Command="dotnet publish &quot;$(MSBuildThisFileDirectory)ArtsReport.Designer.WebAssembly/ArtsReport.Designer.WebAssembly.csproj&quot; -c Release -o &quot;$(ArtsReportDesignerRoot).&quot; --artifacts-path &quot;$(ArtsReportDesignerBuild).&quot; -m:1 --nologo" />
     <Error Condition="'$(DesignTimeBuild)' != 'true' and !Exists('$(ArtsReportDesignerRoot)wwwroot/index.html')" Text="产品WASM设计器发布未生成index.html。" />
     <!-- IDE/诊断编译不发布，但仍登记已有Content。把条件放在整个Target会使IncrementalClean把旧资源误认成废弃输出删除。
          已有资源不代表匹配当前源码：正式部署仍走上方默认发布，不能据诊断编译声称新WASM已部署。 -->
     <ItemGroup>
       <_ArtsReportDesignerFile Include="$(ArtsReportDesignerRoot)wwwroot/**/*" />
+      <!-- 仅显式制作 Avalonia 精简资源时启用。保留启动清单和没有 Brotli 副本的文件，Web 发行包默认不变。 -->
+      <_ArtsReportBrotli Include="$(ArtsReportDesignerRoot)wwwroot/_framework/**/*.br"
+                         Exclude="$(ArtsReportDesignerRoot)wwwroot/_framework/**/blazor.boot.json.br"
+                         Condition="'$(MSBuildProjectName)' == 'ArtsReport.Avalonia' and '$(ArtsReportCompactDesigner)' == 'true'" />
+      <_ArtsReportDesignerFile Remove="@(_ArtsReportBrotli->'%(RootDir)%(Directory)%(Filename)');$(ArtsReportDesignerRoot)wwwroot/_framework/**/*.gz;$(ArtsReportDesignerRoot)wwwroot/_framework/**/blazor.boot.json.br"
+                               Condition="'$(MSBuildProjectName)' == 'ArtsReport.Avalonia' and '$(ArtsReportCompactDesigner)' == 'true'" />
       <Content Include="@(_ArtsReportDesignerFile)">
         <Link>designer/%(_ArtsReportDesignerFile.RecursiveDir)%(_ArtsReportDesignerFile.Filename)%(_ArtsReportDesignerFile.Extension)</Link>
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

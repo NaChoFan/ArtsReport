@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/ArtsReport.Integration/ArtsReport.Integration.csproj" />
+    <PackageReference Include="ArtsReport.Integration" Version="0.1.0-preview.10" />
   </ItemGroup>
 </Project>

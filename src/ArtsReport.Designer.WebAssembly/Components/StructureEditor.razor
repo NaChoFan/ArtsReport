@@ -1,0 +1,236 @@
+@using System.Collections
+@using System.Text.Json.Serialization.Metadata
+@inject DesignerState State
+@inject IJSRuntime JS
+
+<dialog class="structure-window" aria-label="结构与属性" @ref="_window">
+    @if (_sheet is { } sheet)
+    {
+        <header>
+            <strong>结构与属性</strong>
+            <span>尺寸单位为毫米。逐项调整后应用到画布，取消会丢弃本次修改。</span>
+            <button type="button" @onclick="CancelAsync">取消</button>
+            <button type="button" class="apply" disabled="@_saving" @onclick="ApplyAsync">应用到画布</button>
+        </header>
+        <nav aria-label="结构路径">
+            <button type="button" data-up disabled="@(sheet.Depth == 1)" @onclick="() => Navigate(() => sheet.Back(sheet.Depth - 2))">← 上一级</button>
+            @foreach (var (caption, index) in sheet.Path.Select((name, i) => (name, i)))
+            {
+                int target = index;
+                <button type="button" disabled="@(index == sheet.Depth - 1)" @onclick="() => Navigate(() => sheet.Back(target))">@caption</button>
+            }
+        </nav>
+        @if (_error is not null)
+        {
+            <div role="alert">@_error</div>
+        }
+        <div class="structure-layout" data-node="@sheet.Current.GetType().Name" data-revision="@_view" @key="_view">
+            <aside aria-label="下级对象">
+                <h3>下级对象</h3>
+                @foreach (var group in sheet.Properties.Where(p => !StructureSheet.IsScalar(p.PropertyType)))
+                {
+                    var name = group.Name;
+                    var label = StructureLabels.Name(name);
+                    object? nested = group.Get!(sheet.Current);
+                    <section data-group="@name">
+                        @if (StructureSheet.IsList(group.PropertyType))
+                        {
+                            var kind = group.PropertyType.GetGenericArguments()[0];
+                            var list = nested as IList;
+                            <div class="structure-row">
+                                <strong title="@name">@label · @(list?.Count ?? 0)</strong>
+                                @if (kind != typeof(ReportComponent))
+                                {
+                                    <button type="button" data-new="@name" @onclick="() => Navigate(() => sheet.Add(group))">＋ 添加</button>
+                                }
+                            </div>
+                            @if (kind == typeof(ReportComponent))
+                            {
+                                <div class="structure-tools">
+                                @foreach (var tool in StructureSheet.Components)
+                                {
+                                    var code = Convert.ToString(tool.TypeDiscriminator)!;
+                                    <button type="button" data-new="@($"{name}:{code}")" @onclick="() => Navigate(() => sheet.Add(group, tool.DerivedType))">＋ @StructureLabels.Name(code)</button>
+                                }
+                                </div>
+                            }
+                            @if (list != null)
+                            {
+                                @for (int i = 0; i < list.Count; i++)
+                                {
+                                    int index = i;
+                                    object item = list[index]!;
+                                    <div class="structure-row" data-item="@index">
+                                        @if (StructureSheet.IsScalar(kind))
+                                        {
+                                            <input aria-label="@($"{label} {i + 1}")" value="@StructureSheet.Display(item)" @onchange="e => Edit(() => list[index] = StructureSheet.ReadValue(Input(e), kind))" />
+                                        }
+                                        else
+                                        {
+                                            string caption = Caption(item, label, index);
+                                            <button type="button" class="structure-child" title="@caption" @onclick="() => Navigate(() => sheet.Open(caption, item))">@caption</button>
+                                        }
+                                        <button type="button" class="structure-remove" title="移除该项" @onclick="() => Navigate(() => list.RemoveAt(index))">×</button>
+                                    </div>
+                                }
+                            }
+                        }
+                        else if (nested is Dictionary<string, string> entries)
+                        {
+                            <strong>@label</strong>
+                            @foreach (var entry in entries)
+                            {
+                                <div class="structure-row" data-entry="@entry.Key">
+                                    <label>@entry.Key<input value="@entry.Value" @onchange="e => Edit(() => entries[entry.Key] = Input(e))" /></label>
+                                    <button type="button" class="structure-remove" @onclick="() => Navigate(() => entries.Remove(entry.Key))">×</button>
+                                </div>
+                            }
+                            <div class="structure-row">
+                                <input placeholder="新选项名称" @bind="_option" />
+                                <button type="button" @onclick="() => AddOption(entries)">＋ 添加</button>
+                            </div>
+                        }
+                        else if (nested is null)
+                        {
+                            <button type="button" data-new="@name" title="@name" @onclick="() => Navigate(() => sheet.Add(group))">＋ @label</button>
+                        }
+                        else
+                        {
+                            <div class="structure-row">
+                                <button type="button" class="structure-child" title="@name" data-open="@name" @onclick="() => Navigate(() => sheet.Open(label, nested))">@label →</button>
+                                @if (sheet.CanUnset(group))
+                                {
+                                    <button type="button" class="structure-remove" title="移除该项" @onclick="() => Navigate(() => group.Set!(sheet.Current, null))">×</button>
+                                }
+                            </div>
+                        }
+                    </section>
+                }
+            </aside>
+            <div class="structure-fields">
+                <h3>当前对象 <small>@sheet.Current.GetType().Name</small></h3>
+                <div class="structure-grid">
+                    @foreach (var field in sheet.Properties.Where(p => StructureSheet.IsScalar(p.PropertyType)))
+                    {
+                        object? value = field.Get!(sheet.Current);
+                        Type type = StructureSheet.ValueType(field.PropertyType);
+                        var key = field.Name;
+                        var large = key is "scriptCode" or "description" or "text" or "content" or "geoJson" or "source" or "printCopyNames";
+                        <div class="structure-value @(large ? "long" : null)" data-field="@key" data-null="@(value is null ? "true" : "false")">
+                            <label title="@key" for="@("structure-" + key)">@StructureLabels.Name(key)</label>
+                            @if (field.PropertyType == typeof(bool))
+                            {
+                                <input type="checkbox" id="@("structure-" + key)" checked="@(value is true)" @onchange="e => Update(field, e)" />
+                            }
+                            else if (type == typeof(string))
+                            {
+                                <textarea rows="@(large ? 3 : 1)" spellcheck="false" id="@("structure-" + key)" placeholder="@(value is null ? "未设置" : "")" value="@value" @onchange="e => Update(field, e)"></textarea>
+                                @if (sheet.CanUnset(field))
+                                {
+                                    <button type="button" title="切换为空字符串或未设置" class="structure-clear" @onclick="() => Navigate(() => field.Set!(sheet.Current, field.Get!(sheet.Current) is null ? string.Empty : null))">∅</button>
+                                }
+                            }
+                            else
+                            {
+                                var choices = type.IsEnum ? Enum.GetNames(type) : type == typeof(bool) ? new[] { "True", "False" } : null;
+                                <input type="text" id="@("structure-" + key)" value="@StructureSheet.Display(value)" list="@(choices == null ? null : "options-" + key)" @onchange="e => Update(field, e)" />
+                                @if (choices != null)
+                                {
+                                    <datalist id="@("options-" + key)">
+                                        @foreach (var option in choices) { <option value="@option"></option> }
+                                    </datalist>
+                                }
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+</dialog>
+
+@code {
+    private ElementReference _window;
+    private StructureSheet? _sheet;
+    private string? _error;
+    private string _option = "";
+    private bool _saving;
+    private bool _invalidInput;
+    private int _view;
+    private bool _render;
+
+    /// <summary>仅在用户通过功能区打开窗口时创建草稿。</summary>
+    internal async Task OpenAsync()
+    {
+        if (State.IsBusy || _sheet is not null) return;
+        _sheet = State.BeginStructureEdit();
+        _view++;
+        _render = true;
+        _error = null;
+        _invalidInput = false;
+        StateHasChanged();
+        try { await JS.InvokeVoidAsync("artsReportFiles.showDialog", _window, true); }
+        finally { _sheet = null; _render = true; StateHasChanged(); }
+    }
+
+    /// <summary>输入期间让浏览器保留焦点和选区，只有切换节点或显示错误时才重排整张表单。</summary>
+    protected override bool ShouldRender() => _render;
+
+    /// <inheritdoc />
+    protected override void OnAfterRender(bool firstRender) => _render = false;
+
+    private static string Caption(object item, string label, int index)
+    {
+        var name = StructureSheet.Describe(item.GetType()).FirstOrDefault(p => p.Name == "name")?.Get!(item) as string;
+        return string.IsNullOrWhiteSpace(name) ? $"{label} {index + 1}" : name;
+    }
+
+    private static string Input(ChangeEventArgs e) => Convert.ToString(e.Value, CultureInfo.InvariantCulture) ?? "";
+
+    private void Update(JsonPropertyInfo field, ChangeEventArgs e) =>
+        Edit(() => field.Set!(_sheet!.Current, StructureSheet.ReadValue(Input(e), field.PropertyType)));
+
+    private void AddOption(Dictionary<string, string> entries)
+    {
+        if (string.IsNullOrWhiteSpace(_option) || entries.ContainsKey(_option)) return;
+        Navigate(() => { entries.Add(_option, ""); _option = ""; });
+    }
+
+    private void Edit(Action change)
+    {
+        if (_saving) return;
+        try
+        {
+            change();
+            _invalidInput = false;
+            if (_error != null) { _error = null; _render = true; }
+        }
+        catch (Exception e) when (e is FormatException or ArgumentException or OverflowException or InvalidOperationException)
+        {
+            _error = e.Message;
+            _invalidInput = true;
+            _render = true;
+        }
+    }
+
+    private void Navigate(Action move)
+    {
+        if (_invalidInput) return;
+        Edit(() => { move(); _view++; _option = ""; _render = true; });
+    }
+
+    private async Task ApplyAsync()
+    {
+        if (_sheet is null || _error is not null || _saving) return;
+        _saving = true;
+        try
+        {
+            await State.ApplyStructureEditAsync(_sheet);
+            await CancelAsync();
+        }
+        catch (Exception e) { _error = e.Message; _render = true; }
+        finally { _saving = false; }
+    }
+
+    private async Task CancelAsync() => await JS.InvokeVoidAsync("artsReportFiles.closeWizard", _window);
+}

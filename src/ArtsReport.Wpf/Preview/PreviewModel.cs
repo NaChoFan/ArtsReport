@@ -1,12 +1,15 @@
 using System.ComponentModel;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using FastReport.Export.Image;
 using ArtsReport.Core;
+using ArtsReport.Desktop.Runtime.Preview;
 using ArtsReport.Desktop.Shared.Preview;
 using ArtsReport.Export.Common;
 using ArtsReport.Integration;
 using ArtsReport.Layout;
 using ArtsReport.Layout.Output;
+using ArtsReport.Printing.Core;
 using ArtsReport.Rendering;
 using EngineReport = ArtsReport.Integration.Report;
 
@@ -22,8 +25,11 @@ internal sealed class PreviewModel : INotifyPropertyChanged, IDisposable
     private CancellationTokenSource? _batchOperation;
     private ReportLayoutDocument? _full;
     private PrintContinuation? _active;
-    private PreviewPage? _selected;
-    private bool _busy, _loading, _closed;
+    private readonly PreviewPageCache<ImageSource, PreviewPage> _cache = new(index => new(index), RenderPageAsync);
+    private Task _command = Task.CompletedTask;
+    private string _status = "";
+    private double _zoomPercent = 100;
+    private bool _busy, _loading = true, _closed;
     private int _version;
 
     /// <summary>绑定一次预览的交互策略。历史快照缺少业务模板时仅显示准备页，不发起重排。</summary>
@@ -46,25 +52,63 @@ internal sealed class PreviewModel : INotifyPropertyChanged, IDisposable
         ApplyCommand = new(() => Ready && IsEditing && HasPages, () => Run("断打预览", ApplyAsync));
         CancelCommand = new(() => !_closed && IsEditing, CancelEdit);
         RestoreCommand = new(() => IsContinuation && CanSelectLayout, () => Run("恢复整单", RestoreAsync));
+        FirstPageCommand = new(() => CanNavigate && CurrentPageIndex > 0, () => GoToPage(0));
+        PreviousPageCommand = new(() => CanNavigate && CurrentPageIndex > 0, () => GoToPage(CurrentPageIndex - 1));
+        NextPageCommand = new(() => CanNavigate && CurrentPageIndex >= 0 && CurrentPageIndex < Pages.Count - 1, () => GoToPage(CurrentPageIndex + 1));
+        LastPageCommand = new(() => CanNavigate && CurrentPageIndex >= 0 && CurrentPageIndex < Pages.Count - 1, () => GoToPage(Pages.Count - 1));
+        ZoomInCommand = new(() => !_closed && ZoomPercent < MaxZoomPercent, () => SetZoomPercent(NextZoomStep(1)));
+        ZoomOutCommand = new(() => !_closed && ZoomPercent > MinZoomPercent, () => SetZoomPercent(NextZoomStep(-1)));
+        ResetZoomCommand = new(() => !_closed && Math.Abs(ZoomPercent - 100) > 0.01, () => SetZoomPercent(100));
     }
 
+    private const double MinZoomPercent = 25;
+    private const double MaxZoomPercent = 400;
+
     /// <summary>当前预览页，内容始终与当前布局对应。</summary>
-    public IReadOnlyList<PreviewPage> Pages { get; private set; } = [];
+    public IReadOnlyList<PreviewPage> Pages => _cache.Pages;
 
     /// <summary>当前选中的物理页。重排后回到第一页以便检查纸面起点。</summary>
     public PreviewPage? SelectedPage
     {
-        get => _selected;
+        get => _cache.Selected;
         set
         {
-            if (_selected == value || value is null && Pages.Count > 0) return;
-            _selected = value;
-            PropertyChanged?.Invoke(this, new(nameof(SelectedPage)));
+            if (value is null || value == _cache.Selected || !CanNavigate) return;
+            _cache.Navigate(value, _lifetime.Token, Notify);
+            Notify();
         }
     }
 
+    /// <summary>当前选中物理页的从零开始下标；无页面时返回 -1。</summary>
+    public int CurrentPageIndex => SelectedPage?.Index ?? -1;
+
+    /// <summary>当前布局的总页数。</summary>
+    public int PageCount => Pages.Count;
+
+    /// <summary>工具栏页码下拉框旁的总页数说明文字。</summary>
+    public string PageCounterText => Pages.Count == 0 ? "0 / 0 页" : $"共 {Pages.Count} 页";
+
+    /// <summary>底部状态栏显示的当前页码与总页数。</summary>
+    public string FooterPageText => Pages.Count == 0 ? "无页面" : $"第 {Math.Max(1, CurrentPageIndex + 1)} / {Pages.Count} 页";
+
+    /// <summary>工具栏支持的常用缩放百分比档位。</summary>
+    public IReadOnlyList<double> ZoomPresets { get; } = [50, 75, 100, 125, 150, 200];
+
+    /// <summary>当前预览缩放百分比，自动限制在 25% 至 400% 之间。</summary>
+    public double ZoomPercent
+    {
+        get => _zoomPercent;
+        set => SetZoomPercent(value);
+    }
+
+    /// <summary>用于纸张图像布局缩放的倍率系数。</summary>
+    public double ZoomScale => _zoomPercent / 100.0;
+
+    /// <summary>当前缩放百分比的显示文本。</summary>
+    public string ZoomText => $"{_zoomPercent:0}%";
+
     /// <summary>窗口关闭时需要等待的最后一项交互工作。</summary>
-    internal Task PendingOperation { get; private set; } = Task.CompletedTask;
+    internal Task PendingOperation => Task.WhenAll(_command, _cache.Pending);
 
     /// <summary>图像已准备好的当前布局，打印只能使用此实例，零页和未完成刷新时不可提交。</summary>
     internal ReportLayoutDocument? CurrentLayout { get; private set; }
@@ -103,13 +147,16 @@ internal sealed class PreviewModel : INotifyPropertyChanged, IDisposable
     public bool IsContinuation => _active is not null;
 
     /// <summary>是否允许发起新操作或修改输入，取消当前重排始终单独可用。</summary>
-    public bool Ready => !_closed && !_busy && !_loading && !_lifetime.IsCancellationRequested;
+    public bool Ready => !_closed && !_busy && !_loading && !_cache.Loading && !_lifetime.IsCancellationRequested;
 
     /// <summary>防止外部更新报表后在旧窗口中提交过期布局。</summary>
     private bool HasPages => Pages.Count > 0 && ReferenceEquals(_report.PreparedPages, _full);
 
     /// <summary>仅允许从稳定的已展示页面启动重排或打印。</summary>
     private bool CanSelectLayout => Ready && !IsEditing && HasPages;
+
+    /// <summary>允许在当前有效的已渲染页集中切换物理页。</summary>
+    public bool CanNavigate => !_closed && !_busy && !_loading && !_lifetime.IsCancellationRequested && HasPages;
 
     /// <summary>断打模式明确提示只提交新增内容。</summary>
     public string PrintCaption => IsContinuation ? "打印新增" : _printCaption;
@@ -121,7 +168,21 @@ internal sealed class PreviewModel : INotifyPropertyChanged, IDisposable
         $"起点距纸顶 {settings.GetStartMillimeters():0.###} 毫米";
 
     /// <summary>当前操作状态或可供修正的错误提示。</summary>
-    public string Status { get; private set; } = "";
+    public string Status
+    {
+        get => _cache.Error ?? _status;
+        private set { _cache.DismissError(); _status = value; }
+    }
+
+    /// <summary>等待首屏或整批更新时显示进度与关闭入口，避免用户面对空白画布。</summary>
+    public bool IsPreparing => !_closed && _loading;
+
+    /// <summary>底部状态栏展示当前操作进度，无页面时明确区别等待中与空报表。</summary>
+    public string DisplayStatus => IsPreparing ? "正在准备预览…" :
+        _cache.Loading ? $"正在加载第 {CurrentPageIndex + 1} 页…" :
+        string.IsNullOrWhiteSpace(Status)
+        ? (Pages.Count > 0 ? "就绪 · Ctrl+滚轮缩放，PageUp/PageDown 翻页" : "当前报表没有可预览的页面。")
+        : Status;
 
     /// <summary>仅提交当前已预览的整单或断打结果。</summary>
     public PreviewCommand PrintCommand { get; }
@@ -144,17 +205,38 @@ internal sealed class PreviewModel : INotifyPropertyChanged, IDisposable
     /// <summary>使用原始准备页恢复整单，不重新取数。</summary>
     public PreviewCommand RestoreCommand { get; }
 
+    /// <summary>跳转到第一页。</summary>
+    public PreviewCommand FirstPageCommand { get; }
+
+    /// <summary>跳转到上一页。</summary>
+    public PreviewCommand PreviousPageCommand { get; }
+
+    /// <summary>跳转到下一页。</summary>
+    public PreviewCommand NextPageCommand { get; }
+
+    /// <summary>跳转到最后一页。</summary>
+    public PreviewCommand LastPageCommand { get; }
+
+    /// <summary>放大当前预览比例。</summary>
+    public PreviewCommand ZoomInCommand { get; }
+
+    /// <summary>缩小当前预览比例。</summary>
+    public PreviewCommand ZoomOutCommand { get; }
+
+    /// <summary>将预览比例重置为 100%。</summary>
+    public PreviewCommand ResetZoomCommand { get; }
+
     /// <inheritdoc/>
     public event PropertyChangedEventHandler? PropertyChanged;
 
     /// <summary>首次显示及宿主刷新共用的整单替换。刷新开始即撤销断打，失败不允许继续打印旧页。</summary>
     /// <param name="layout">本轮正式准备的整单布局。</param>
     /// <param name="token">准备或外部预览会话令牌。</param>
-    /// <returns>完成所有页面解码的任务。</returns>
+    /// <returns>目标页已完成解码或取消的任务。</returns>
     internal async Task ReplaceAsync(ReportLayoutDocument layout, CancellationToken token)
     {
         if (_closed) return;
-        int index = IsContinuation ? 0 : Pages.ToList().IndexOf(SelectedPage!);
+        int index = IsContinuation ? 0 : CurrentPageIndex;
         int generation = ++_version;
         _loading = true;
         _batchOperation?.Cancel();
@@ -162,11 +244,7 @@ internal sealed class PreviewModel : INotifyPropertyChanged, IDisposable
         Notify();
         try
         {
-            var pages = await RenderAsync(layout, token);
-            token.ThrowIfCancellationRequested();
-            if (generation != _version || _closed) return;
-            _full = layout;
-            Publish(layout, pages, null, index);
+            if (!await DisplayAsync(layout, null, index, token)) return;
             Status = CanRefresh ? "" : "历史预处理快照未加载业务模板，不能重新取数。";
         }
         finally
@@ -199,7 +277,7 @@ internal sealed class PreviewModel : INotifyPropertyChanged, IDisposable
     {
         _busy = true;
         Status = $"正在{name}…";
-        PendingOperation = RunAsync(name, action);
+        _command = RunAsync(name, action);
         Notify();
     }
 
@@ -231,7 +309,7 @@ internal sealed class PreviewModel : INotifyPropertyChanged, IDisposable
     }
 
     /// <summary>以输入快照重新分页。确认前不清空旧布局，失败后保留草稿供修正，不自动启用打印。</summary>
-    /// <returns>新布局和全部图像均已就绪，或因取消和失败退出。</returns>
+    /// <returns>新布局和首屏图像均已就绪，或因取消和失败退出。</returns>
     private async Task ApplyAsync()
     {
         if (Draft is not { } draft) return;
@@ -244,11 +322,7 @@ internal sealed class PreviewModel : INotifyPropertyChanged, IDisposable
             var layout = await Task.Run(() => _report.PrepareContinuationAsync(settings, token), token);
             token.ThrowIfCancellationRequested();
             if (layout.Pages.Count == 0) throw new InvalidOperationException("没有可断打的新增记录。");
-            var pages = await RenderAsync(layout, token);
-            token.ThrowIfCancellationRequested();
-            if (!ReferenceEquals(_full, _report.PreparedPages))
-                throw new InvalidOperationException("整单已变更，请重新取数并刷新。");
-            Publish(layout, pages, settings, 0);
+            if (!await DisplayAsync(layout, settings, 0, token)) return;
             Status = "请核对纸面起点。当前仅包含新增记录。";
         }
         finally { _batchOperation = null; }
@@ -259,9 +333,7 @@ internal sealed class PreviewModel : INotifyPropertyChanged, IDisposable
     private async Task RestoreAsync()
     {
         var layout = _full!;
-        var pages = await RenderAsync(layout, _lifetime.Token);
-        if (_closed || !ReferenceEquals(_full, layout)) return;
-        Publish(layout, pages, null, 0);
+        if (!await DisplayAsync(layout, null, 0, _lifetime.Token)) return;
         Status = "已恢复整单。";
     }
 
@@ -315,67 +387,74 @@ internal sealed class PreviewModel : INotifyPropertyChanged, IDisposable
     /// <returns>系统提交完成或用户取消的任务。</returns>
     private async Task PrintAsync()
     {
+        int generation = _version;
         var layout = RequireCurrentLayout();
         if (_print is not null)
         {
-            Status = await _print(layout) ? "打印作业已提交。" : "已取消打印。";
+            bool submitted = await _print(layout);
+            if (generation == _version) Status = submitted ? "打印作业已提交。" : "已取消打印。";
             return;
         }
 
-        int generation = _version;
-        string range = IsContinuation ? "断打新增记录" : "整单";
-        bool confirmed = _report.HasPreviewPrinter &&
-            ConfirmHostPrint?.Invoke($"将通过宿主打印服务提交{range}，共 {Pages.Count} 页。确认打印吗？") == true;
-        if (generation != _version) return;
-        if (!confirmed)
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _batchOperation = cancellation;
+        try
         {
-            Status = "已取消打印。";
-            return;
+            var receipt = await _report.ConfirmPreviewPrintAsync(layout,
+                prompt => Task.FromResult(ConfirmHostPrint?.Invoke(prompt) == true),
+                static (_, _, _) => Task.FromResult<PrintOptions?>(null), cancellation.Token);
+            if (generation != _version) return;
+            Status = receipt is null ? "已取消打印。"
+                : receipt.Success ? receipt.Message : $"打印未全部完成，{receipt.Message}";
         }
-
-        var receipt = await _report.PrintPreviewAsync(layout, _lifetime.Token);
-        if (generation == _version) Status = receipt.Success ? "打印作业已提交。" : $"打印未提交，{receipt.Message}";
+        finally { _batchOperation = null; }
     }
 
-    /// <summary>以指定布局逐页生成预览图。每页渲染允许取消，位图与页面数据一起提交。</summary>
-    /// <param name="layout">当前候选布局。</param>
-    /// <param name="token">中断准备或切换操作的令牌。</param>
-    /// <returns>已脱离源流并冻结的预览图。</returns>
-    private static async Task<List<PreviewPage>> RenderAsync(ReportLayoutDocument layout, CancellationToken token)
+    /// <summary>按单个物理页渲染，不引入连续图片输出的页间空白。</summary>
+    /// <param name="layout">当前窗口的整单或断打布局。</param>
+    /// <param name="index">从零开始的物理页下标。</param>
+    /// <param name="token">取消当前解码的令牌。</param>
+    /// <returns>已脱离源流的预览位图。</returns>
+    private static async Task<ImageSource> RenderPageAsync(ReportLayoutDocument layout, int index, CancellationToken token)
     {
-        List<PreviewPage> pages = [];
-        // 连续图片输出末尾附有展示间隔。单页预览须使用独立纸面，避免间隔参与定位和缩放。
         var options = new PngPageOptions { Resolution = (int)LayoutUnitConverter.DefaultDpi };
-        for (int index = 0; index < layout.Pages.Count; index++)
-        {
-            token.ThrowIfCancellationRequested();
-            var page = layout.Pages[index];
-            var imageData = await Task.Run(() => ImageExport.RenderPageAsync(page, options, RenderPurpose.Preview, token), token);
-            token.ThrowIfCancellationRequested();
-            using MemoryStream stream = new(imageData.Content);
-            BitmapImage image = new();
-            image.BeginInit();
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            image.StreamSource = stream;
-            image.EndInit();
-            image.Freeze();
-            pages.Add(new($"第 {index + 1} 页", image));
-        }
-        return pages;
+        var page = layout.Pages[index];
+        var data = await Task.Run(() => ImageExport.RenderPageAsync(page, options, RenderPurpose.Preview, token), token);
+        token.ThrowIfCancellationRequested();
+        using MemoryStream stream = new(data.Content);
+        BitmapImage image = new();
+        image.BeginInit();
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.StreamSource = stream;
+        image.EndInit();
+        image.Freeze();
+        return image;
     }
 
-    /// <summary>整体切换布局、模式和图像，外层命令完成后再统一通知视图。</summary>
-    /// <param name="layout">已完成预览的布局。</param>
-    /// <param name="pages">该布局对应的全部位图。</param>
-    /// <param name="settings">本次确认的断打设置，空值表示整单。</param>
-    /// <param name="index">目标物理页下标，超出范围时选择最近一页。</param>
-    private void Publish(ReportLayoutDocument layout, IReadOnlyList<PreviewPage> pages, PrintContinuation? settings, int index)
+    /// <summary>首屏生成后再次核对准备批次，原子替换布局和页码，保留整单导出及打印范围。</summary>
+    /// <param name="layout">目标整单或断打布局。</param>
+    /// <param name="settings">要应用的断打设置，整单为空。</param>
+    /// <param name="index">期望显示的页码下标。</param>
+    /// <param name="token">替换操作的取消令牌。</param>
+    /// <returns>目标布局是否已经发布。</returns>
+    private async Task<bool> DisplayAsync(ReportLayoutDocument layout, PrintContinuation? settings, int index, CancellationToken token)
     {
+        int version = _version;
+        var full = settings is null ? layout : _full;
+        bool IsCurrent()
+        {
+            if (_closed || version != _version) return false;
+            if (!ReferenceEquals(_report.PreparedPages, full))
+                throw new InvalidOperationException("整单已变更，请重新取数并刷新。");
+            return true;
+        }
+
+        if (!await _cache.ReplaceAsync(layout, index, IsCurrent, token)) return false;
+        _full = full;
         CurrentLayout = layout;
-        Pages = pages;
-        _selected = pages.Count == 0 ? null : pages[Math.Clamp(index, 0, pages.Count - 1)];
         _active = settings;
         Draft = null;
+        return true;
     }
 
     /// <summary>清除显示页、整单引用和所有断打参数，阻止使用旧批次。</summary>
@@ -384,8 +463,67 @@ internal sealed class PreviewModel : INotifyPropertyChanged, IDisposable
         _full = CurrentLayout = null;
         _active = null;
         Draft = null;
-        Pages = [];
-        _selected = null;
+        _cache.Clear();
+    }
+
+    /// <summary>在合法范围内调整预览缩放百分比并通知界面刷新。</summary>
+    /// <param name="value">目标缩放百分比（25 至 400）。</param>
+    internal void SetZoomPercent(double value)
+    {
+        if (!double.IsFinite(value)) return;
+        double clamped = Math.Clamp(Math.Round(value), MinZoomPercent, MaxZoomPercent);
+        if (Math.Abs(_zoomPercent - clamped) < 0.01) return;
+        _zoomPercent = clamped;
+        PropertyChanged?.Invoke(this, new(nameof(ZoomPercent)));
+        PropertyChanged?.Invoke(this, new(nameof(ZoomScale)));
+        PropertyChanged?.Invoke(this, new(nameof(ZoomText)));
+        InvalidateZoomCommands();
+    }
+
+    /// <summary>按预设档位计算下一次放大或缩小的目标百分比；超出预设范围时按 15% 步进。</summary>
+    /// <param name="direction">正数表示放大，负数表示缩小。</param>
+    /// <returns>目标缩放百分比。</returns>
+    private double NextZoomStep(int direction)
+    {
+        if (direction > 0)
+        {
+            foreach (double preset in ZoomPresets)
+            {
+                if (preset > _zoomPercent + 0.5) return preset;
+            }
+            return _zoomPercent + 15;
+        }
+
+        for (int i = ZoomPresets.Count - 1; i >= 0; i--)
+        {
+            if (ZoomPresets[i] < _zoomPercent - 0.5) return ZoomPresets[i];
+        }
+        return _zoomPercent - 15;
+    }
+
+    /// <summary>安全跳转到指定物理页下标。</summary>
+    /// <param name="index">目标从零开始的页码下标。</param>
+    private void GoToPage(int index)
+    {
+        if (Pages.Count == 0) return;
+        SelectedPage = Pages[Math.Clamp(index, 0, Pages.Count - 1)];
+    }
+
+    /// <summary>刷新翻页按钮可执行状态。</summary>
+    private void InvalidateNavigationCommands()
+    {
+        FirstPageCommand.Invalidate();
+        PreviousPageCommand.Invalidate();
+        NextPageCommand.Invalidate();
+        LastPageCommand.Invalidate();
+    }
+
+    /// <summary>刷新缩放按钮可执行状态。</summary>
+    private void InvalidateZoomCommands()
+    {
+        ZoomInCommand.Invalidate();
+        ZoomOutCommand.Invalidate();
+        ResetZoomCommand.Invalidate();
     }
 
     /// <summary>在状态整体更新后通知绑定目标和依赖布局的命令。</summary>
@@ -400,6 +538,8 @@ internal sealed class PreviewModel : INotifyPropertyChanged, IDisposable
         ApplyCommand.Invalidate();
         CancelCommand.Invalidate();
         RestoreCommand.Invalidate();
+        InvalidateNavigationCommands();
+        InvalidateZoomCommands();
     }
 
     /// <summary>撤销窗口的所有未完成任务并立即释放布局引用，由宿主等待进行中的异步工作。</summary>

@@ -42,6 +42,8 @@ internal static partial class MatrixLayoutBuilder
         HashSet<string> rowIds = new(StringComparer.Ordinal);
         HashSet<string> columnIds = new(StringComparer.Ordinal);
         var measures = GetRowMeasures(matrix);
+        ValidateMatrixIndicators(matrix.Indicators);
+        var advanced = matrix.Advanced is { } configuration ? new AdvancedMatrixData(matrix, configuration, options) : null;
         var indexes = measures.Select(_ => new Dictionary<(string Row, string Column), AggregateBucket>()).ToArray();
         ReportDataRow? previousRow = options.ExecutionContext.CurrentRow;
         string? previousDataSourceName = options.ExecutionContext.CurrentDataSourceName;
@@ -70,7 +72,9 @@ internal static partial class MatrixLayoutBuilder
                     var buckets = indexes[index];
                     if (!buckets.TryGetValue(key, out var bucket)) buckets[key] = bucket = new AggregateBucket();
                     var measure = measures[index];
-                    bucket.Add(EvaluateValue(matrix, options, measure, index), measure?.AggregateKind ?? matrix.AggregateKind);
+                    var (value, amount) = EvaluateValue(matrix, options, measure, index);
+                    bucket.Add(value, measure?.AggregateKind ?? matrix.AggregateKind, amount);
+                    if (index == 0) advanced?.Observe(rowKey, columnKey, value);
                 }
                 cancellationToken.ThrowIfCancellationRequested();
             }
@@ -83,23 +87,46 @@ internal static partial class MatrixLayoutBuilder
         }
 
         var primary = measures[0]?.AggregateKind ?? matrix.AggregateKind;
-        SortKeys(rowKeys, rowDimensions, indexes[0], primary, true, cancellationToken);
-        SortKeys(columnKeys, columnDimensions, indexes[0], primary, false, cancellationToken);
+        if (advanced?.Sort(rowKeys, rowDimensions, indexes[0], true) != true)
+            SortKeys(rowKeys, rowDimensions, indexes[0], primary, true, cancellationToken);
+        if (advanced?.Sort(columnKeys, columnDimensions, indexes[0], false) != true)
+            SortKeys(columnKeys, columnDimensions, indexes[0], primary, false, cancellationToken);
         Dictionary<string, int> columnRanks = columnKeys.Select((key, index) => (key.Id, index)).ToDictionary(item => item.Id, item => item.index, StringComparer.Ordinal);
         var tables = new TableLayoutContent[measures.Length];
+        var columnEntries = CreateColumnEntries(matrix, columnDimensions, columnKeys, cancellationToken);
+        var paths = columnEntries.Select(entry => entry.IsSubtotal
+            ? entry.PrefixKey.SortValues[..(entry.SubtotalLevel + 1)] : entry.PrefixKey.SortValues).ToArray();
         for (int index = 0; index < measures.Length; index++)
         {
             var buckets = new MatrixSparseBucketIndex<AggregateBucket>(indexes[index], columnRanks, cancellationToken);
-            tables[index] = BuildTable(matrix, rowDimensions, columnDimensions, rowKeys, columnKeys, buckets, measures[index]);
-            MatrixHighlightResolver.Apply(tables[index], matrix, table.Name, options);
+            tables[index] = BuildTable(matrix, rowDimensions, columnDimensions, rowKeys, columnEntries, buckets, measures[index]);
+            MatrixHighlightResolver.Apply(tables[index], matrix, table.Name, options, paths);
         }
         var result = tables[0];
+        ApplyHeaderPictures(result, matrix, rowKeys, columnKeys, options, table.Name);
+        ApplyDetailLinks(result, matrix, rowKeys, columnKeys, cancellationToken);
         if (matrix.UseNativeCorner) MatrixCornerLayoutBuilder.Apply(result, matrix, options);
         if (matrix.UseNativeColumnHeaders || matrix.UseNativeCorner) MatrixColumnHeaderMerger.Apply(result, options.RuntimeCancellationToken);
-        MatrixTotalHeaderMerger.Apply(result, matrix, options.RuntimeCancellationToken);
-        if (matrix.UseNativeRowHeaders) MatrixNativeSubtotalHeaderMerger.Apply(result, options.RuntimeCancellationToken);
-        if (matrix.MergeRowHeaders) MatrixRowHeaderMerger.Apply(result, options.RuntimeCancellationToken);
-        if (measures[0] is not null) InterleaveMeasures(tables, measures, cancellationToken);
+        if (matrix.ColumnComparisons.Count > 0) AppendComparisonColumns(result, matrix, columnKeys, cancellationToken);
+        advanced?.Apply(result, rowDimensions, rowKeys, columnKeys);
+        if (matrix.SteppedRows) ArrangeSteppedRows(result, matrix, cancellationToken);
+        else
+        {
+            MatrixTotalHeaderMerger.Apply(result, matrix, options.RuntimeCancellationToken);
+            if (matrix.UseNativeRowHeaders) MatrixNativeSubtotalHeaderMerger.Apply(result, options.RuntimeCancellationToken);
+            if (matrix.MergeRowHeaders) MatrixRowHeaderMerger.Apply(result, options.RuntimeCancellationToken);
+        }
+        if (measures[0] is not null)
+        {
+            if (matrix.MeasuresSideBySide) InterleaveColumns(tables, matrix, cancellationToken);
+            else InterleaveMeasures(tables, measures, matrix, cancellationToken);
+        }
+        advanced?.Finish(result, columnKeys.Count);
+        if (!string.IsNullOrWhiteSpace(matrix.Title)) AddMatrixTitle(result, matrix);
+        if (matrix.HideRowHeaders) MatrixPlacement.HideHeaders(result, cancellationToken);
+        if (!matrix.AutoSize && !result.MatrixColumnSizes.Any(size => size?.AutoSize == true)
+            && !result.Rows.Any(row => row.MatrixAppearance?.AutoSize == true))
+            MatrixGlassFill.Apply(result, Math.Max(matrix.Width, result.ColumnWidths.Sum()), options.RuntimeCancellationToken);
         return result;
     }
 
@@ -108,7 +135,7 @@ internal static partial class MatrixLayoutBuilder
     /// <param name="rowDimensions">生效的行维度。</param>
     /// <param name="columnDimensions">生效的列维度。</param>
     /// <param name="rowKeys">按分组路径排序后的行键。</param>
-    /// <param name="columnKeys">所有指标共用的列键。</param>
+    /// <param name="columnEntries">所有指标共用的排序后列键和小计位置。</param>
     /// <param name="buckets">本指标已经过滤并聚合的稀疏索引，携带本次取消令牌。</param>
     /// <param name="measure">独立行指标，空值表示原有单指标配置。</param>
     /// <returns>尚未压缩重复表头的逻辑表格。</returns>
@@ -117,12 +144,11 @@ internal static partial class MatrixLayoutBuilder
         IReadOnlyList<MatrixDimensionDefinition> rowDimensions,
         IReadOnlyList<MatrixDimensionDefinition> columnDimensions,
         IReadOnlyList<DimensionKey> rowKeys,
-        IReadOnlyList<DimensionKey> columnKeys,
+        IReadOnlyList<MatrixColumnEntry> columnEntries,
         MatrixSparseBucketIndex<AggregateBucket> buckets, MatrixMeasureDefinition? measure)
     {
         TableLayoutContent content = new() { IsMatrix = true, RepeatHeader = true, HeaderRowCount = columnDimensions.Count,
             HeaderColumnCount = rowDimensions.Count, HorizontalPagination = matrix.HorizontalPagination };
-        IReadOnlyList<MatrixColumnEntry> columnEntries = CreateColumnEntries(matrix, columnDimensions, columnKeys, buckets.CancellationToken);
         ApplyMinimumColumnWidths(content, matrix, rowDimensions.Count, columnEntries.Count + (matrix.ShowRowTotals ? 1 : 0));
         MatrixColumnWidthResolver.Apply(content, matrix, rowDimensions.Count, columnEntries.Select(entry => entry.SubtotalLevel).ToArray());
         for (int level = 0; level < columnDimensions.Count; level++)
@@ -160,15 +186,18 @@ internal static partial class MatrixLayoutBuilder
         {
             buckets.CancellationToken.ThrowIfCancellationRequested();
             DimensionKey rowKey = rowKeys[rowIndex];
-            List<TableLayoutCell> cells = rowKey.Values.Select(CreateCell).ToList();
-            var appearance = matrix.Appearance?.Detail;
-            cells.AddRange(columnEntries.Select(entry => CreateAggregateCell(matrix, measure, GetBuckets(buckets, rowKey, entry), entry.IsSubtotal, MatrixAppearanceResolver.Column(appearance, entry.SubtotalLevel))));
+            List<TableLayoutCell> cells = rowKey.Labels.Select(CreateCell).ToList();
+            var appearance = measure?.Appearance?.Detail ?? matrix.Appearance?.Detail;
+            cells.AddRange(columnEntries.Select(entry => CreateAggregateCell(matrix, measure, GetBuckets(buckets, rowKey, entry), entry.IsSubtotal, MatrixAppearanceResolver.Column(appearance, entry.StyleLevel))));
             if (matrix.ShowRowTotals)
             {
                 cells.Add(CreateAggregateCell(matrix, measure, buckets.GetRange(rowKey.Id, 0, buckets.ColumnCount), true, appearance?.Total));
             }
-            var detailRow = MatrixAppearanceResolver.CreateRow(cells, appearance, rowDimensions.Count);
+            var detailRow = MatrixAppearanceResolver.CreateRow(cells, appearance, 0);
+            for (int index = 0; index < rowDimensions.Count; index++)
+                MatrixAppearanceResolver.Apply(cells[index], matrix.Appearance?.Detail.RowHeaders.ElementAtOrDefault(index));
             detailRow.MatrixRowHeaderPath = rowKey.Values;
+            detailRow.MatrixDimensionValues = rowKey.SortValues;
             content.Rows.Add(detailRow);
 
             if (matrix.ShowSubtotals && rowDimensions.Count > 1)
@@ -189,14 +218,17 @@ internal static partial class MatrixLayoutBuilder
                 cells.Add(CreateCell(string.Empty));
             }
 
-            var appearance = matrix.Appearance?.Total;
-            cells.AddRange(columnEntries.Select(entry => CreateAggregateCell(matrix, measure, GetBuckets(buckets, rowKeys, entry), true, MatrixAppearanceResolver.Column(appearance, entry.SubtotalLevel))));
+            var appearance = measure?.Appearance?.Total ?? matrix.Appearance?.Total;
+            cells.AddRange(columnEntries.Select(entry => CreateAggregateCell(matrix, measure, GetBuckets(buckets, rowKeys, entry), true, MatrixAppearanceResolver.Column(appearance, entry.StyleLevel))));
             if (matrix.ShowRowTotals)
             {
                 cells.Add(CreateAggregateCell(matrix, measure, buckets.Values, true, appearance?.Total));
             }
 
-            content.Rows.Add(MatrixAppearanceResolver.CreateRow(cells, appearance, rowDimensions.Count));
+            var bottom = MatrixAppearanceResolver.CreateRow(cells, appearance, 0);
+            for (int index = 0; index < rowDimensions.Count; index++)
+                MatrixAppearanceResolver.Apply(cells[index], matrix.Appearance?.Total?.RowHeaders.ElementAtOrDefault(index));
+            content.Rows.Add(bottom);
         }
 
         return content;
@@ -234,7 +266,7 @@ internal static partial class MatrixLayoutBuilder
             int span = 1;
             while (index + span < entries.Count && !entries[index + span].IsSubtotal
                 && HasSamePrefix(current, entries[index + span].DetailKey!, level + 1)) span++;
-            TableLayoutCell cell = CreateCell(current.Values[level]);
+            TableLayoutCell cell = CreateCell(current.Labels[level]);
             cell.ColumnSpan = span;
             yield return cell;
             index += span;
@@ -264,9 +296,10 @@ internal static partial class MatrixLayoutBuilder
                 : index == level ? $"{key.Values[level]} {matrix.SubtotalText}" : string.Empty;
             cells.Add(CreateCell(text));
         }
-        cells.AddRange(columnEntries.Select(entry => CreateAggregateCell(matrix, measure, GetBuckets(buckets, subtotalRows, entry), true, MatrixAppearanceResolver.Column(appearance, entry.SubtotalLevel))));
+        cells.AddRange(columnEntries.Select(entry => CreateAggregateCell(matrix, measure, GetBuckets(buckets, subtotalRows, entry), true, MatrixAppearanceResolver.Column(appearance, entry.StyleLevel))));
         if (matrix.ShowRowTotals) cells.Add(CreateAggregateCell(matrix, measure, buckets.GetRows(subtotalRows.Select(row => row.Id), 0, buckets.ColumnCount), true, appearance?.Total));
         var row = MatrixAppearanceResolver.CreateRow(cells, appearance, rowDimensionCount);
+        row.MatrixDimensionValues = key.SortValues[..(level + 1)];
         if (matrix.UseNativeRowHeaders)
         {
             row.MatrixRowHeaderPath = key.Values.Take(level + 1).ToArray();
@@ -359,10 +392,15 @@ internal static partial class MatrixLayoutBuilder
         var numberFormat = measure?.NumberFormat ?? appearance?.NumberFormat;
         var valueFormat = measure?.NumberFormat is null ? appearance?.ValueFormat : null;
         ReportValueFormatResolver.Validate(numberFormat, valueFormat);
+        // 货币显示必须消费原生十进制合计。将半分金额先转成二进制浮点会使金额少一分。
+        // 排序、条件样式、XLSX 原始数值仍使用统一的数值接口。
+        object? display = aggregate == MatrixAggregateKind.Sum && numberFormat?.Currency == true &&
+            merged.DecimalSum is decimal amount ? (object)amount : value;
         TableLayoutCell cell = CreateCell(value is double number ?
             measure?.NumberFormat is not null || string.IsNullOrWhiteSpace(matrix.ValueFormat) && (numberFormat is not null || valueFormat is not null)
-                ? ReportValueFormatResolver.Format(number, numberFormat, valueFormat) : FormatAggregateValue(number, matrix) : matrix.EmptyCellText);
+                ? ReportValueFormatResolver.Format(display, numberFormat, valueFormat) : FormatAggregateValue(number, matrix) : matrix.EmptyCellText);
         cell.MatrixAggregateValue = value;
+        if (!isTotal && matrix.Indicators.Count != 0) AddMatrixIndicators(cell, matrix.Indicators);
         string? excelFormat = measure?.NumberFormat is { } metric ? ReportNumberFormatResolver.ExcelFormat(metric)
             : !string.IsNullOrWhiteSpace(matrix.ExcelNumberFormat) ? matrix.ExcelNumberFormat
             : !string.IsNullOrWhiteSpace(appearance?.FormatString) ? appearance.FormatString
@@ -428,7 +466,16 @@ internal static partial class MatrixLayoutBuilder
         }
         // 每段写UTF-16长度和内容，维度值可含任意分隔字符；转义后再拼分隔符仍会在段边界碰撞。
         string id = string.Concat(values.Select(value => value.Length.ToString(CultureInfo.InvariantCulture) + ":" + value));
-        return new DimensionKey(id, values, sortValues);
+        // 标题替换不影响原始分组身份。相同标题仍允许代表不同的内部编号。
+        var labels = values;
+        for (int index = 0; index < dimensions.Count; index++)
+        {
+            var names = dimensions[index].DisplayLabels;
+            if (names.Count == 0 || !int.TryParse(values[index], out int key) || key < 1 || key > names.Count) continue;
+            if (ReferenceEquals(labels, values)) labels = (string[])values.Clone();
+            labels[index] = names[key - 1];
+        }
+        return new DimensionKey(id, values, sortValues, options.ExecutionContext.CurrentRow, labels);
     }
 
     /// <summary>求取当前记录的单个指标，计数直接返回一，其他指标仅接受可转换为有限数值的输入。</summary>
@@ -436,27 +483,28 @@ internal static partial class MatrixLayoutBuilder
     /// <param name="options">本次执行上下文和表达式求值器。</param>
     /// <param name="measure">当前行指标，单指标为空。</param>
     /// <param name="index">在行指标集合中的零基位置，仅用于诊断。</param>
-    /// <returns>当前数值，缺少有效数值时为空。</returns>
+    /// <returns>当前数值及可无损求和的十进制原值。非数值时两者均为空。</returns>
     /// <exception cref="ReportLayoutException">表达式返回非有限数值。</exception>
-    private static double? EvaluateValue(MatrixObject matrix, ReportLayoutOptions options, MatrixMeasureDefinition? measure, int index)
+    private static (double? Number, decimal? Amount) EvaluateValue(MatrixObject matrix, ReportLayoutOptions options, MatrixMeasureDefinition? measure, int index)
     {
         if ((measure?.AggregateKind ?? matrix.AggregateKind) == MatrixAggregateKind.Count)
         {
-            return 1;
+            return (1, null);
         }
 
         string? expression = measure is null ? matrix.ValueExpression : measure.ValueExpression;
         if (string.IsNullOrWhiteSpace(expression))
         {
-            return null;
+            return default;
         }
 
         object? rawValue = EvaluateObservedExpression(matrix, options, expression,
             measure is null ? nameof(matrix.ValueExpression) : $"RowMeasures/{index + 1}/ValueExpression");
         options.RuntimeCancellationToken.ThrowIfCancellationRequested();
-        if (!TryConvertToDouble(rawValue, out double value)) return null;
+        if (!TryConvertToDouble(rawValue, out double value)) return default;
         if (!double.IsFinite(value)) throw new ReportLayoutException($"Matrix {matrix.Name} 的聚合输入必须是有限数值。");
-        return value;
+        return (value, rawValue is decimal or int or long or short or byte or uint or ulong or ushort or sbyte
+            ? Convert.ToDecimal(rawValue, CultureInfo.InvariantCulture) : null);
     }
 
     /// <summary>过滤先于维度求值和桶创建；只接受明确bool，不把求值失败或非布尔值当作包含全部数据。</summary>
@@ -585,12 +633,16 @@ internal static partial class MatrixLayoutBuilder
             || double.TryParse(Convert.ToString(value, CultureInfo.CurrentCulture), NumberStyles.Any, CultureInfo.CurrentCulture, out result);
     }
 
-    private sealed record DimensionKey(string Id, string[] Values, object?[] SortValues);
+    private sealed record DimensionKey(string Id, string[] Values, object?[] SortValues, ReportDataRow? FirstRow, string[] Labels);
 
     /// <summary>描述一个 Matrix 明细列或按父级路径聚合的列小计。</summary>
-    private sealed record MatrixColumnEntry(DimensionKey? DetailKey, DimensionKey PrefixKey, int SubtotalLevel, int ColumnStart, int ColumnCount)
+    private sealed record MatrixColumnEntry(DimensionKey? DetailKey, DimensionKey PrefixKey, int SubtotalLevel, int ColumnStart, int ColumnCount, bool UseDetailStyle = false)
     {
+        /// <summary>获取当前列是否对连续分组范围做二次合并。</summary>
         public bool IsSubtotal => SubtotalLevel >= 0;
+
+        /// <summary>获取取值样式对应的层级。独立排名范围共用动态值列的格式，它不占用主维度的小计角色。</summary>
+        public int StyleLevel => UseDetailStyle ? -1 : SubtotalLevel;
     }
 
     private sealed class AggregateBucket
@@ -600,11 +652,14 @@ internal static partial class MatrixLayoutBuilder
 
         public double Sum { get; private set; }
 
+        /// <summary>仅在所有参与求和的值都能无损保留为十进制数时提供金额，否则沿用浮点聚合。</summary>
+        internal decimal? DecimalSum { get; private set; } = 0;
+
         public double? Minimum { get; private set; }
 
         public double? Maximum { get; private set; }
 
-        public void Add(double? value, MatrixAggregateKind kind)
+        public void Add(double? value, MatrixAggregateKind kind, decimal? amount = null)
         {
             if (kind == MatrixAggregateKind.Count)
             {
@@ -620,7 +675,7 @@ internal static partial class MatrixLayoutBuilder
                 return;
             }
 
-            if (kind == MatrixAggregateKind.Sum) Sum = AddFinite(Sum, value.Value);
+            if (kind == MatrixAggregateKind.Sum) AddSum(value.Value, amount);
             if (kind == MatrixAggregateKind.Average) _mean = CombineMeans(_mean, Count, value.Value, 1);
             Count++;
             Minimum = Minimum is null ? value : Math.Min(Minimum.Value, value.Value);
@@ -630,7 +685,7 @@ internal static partial class MatrixLayoutBuilder
         /// <summary>按当前聚合策略合并明细桶；平均使用原记录数量作为权重，避免小计重复平均。</summary>
         public void Merge(AggregateBucket source, MatrixAggregateKind kind)
         {
-            if (kind == MatrixAggregateKind.Sum) Sum = AddFinite(Sum, source.Sum);
+            if (kind == MatrixAggregateKind.Sum) AddSum(source.Sum, source.DecimalSum);
             if (kind == MatrixAggregateKind.Average) _mean = CombineMeans(_mean, Count, source._mean, source.Count);
             Count += source.Count;
             if (source.Minimum is not null)
@@ -655,6 +710,14 @@ internal static partial class MatrixLayoutBuilder
                 MatrixAggregateKind.Maximum => Maximum,
                 _ => null,
             };
+        }
+
+        /// <summary>明细和小计共用累加规则。金额超出 Decimal 范围时，仍保留已有的有限浮点值。</summary>
+        private void AddSum(double value, decimal? amount)
+        {
+            Sum = AddFinite(Sum, value);
+            try { DecimalSum += amount; }
+            catch (OverflowException) { DecimalSum = null; }
         }
 
         /// <summary>求和超出double有限范围时明确失败，避免把Infinity写入文字或结构化输出。</summary>

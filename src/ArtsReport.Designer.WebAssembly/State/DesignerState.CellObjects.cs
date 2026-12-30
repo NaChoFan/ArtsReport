@@ -35,17 +35,30 @@ public sealed partial class DesignerState
         NotifyChanged();
     }
 
-    /// <summary>按合并区域的实际大小放置普通文本或复选框，保留单元格自身的正文和表达式。</summary>
-    internal void InsertCellObject(TableObject table, TableCell cell, DesignerToolKind kind)
+    /// <summary>按合并区域的实际大小放置文本、条码、字段图片或复选框，保留单元格自身的正文和表达式。</summary>
+    /// <param name="table">当前选择的表格。</param>
+    /// <param name="cell">接收对象的单元格。</param>
+    /// <param name="kind">允许嵌入的工具类型。</param>
+    /// <param name="pictureField">图片字段的完整路径，不能为文件或网址。</param>
+    internal void InsertCellObject(TableObject table, TableCell cell, DesignerToolKind kind, string? pictureField = null)
     {
-        if (kind is not (DesignerToolKind.Text or DesignerToolKind.CheckBox)
+        if (kind is not (DesignerToolKind.Text or DesignerToolKind.CheckBox or DesignerToolKind.Barcode or DesignerToolKind.Picture)
             || !CanApplyConditionDraft(Report, table, cell) || SelectedTableCells.Count != 1) return;
+        if (kind == DesignerToolKind.Picture && !ValidCellPictureField(pictureField)) return;
         var (width, height) = GetCellObjectArea(table, cell);
         double side = Math.Min(5, Math.Min(width, height));
-        ReportComponent child = kind == DesignerToolKind.CheckBox
-            ? new CheckBoxObject { Text = "", Width = side, Height = side }
-            : new TextObject { Text = "文本", Width = Math.Min(20, width), Height = Math.Min(6, height) };
-        child.Name = CreateComponentName(kind == DesignerToolKind.CheckBox ? "CellCheckBox" : "CellText");
+        ReportComponent child = kind switch
+        {
+            DesignerToolKind.CheckBox => new CheckBoxObject { Text = "", Width = side, Height = side },
+            DesignerToolKind.Picture => new PictureObject
+            {
+                SourceKind = PictureSourceKind.DataField, Source = pictureField!.Trim(), SizeMode = PictureSizeMode.Contain,
+                Width = Math.Min(24, width), Height = Math.Min(24, height),
+            },
+            DesignerToolKind.Barcode => new BarcodeObject { Kind = BarcodeKind.Code128, Value = "123456", Width = Math.Min(35, width), Height = Math.Min(15, height) },
+            _ => new TextObject { Text = "文本", Width = Math.Min(20, width), Height = Math.Min(6, height) },
+        };
+        child.Name = CreateComponentName($"Cell{kind}");
         // 新增对象优先水平排列，其次换至下方。小格即使重叠，属性栏仍能逐一选择和调整。
         double after = cell.Components.Select(item => item.Left + item.Width + 1).DefaultIfEmpty().Max();
         if (after + child.Width <= width) child.Left = Math.Max(0, after);
@@ -57,6 +70,23 @@ public sealed partial class DesignerState
         });
     }
 
+    /// <summary>检查格内图片的字段来源。数据必须由报表上下文提供，不允许通过输入框指定路径或外部地址。</summary>
+    /// <param name="field">含有数据源前缀的字段路径。</param>
+    /// <returns>字段属于已启用的可用数据源且不含路径或表达式字符时为真。</returns>
+    internal bool ValidCellPictureField(string? field)
+    {
+        string value = field?.Trim() ?? "";
+        var source = ReportFieldReference.FindSource(value, Report.DataSources.Where(item => item.Enabled), item => item.Name);
+        if (source is not null && value[(source.Name.Length + 1)..].Split('.').All(part => part.Length > 0
+            && part.All(c => char.IsLetterOrDigit(c) || c == '_'))) return true;
+        SetError("请先添加数据源，再填写完整图片字段，例如 Data1.Photo。");
+        return false;
+    }
+
+    /// <summary>计算当前设计格的毫米边界，合并区域以参与的实际行列尺寸为准。</summary>
+    /// <param name="table">当前选择的表格。</param>
+    /// <param name="cell">当前有效的单元格。</param>
+    /// <returns>相对于单元格原点可使用的宽度与高度。</returns>
     private static (double Width, double Height) GetCellObjectArea(TableObject table, TableCell cell)
     {
         var placement = BuildTableCellPlacements(table).Single(item => item.Cell == cell);

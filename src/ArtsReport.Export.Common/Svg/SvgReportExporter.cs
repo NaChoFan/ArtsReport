@@ -36,10 +36,18 @@ public sealed partial class SvgReportExporter : IReportRenderer
                 builder.Append($"/><defs><clipPath id=\"{clipId}\" clipPathUnits=\"userSpaceOnUse\"><rect x=\"0\" y=\"{N(Px(top))}\" width=\"{N(Px(page.Width))}\" height=\"{N(Px(Math.Max(0, page.Height - top)))}\"/></clipPath></defs><g clip-path=\"url(#{clipId})\">");
             }
             else builder.Append(" stroke=\"#999\"/>");
-            foreach (LayoutBand band in page.Bands) foreach (LayoutComponent component in band.Components.Where(item => item.IsVisible))
+            foreach (var (band, component) in page.EnumeratePaintOperations())
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                AppendComponent(builder, component, $"rtf-{resourceIndex++}", cancellationToken);
+                if (component is not null)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (component.IsVisible) AppendComponent(builder, component, $"rtf-{resourceIndex++}", cancellationToken);
+                    continue;
+                }
+                LayoutRectangle area = band.Bounds;
+                if (!string.IsNullOrWhiteSpace(band.Background))
+                    builder.Append($"<rect class=\"band-fill\" x=\"{N(Px(area.Left))}\" y=\"{N(Px(area.Top))}\" width=\"{N(Px(area.Width))}\" height=\"{N(Px(area.Height))}\" fill=\"{C(band.Background)}\"/>");
+                foreach (var stroke in TableBorderGeometry.CreateForBand(band, Px(1))) AppendStroke(builder, stroke, "band-border");
             }
             if (page.ContinuationTop.HasValue) builder.Append("</g>");
             builder.Append("</g>");
@@ -66,6 +74,10 @@ public sealed partial class SvgReportExporter : IReportRenderer
             case TableLayoutContent table: AppendTable(builder, x, y, width, table, color, component); break;
             case ShapeLayoutContent shape: AppendShape(builder, x, y, width, height, shape); break;
             case LineLayoutContent line: builder.Append(LineSvgMarkup.Build(line, x, y, width, height)); break;
+            case CheckBoxLayoutContent check when string.IsNullOrEmpty(check.Text):
+                builder.Append($"<svg x=\"{N(x)}\" y=\"{N(y)}\" width=\"{N(width)}\" height=\"{N(height)}\">");
+                builder.Append(CheckBoxSymbolSvg.Create(check)).Append("</svg>");
+                break;
             case CheckBoxLayoutContent check: AppendCheckBox(builder, x, y, height, check, color); break;
             case PictureLayoutContent picture: AppendPicture(builder, x, y, width, height, picture); break;
             case BarcodeLayoutContent barcode: AppendBarcode(builder, component, barcode, cancellationToken); break;
@@ -83,6 +95,18 @@ public sealed partial class SvgReportExporter : IReportRenderer
         }
         if (component.Content is not TableLayoutContent)
             AppendRectangleBorder(builder, x, y, width, height, component.BorderLines, component.BorderColor, component.BorderWidth, "component-border");
+    }
+
+    /// <summary>把共享几何给出的线段直接写为可缩放矢量笔画，不额外改变位置和线宽。</summary>
+    /// <param name="builder">当前 SVG 文档缓冲区。</param>
+    /// <param name="stroke">已转换到像素的笔画。</param>
+    /// <param name="cssClass">输出器指定的报表带或表格边线类名。</param>
+    private static void AppendStroke(StringBuilder builder, TableBorderStroke stroke, string cssClass)
+    {
+        builder.Append($"<line class=\"{cssClass}\" x1=\"{N(stroke.X1)}\" y1=\"{N(stroke.Y1)}\" x2=\"{N(stroke.X2)}\" y2=\"{N(stroke.Y2)}\" stroke=\"{C(stroke.Color)}\" stroke-width=\"{N(stroke.Width)}\" stroke-linecap=\"{(stroke.SquareCaps ? "square" : "butt")}\"");
+        if (stroke.DashPattern.Count > 0)
+            builder.Append($" stroke-dasharray=\"{string.Join(' ', stroke.DashPattern.Select(N))}\" stroke-dashoffset=\"{N(stroke.DashOffset)}\"");
+        builder.Append("/>");
     }
 
     /// <summary>普通组件与表格共用独立四边线段，宽度直接使用模型像素语义。</summary>
@@ -276,10 +300,13 @@ public sealed partial class SvgReportExporter : IReportRenderer
     /// <summary>把统一格阵转换为 SVG 矩形和居中文字。</summary>
     private static void AppendCellularText(StringBuilder builder, double x, double y, TextLayoutContent content, string color, double size, LayoutComponent component)
     {
+        double stroke = ReportBorderWidthConverter.NormalizePixels(component.BorderWidth);
+        string dash = content.CellBorderStyle is ReportBorderStyle.Dash or ReportBorderStyle.Dot or ReportBorderStyle.DashDot or ReportBorderStyle.DashDotDot
+            ? $" stroke-dasharray=\"{string.Join(" ", LineDashPattern.FromStyle(content.CellBorderStyle).Select(v => N(v * stroke)))}\"" : "";
         foreach (CellularTextLayoutCell cell in content.Cells)
         {
             double left = x + Px(cell.Bounds.Left), top = y + Px(cell.Bounds.Top), width = Px(cell.Bounds.Width), height = Px(cell.Bounds.Height);
-            builder.Append($"<rect class=\"cellular-cell\" x=\"{N(left)}\" y=\"{N(top)}\" width=\"{N(width)}\" height=\"{N(height)}\" fill=\"none\" stroke=\"{C(component.BorderColor)}\" stroke-width=\"{N(ReportBorderWidthConverter.NormalizePixels(component.BorderWidth))}\"/>");
+            builder.Append($"<rect class=\"cellular-cell\" x=\"{N(left)}\" y=\"{N(top)}\" width=\"{N(width)}\" height=\"{N(height)}\" fill=\"none\" stroke=\"{C(component.BorderColor)}\" stroke-width=\"{N(stroke)}\"{dash}/>");
             if (!string.IsNullOrEmpty(cell.Text)) builder.Append($"<text x=\"{N(left + width / 2)}\" y=\"{N(top + height / 2)}\" fill=\"{C(color)}\" font-size=\"{N(size)}\" text-anchor=\"middle\" dominant-baseline=\"central\">{E(cell.Text)}</text>");
         }
     }
@@ -307,12 +334,7 @@ public sealed partial class SvgReportExporter : IReportRenderer
                     builder.Append($"<rect class=\"table-cell-background\" x=\"{N(left)}\" y=\"{N(rowTops[rowIndex])}\" width=\"{N(cellWidth)}\" height=\"{N(cellHeight)}\" fill=\"{C(style.Background)}\"/>");
                 const double scale = 96 / 25.4;
                 foreach (var stroke in TableBorderGeometry.Create(new(left / scale, rowTops[rowIndex] / scale, cellWidth / scale, cellHeight / scale), component, cell, scale))
-                {
-                    builder.Append($"<line class=\"table-cell-border\" x1=\"{N(stroke.X1)}\" y1=\"{N(stroke.Y1)}\" x2=\"{N(stroke.X2)}\" y2=\"{N(stroke.Y2)}\" stroke=\"{C(stroke.Color)}\" stroke-width=\"{N(stroke.Width)}\" stroke-linecap=\"{(stroke.SquareCaps ? "square" : "butt")}\"");
-                    if (stroke.DashPattern.Count > 0)
-                        builder.Append($" stroke-dasharray=\"{string.Join(' ', stroke.DashPattern.Select(N))}\" stroke-dashoffset=\"{N(stroke.DashOffset)}\"");
-                    builder.Append("/>");
-                }
+                    AppendStroke(builder, stroke, "table-cell-border");
                 AppendMeasuredText(builder, left, rowTops[rowIndex], cellWidth, cellHeight, cell.Text, style);
                 for (int rowOffset = 0; rowOffset < rowSpan; rowOffset++) for (int columnOffset = 0; columnOffset < columnSpan; columnOffset++) occupied.Add((rowIndex + rowOffset, columnIndex + columnOffset));
                 columnIndex += columnSpan;
@@ -378,6 +400,14 @@ public sealed partial class SvgReportExporter : IReportRenderer
     private static void AppendShape(StringBuilder builder, double x, double y, double width, double height, ShapeLayoutContent shape)
     {
         string fill = shape.FillColor ?? "none";
+        if (shape.FillPattern is { } brush)
+        {
+            var result = ShapeSvgFill.Create(brush, shape.FillColor, LayoutUnitConverter.PixelsToMillimeters(width), LayoutUnitConverter.PixelsToMillimeters(height), builder.Length);
+            builder.Append($"<svg x=\"{N(x)}\" y=\"{N(y)}\" width=\"{N(width)}\" height=\"{N(height)}\" viewBox=\"0 0 100 100\" preserveAspectRatio=\"none\" overflow=\"visible\">{result.Definition}");
+            fill = result.Paint;
+            x = y = 0;
+            width = height = 100;
+        }
         string common = $"fill=\"{C(fill)}\" stroke=\"{C(shape.StrokeColor)}\" stroke-width=\"{N(ReportUnitConverter.PointsToPixels(Math.Max(.1, shape.StrokeWidth)))}\" vector-effect=\"non-scaling-stroke\"";
         switch (shape.Kind)
         {
@@ -402,6 +432,7 @@ public sealed partial class SvgReportExporter : IReportRenderer
                 builder.Append($"<rect x=\"{N(x)}\" y=\"{N(y)}\" width=\"{N(width)}\" height=\"{N(height)}\" rx=\"{N(radius)}\" {common}/>");
                 break;
         }
+        if (shape.FillPattern is not null) builder.Append("</svg>");
     }
 
     private static void AppendCheckBox(StringBuilder builder, double x, double y, double height, CheckBoxLayoutContent check, string color)

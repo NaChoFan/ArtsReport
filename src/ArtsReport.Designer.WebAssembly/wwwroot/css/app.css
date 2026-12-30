@@ -1,3 +1,12 @@
+.report-input-dialog { width: min(420px, 90vw); }
+.report-input-fields { display: grid; gap: 12px; padding: 16px; }
+.report-input-fields p { margin: 0; white-space: pre-wrap; }
+.report-input-fields label { display: flex; align-items: center; gap: 10px; }
+.report-input-fields label span { min-width: 110px; }
+.report-input-fields input:not([type=checkbox]), .report-input-fields select { flex: 1; min-width: 0; padding: 6px; }
+.report-input-fields fieldset { max-height: 40vh; min-width: 0; overflow-y: auto; overflow-wrap: anywhere; }
+.report-input-fields button { justify-self: end; }
+
 html,
 body {
     height: 100%;
@@ -701,6 +710,10 @@ button {
 .table-column-resize-handle:hover::after, .table-column-resize-handle:focus-visible::after { background:#0969da; }
 
 .report-wizard { width:min(580px, 94vw); }
+.report-wizard .wizard-import { display:grid; gap:10px; padding:14px; margin:12px 0; background:#f5f8fc; border:1px solid #ccd9e8; border-radius:6px; }
+.report-wizard .wizard-import textarea { display:block; width:100%; box-sizing:border-box; margin-top:5px; font:13px/1.5 Consolas,monospace; resize:vertical; }
+.report-wizard .wizard-import textarea, .report-wizard .wizard-import input:not([type=checkbox]) { border:1px solid #97aec6; border-radius:3px; padding:6px; }
+.report-wizard .wizard-import div { display:flex; justify-content:space-between; gap:8px; }
 .report-wizard .wizard-steps, .report-wizard .wizard-fields, .report-wizard .wizard-config { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:15px 0; }
 .report-wizard .wizard-steps strong { padding:8px; border-bottom:2px solid #d8e2ed; color:#63768a; }
 .report-wizard .wizard-steps [aria-current] { border-color:#1f63ae; color:#18559a; }
@@ -725,13 +738,12 @@ button {
 .map-editor [role="alert"] { color:#a52a22; overflow-wrap:anywhere; }
 .designer-chart-preview { width:100%; height:100%; box-sizing:border-box; display:grid; grid-template-rows:auto 1fr; padding:2px 4px; background:#fff; color:#24292f; }
 .designer-chart-preview > strong { text-align:center; font-size:9px; overflow:hidden; white-space:nowrap; }
-.designer-chart-preview svg { width:100%; height:100%; overflow:visible; }
-.chart-axis { stroke:#8c959f; stroke-width:1; vector-effect:non-scaling-stroke; }
-.chart-series-a { fill:#4e79a7; } .chart-series-b { fill:#f28e2b; } .chart-series-c { fill:#e15759; }
-.chart-line { fill:none; stroke:#4e79a7; stroke-width:2; vector-effect:non-scaling-stroke; } .designer-chart-preview circle:not(.chart-pie-base) { fill:#4e79a7; }
-.chart-pie-base { fill:#4e79a7; } .chart-pie-slice { fill:#f28e2b; } .chart-pie-slice-two { fill:#e15759; }
+.designer-chart-preview svg { grid-row:2; width:100%; height:100%; min-height:0; overflow:visible; }
 
 .designer-vector-preview { display:block; width:100%; height:100%; overflow:visible; }
+/* 描边居中在形状边界上。图形两层容器都应保留向外延伸的半条边。 */
+.component-box:has(> .component-visual > .designer-vector-preview),
+.component-visual:has(> .designer-vector-preview) { overflow:visible; }
 /* 直线的命中框每侧留出半个操作柄，线帽和粗笔画可超出命中框。 */
 .component-box:has(> .component-visual > .designer-line-preview),
 .component-visual:has(> .designer-line-preview),
@@ -1675,8 +1687,9 @@ textarea.component-inline-editor {
 }
 .designer-cellular-preview > span {
     min-width: 0;
-    min-height: 1.2em;
-    border: 1px solid currentColor;
+    min-height: 0;
+    border: var(--cell-border, 1px solid currentColor);
+    margin: var(--overlap-y, 0) var(--overlap-x, 0);
     display: flex;
     align-items: center;
     justify-content: center;

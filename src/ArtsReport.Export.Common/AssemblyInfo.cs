@@ -1,6 +1,8 @@
 using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("ArtsReport.Export.Pdf")]
+[assembly: InternalsVisibleTo("ArtsReport.Printing.Platform")]
+[assembly: InternalsVisibleTo("ArtsReport.Wpf")]
 [assembly: InternalsVisibleTo("ArtsReport.Tests")]
 // ODS沿既有PDF机制复用确定条码几何，避免新增永久公开API或复制模块宽度/说明区算法。
 [assembly: InternalsVisibleTo("ArtsReport.Export.Excel")]

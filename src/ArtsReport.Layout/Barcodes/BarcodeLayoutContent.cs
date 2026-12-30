@@ -7,6 +7,13 @@ namespace ArtsReport.Layout;
 /// </summary>
 public sealed class BarcodeLayoutContent
 {
+    /// <summary>包含条码及下方标注的整体旋转角度。</summary>
+    public int Angle { get; set; }
+
+    /// <summary>浏览器扩展编码器的临时 PNG，仅用于本次 HTML 预览和打印。</summary>
+    [System.Text.Json.Serialization.JsonIgnore, System.Xml.Serialization.XmlIgnore]
+    public string? EncodedImage { get; internal set; }
+
     /// <summary>
     /// 获取或设置条码类型。
     /// </summary>

@@ -64,6 +64,7 @@ public static class ReportPrimitiveContentFactory
         {
             Kind = source.Kind, StrokeColor = source.StrokeColor, StrokeWidth = source.StrokeWidth,
             FillColor = source.Kind == ShapeKind.Polyline ? null : source.FillColor,
+            FillPattern = source.Kind != ShapeKind.Polyline && source.FillPattern is { } brush ? brush with { } : null,
             Points = source.Kind is ShapeKind.Polyline or ShapeKind.Polygon
                 ? source.Points.Select(point => new ShapePoint { X = point.X, Y = point.Y }).ToList() : []
         };

@@ -8,7 +8,7 @@ using ArtsReport.Rendering;
 
 namespace ArtsReport.Tests.Compatibility.Fpx;
 
-/// <summary>条码准备快照往返；产品模块扩展不冒充FastReport商业版原生编码参数已全部适配。</summary>
+/// <summary>验证条码准备快照往返时保留模块扩展参数。</summary>
 public sealed class FpxBarcodeTests
 {
     /// <summary>正式Prepare保存后从无模板新实例重开，四种条码的最终模块/值及实际输出完全相同。</summary>

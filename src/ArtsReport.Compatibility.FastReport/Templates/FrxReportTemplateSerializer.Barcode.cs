@@ -18,6 +18,13 @@ public sealed partial class FrxReportTemplateSerializer
         string text = useExpression ? barcode.Value : ToFrxDataExpression(expression, dataSource) ?? barcode.Value;
         XElement element = new("BarcodeObject", new XAttribute("Text", text),
             new XAttribute("Barcode", MapBarcodeName(barcode.Kind)), new XAttribute("ShowText", barcode.ShowText));
+        if (barcode.Angle != 0) element.SetAttributeValue("Angle", barcode.Angle);
+        if (barcode.ExtendedPharmacode) element.SetAttributeValue("ArtsReport.ExtendedPharmacode", true);
+        if (barcode.RecalculateCheckDigit)
+        {
+            element.SetAttributeValue("Barcode.CalcCheckSum", true);
+            element.SetAttributeValue("ArtsReport.RecalculateCheckDigit", true);
+        }
         if (useExpression)
         {
             AddAttribute(element, "Expression", string.IsNullOrWhiteSpace(dataSource) ? expression : ToFrxCalculatedExpression(expression, dataSource));

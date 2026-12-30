@@ -17,8 +17,11 @@ internal static class NativeRenderingDependencies
         if (OperatingSystem.IsWindows() && !RuntimeFeature.IsDynamicCodeSupported) _ = Handles.Value;
     }
 
-    private static unsafe nint[] LoadWindowsLibraries()
+    /// <summary>Windows AOT 组件可能由其他目录的程序加载，使用导出地址定位组件自己的依赖。</summary>
+    /// <returns>原生模块目录，普通托管调用和非 Windows 平台返回应用目录。</returns>
+    internal static unsafe string GetComponentDirectory()
     {
+        if (!OperatingSystem.IsWindows() || RuntimeFeature.IsDynamicCodeSupported) return AppContext.BaseDirectory;
         nint address = (nint)(delegate* unmanaged<nint, nint, nint, nint, int>)&NativePrintApi.ExportPdf;
         // FROM_ADDRESS | UNCHANGED_REFCOUNT：只定位当前原生模块，不增加其引用计数。
         if (!GetModuleHandleEx(6, address, out nint module)) throw SystemFailure("定位报表原生模块");
@@ -26,8 +29,15 @@ internal static class NativeRenderingDependencies
         uint length = GetModuleFileName(module, (nint)pathBuffer, 32768);
         if (length == 0) throw SystemFailure("读取报表原生模块路径");
         if (length >= 32768) throw new PrintException("报表原生模块路径超出长度限制。");
-        string directory = Path.GetDirectoryName(new string(pathBuffer, 0, checked((int)length)))
+        return Path.GetDirectoryName(new string(pathBuffer, 0, checked((int)length)))
             ?? throw new PrintException("无法确定报表原生模块所在目录。");
+    }
+
+    /// <summary>只加载组件目录内的图形依赖，不在打印已有 PDF 时加载渲染器。</summary>
+    /// <returns>保持到本模块卸载的依赖句柄。</returns>
+    private static nint[] LoadWindowsLibraries()
+    {
+        string directory = GetComponentDirectory();
         string[] paths = [Path.Combine(directory, "libSkiaSharp.dll"), Path.Combine(directory, "libHarfBuzzSharp.dll")];
         foreach (string path in paths)
             if (!File.Exists(path)) throw new PrintException($"报表原生图形依赖缺失，请完整部署发布目录：{path}");

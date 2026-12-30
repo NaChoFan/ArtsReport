@@ -64,7 +64,7 @@ internal sealed partial class SkiaRichTextBlock : IDisposable
     }
 
     /// <summary>只绘制内容，裁剪/背景/组件边框仍由原导出器负责。</summary>
-    internal void Draw(SKCanvas canvas, float left, float top, bool textAsPaths = false, ISkiaTextTypefaceResolver? fonts = null)
+    internal void Draw(DrawingCanvas canvas, float left, float top, bool textAsPaths = false, ISkiaTextTypefaceResolver? fonts = null)
     {
         foreach (var line in _lines)
         {

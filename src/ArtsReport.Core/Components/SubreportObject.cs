@@ -10,6 +10,9 @@ public sealed class SubreportObject : ReportComponent
     /// </summary>
     public string? ReportPageName { get; set; }
 
+    /// <summary>获取或设置内部页是否随当前父行打印。开启时通过已声明的主从关系限制子页数据，未开启的历史独立子页仍保留全表语义。</summary>
+    public bool PrintOnParent { get; set; }
+
     /// <summary>
     /// 获取或设置子报表模板路径、资源名或标识。
     /// </summary>

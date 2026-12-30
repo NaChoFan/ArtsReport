@@ -64,8 +64,25 @@ internal static class HtmlTableBorderMarkup
     /// <param name="builder">当前HTML缓冲区。</param><param name="component">组件坐标及宽度。</param>
     /// <param name="height">冻结毫米总高。</param><param name="strokes">已验证的共享笔画。</param>
     internal static void Append(StringBuilder builder, LayoutComponent component, double height, IReadOnlyList<TableBorderStroke> strokes)
+        => AppendLayer(builder, component.Bounds with { Height = height }, strokes, "table-border-layer");
+
+    /// <summary>在报表带内独立绘制实际需要的边，不改变内层组件的相对定位原点。</summary>
+    /// <param name="builder">当前 HTML 缓冲区。</param>
+    /// <param name="band">已定位并求出实际高度的报表带。</param>
+    internal static void AppendBandBorder(StringBuilder builder, LayoutBand band)
     {
-        builder.Append($"<svg class=\"table-border-layer\" xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\" focusable=\"false\" width=\"{N(component.Bounds.Width * Scale)}\" height=\"{N(height * Scale)}\" viewBox=\"{N(component.Bounds.Left * Scale)} {N(component.Bounds.Top * Scale)} {N(component.Bounds.Width * Scale)} {N(height * Scale)}\" style=\"position:absolute;left:0;top:0;overflow:visible;pointer-events:none;\">");
+        if (band.BorderLines != ReportBorderLines.None)
+            AppendLayer(builder, band.Bounds, TableBorderGeometry.CreateForBand(band, Scale), "band-border-layer");
+    }
+
+    /// <summary>输出与矩形等大的矢量层，共享几何保留每条边的颜色、宽度和点划线相位。</summary>
+    /// <param name="builder">当前 HTML 缓冲区。</param>
+    /// <param name="bounds">纸面矩形，单位为毫米。</param>
+    /// <param name="strokes">按像素转换的笔画。</param>
+    /// <param name="layer">渲染器固定的图层类名。</param>
+    private static void AppendLayer(StringBuilder builder, LayoutRectangle bounds, IReadOnlyList<TableBorderStroke> strokes, string layer)
+    {
+        builder.Append($"<svg class=\"{layer}\" xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\" focusable=\"false\" width=\"{N(bounds.Width * Scale)}\" height=\"{N(bounds.Height * Scale)}\" viewBox=\"{N(bounds.Left * Scale)} {N(bounds.Top * Scale)} {N(bounds.Width * Scale)} {N(bounds.Height * Scale)}\" style=\"position:absolute;left:0;top:0;overflow:visible;pointer-events:none;\">");
         foreach (TableBorderStroke stroke in strokes)
         {
             builder.Append($"<line x1=\"{N(stroke.X1)}\" y1=\"{N(stroke.Y1)}\" x2=\"{N(stroke.X2)}\" y2=\"{N(stroke.Y2)}\" stroke=\"{WebUtility.HtmlEncode(ReportWebColor.ToCss(stroke.Color))}\" stroke-width=\"{N(stroke.Width)}\" stroke-linecap=\"{(stroke.SquareCaps ? "square" : "butt")}\"");
@@ -75,9 +92,14 @@ internal static class HtmlTableBorderMarkup
         builder.AppendLine("</svg>");
     }
 
+    /// <summary>实线和矢量边框共用已冻结的视觉行，避免浏览器按更宽的网页字体再次改变分页结果。</summary>
+    internal static string GetDisplayText(TableLayoutCell cell) =>
+        cell.MeasuredLines is { } lines ? string.Join("\n", lines) : cell.Text;
+
     /// <summary>保留冻结格内的原生HTML文字、换行和对齐；独立有界盒不参与行列内在尺寸计算。</summary>
     /// <param name="builder">当前HTML缓冲区。</param><param name="cell">只读内容及内边距声明。</param>
-    internal static void AppendText(StringBuilder builder, TableLayoutCell cell)
+    /// <param name="matrix">矩阵使用原生紧凑的默认水平留白，显式留白始终优先。</param>
+    internal static void AppendText(StringBuilder builder, TableLayoutCell cell, bool matrix)
     {
         string alignment = cell.VerticalAlignment switch { TextVerticalAlignment.Center => "center", TextVerticalAlignment.Bottom => "flex-end", _ => "flex-start" };
         builder.Append($"<div class=\"table-cell-content\" style=\"position:absolute;inset:0;overflow:hidden;box-sizing:border-box;display:flex;flex-direction:column;justify-content:{alignment};");
@@ -86,8 +108,8 @@ internal static class HtmlTableBorderMarkup
             ReportPadding padding = ReportPaddingGeometry.Copy(original)!;
             builder.Append($"padding:{N(padding.Top)}mm {N(padding.Right)}mm {N(padding.Bottom)}mm {N(padding.Left)}mm;");
         }
-        else builder.Append("padding:2px 4px;");
-        builder.Append("\"><div>"); builder.Append(WebUtility.HtmlEncode(cell.Text)); builder.Append("</div></div>");
+        else builder.Append(matrix ? "padding:0 2px;" : "padding:2px 4px;");
+        builder.Append("\"><div>"); builder.Append(WebUtility.HtmlEncode(GetDisplayText(cell))); builder.Append("</div></div>");
     }
 
     /// <summary>建立有限非负尺寸的坐标前缀；在生成任何笔画之前拒绝溢出或非法尺寸。</summary>

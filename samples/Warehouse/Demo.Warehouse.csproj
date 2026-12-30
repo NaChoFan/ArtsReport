@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon>Assets/artsreport.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets/artsreport.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="ArtsReport.Wpf" Version="0.1.0-preview.10" />
+    <PackageReference Include="ArtsReport.Data.Providers" Version="0.1.0-preview.10" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.7" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <None Update="Templates/**/*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- 脚本依赖间接引入的两个编译器开发分析器要求 Roslyn 4.12，.NET 8 SDK 自带 4.11。保留脚本运行库和其他全部分析器。 -->
+  <Target Name="WarehouseFilterRoslynAnalyzers" AfterTargets="ResolveLockFileAnalyzers"
+          Condition="$([MSBuild]::VersionLessThan('$(NETCoreSdkVersion)', '9.0.100'))">
+    <ItemGroup>
+      <Analyzer Remove="@(Analyzer)" Condition="'%(Analyzer.Filename)' == 'Microsoft.CodeAnalysis.Analyzers' or '%(Analyzer.Filename)' == 'Microsoft.CodeAnalysis.CSharp.Analyzers'" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -12,13 +12,23 @@ public sealed partial class DesignerState
     /// <param name="table">目标表格。</param>
     /// <param name="enabled">是否在超宽时横向分页。</param>
     /// <param name="fixedColumns">非负固定列数，运行时按逻辑列数钳制，声明不修改。</param>
-    /// <param name="order">先右后下或先下后右。</param>
+    /// <param name="order">先右后下、先下后右或动态列同页绕排。</param>
     public void UpdateTableHorizontalPagination(TableObject table, bool enabled, int fixedColumns, ReportTablePageOrder order)
     {
         ArgumentNullException.ThrowIfNull(table);
         if (fixedColumns < 0 || !Enum.IsDefined(order)) { SetError("固定重复列数必须为非负整数，分页顺序必须有效。"); return; }
-        if (enabled && order == ReportTablePageOrder.Wrapped) { SetError("Wrapped同页绕排尚未实现，请选择先右后下或先下后右。"); return; }
+        if (enabled && order == ReportTablePageOrder.Wrapped && !CanSetWrappedOrder(table))
+        {
+            SetError("同页绕排需要按列构建的动态表格。");
+            return;
+        }
         if (table.HorizontalPagination == enabled && table.HeaderColumnCount == fixedColumns && table.PageOrder == order) return;
         CaptureEditSnapshot(); table.HorizontalPagination = enabled; table.HeaderColumnCount = fixedColumns; table.PageOrder = order; MarkChanged();
     }
+
+    /// <summary>只向绑定动态构建方法的表格开放绕排设置。预览时由布局层核对最新脚本及按列打印协议。</summary>
+    /// <param name="table">当前选中的设计表格。</param>
+    /// <returns>存在活动的构建绑定时为真。</returns>
+    internal static bool CanSetWrappedOrder(TableObject table) => table.ScriptEvents.Any(binding =>
+        binding.EventName == "ManualBuild" && !string.IsNullOrWhiteSpace(binding.Code));
 }

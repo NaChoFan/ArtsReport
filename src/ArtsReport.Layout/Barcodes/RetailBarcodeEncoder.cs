@@ -127,14 +127,7 @@ internal static class RetailBarcodeEncoder
         }
 
         string body = value.Length == 6 ? value : value.Substring(1, 6);
-        string expanded = body[5] switch
-        {
-            '0' or '1' or '2' => $"{system}{body[..2]}{body[5]}0000{body[2..5]}",
-            '3' => $"{system}{body[..3]}00000{body[3..5]}",
-            '4' => $"{system}{body[..4]}00000{body[4]}",
-            _ => $"{system}{body[..5]}0000{body[5]}",
-        };
-        char check = GetCheckDigit(expanded);
+        char check = CompleteUpcE(body, system)[^1];
         if (value.Length == 8 && value[^1] != check)
         {
             diagnosticMessage = $"UPC-E{system} 第 8 位校验码错误，应为 {check}。";
@@ -150,6 +143,22 @@ internal static class RetailBarcodeEncoder
             pattern.Append(LeftDigit(body[i], (parity[i] == 'E') ^ (system == '1')));
         }
         return pattern.Append("010101").ToString();
+    }
+
+    /// <summary>将六位数字正文还原为带系统前缀和校验位的可读号码。</summary>
+    /// <param name="body">已经验证的六位数字。</param>
+    /// <param name="system">号码系统 0 或 1。</param>
+    /// <returns>完整的 UPC-E 标注。</returns>
+    internal static string CompleteUpcE(string body, char system)
+    {
+        string expanded = body[5] switch
+        {
+            '0' or '1' or '2' => $"{system}{body[..2]}{body[5]}0000{body[2..5]}",
+            '3' => $"{system}{body[..3]}00000{body[3..5]}",
+            '4' => $"{system}{body[..4]}00000{body[4]}",
+            _ => $"{system}{body[..5]}0000{body[5]}",
+        };
+        return $"{system}{body}{GetCheckDigit(expanded)}";
     }
 
     /// <summary>按两位除四余数或五位交替加权和选择附加码的奇偶图案。</summary>

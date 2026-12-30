@@ -1,0 +1,175 @@
+{
+  "version": "0.1.0-preview.10",
+  "designerBuild": "20261230.3",
+  "source": "https://api.nuget.org/v3/index.json",
+  "packages": [
+    {
+      "id": "ArtsReport.Designer.Assets",
+      "url": "https://www.nuget.org/packages/ArtsReport.Designer.Assets/0.1.0-preview.10",
+      "files": 468,
+      "uploadedSha256": "0a5d23c4d83caa567e553ced64b87309fccc919035df190ab558cbe0d53d3e9e",
+      "signedSha256": "062ef95f5b4ef3d7530c0f6487a7f2d5c8bf15b71edd1a449e33c941440bb732"
+    },
+    {
+      "id": "ArtsReport.Core",
+      "url": "https://www.nuget.org/packages/ArtsReport.Core/0.1.0-preview.10",
+      "files": 7,
+      "uploadedSha256": "65f94a9acbb27a7b66752a378c325d2462b0627d3c200d0e3576c4b2edcb5ab7",
+      "signedSha256": "bc2b1672f69dc59b282691c733c124d0d3cf3bf5e48fec85a46b4ba2e440da26"
+    },
+    {
+      "id": "ArtsReport.Serialization",
+      "url": "https://www.nuget.org/packages/ArtsReport.Serialization/0.1.0-preview.10",
+      "files": 7,
+      "uploadedSha256": "ad56149bbd2e99a6007a4571e18caa70d50a044cddc79343a136312deb901d6f",
+      "signedSha256": "4b3cdf5eb589b067ef1358d4fa6dd37e8034fe122a0aec93ea7476ad9dfa7cf1"
+    },
+    {
+      "id": "ArtsReport.Data",
+      "url": "https://www.nuget.org/packages/ArtsReport.Data/0.1.0-preview.10",
+      "files": 7,
+      "uploadedSha256": "c95f4f4f90235940eb0b07294692f105374aea42587320b403417c0dedbd0d41",
+      "signedSha256": "d0667be12f3c39e09ccbff25616cab49004452bb025fee3a1ff038853bb4d9af"
+    },
+    {
+      "id": "ArtsReport.Data.Providers",
+      "url": "https://www.nuget.org/packages/ArtsReport.Data.Providers/0.1.0-preview.10",
+      "files": 7,
+      "uploadedSha256": "ead575cdfeef17841508eb84b316457357cd82f938229af2260238a4f7732ece",
+      "signedSha256": "0bd1f7ee684db5f35ef64f8b46801d0f890e6f6aad76a8e28c8798d3d43544f2"
+    },
+    {
+      "id": "ArtsReport.Imaging",
+      "url": "https://www.nuget.org/packages/ArtsReport.Imaging/0.1.0-preview.10",
+      "files": 7,
+      "uploadedSha256": "a1484296a2793d3e97b73a1af5c0095ede113b9e36fb1e9daf555a8100dc29e3",
+      "signedSha256": "d41879210a5d8fb70c38f19209bd1e61e1ffa6a242b669e24a58778f65fc4028"
+    },
+    {
+      "id": "ArtsReport.Layout",
+      "url": "https://www.nuget.org/packages/ArtsReport.Layout/0.1.0-preview.10",
+      "files": 9,
+      "uploadedSha256": "f20dbfa3c9ffc4f099140f06faf9809e7392acfcdc9a845d9ab706e903ef2c6e",
+      "signedSha256": "03df3544ae71dbb872e032dd12d290e0f0f040ae427ae72e07aa594dc912ad0b"
+    },
+    {
+      "id": "ArtsReport.Rendering",
+      "url": "https://www.nuget.org/packages/ArtsReport.Rendering/0.1.0-preview.10",
+      "files": 7,
+      "uploadedSha256": "0cec67f76382928a40de6c7271c3190a7dfbece6085fbd084002576f97dfc6ec",
+      "signedSha256": "54b5e435551d7dfb9bcf3aeed676851093ede6761217a66486c17ee36f799391"
+    },
+    {
+      "id": "ArtsReport.Compatibility.FastReport",
+      "url": "https://www.nuget.org/packages/ArtsReport.Compatibility.FastReport/0.1.0-preview.10",
+      "files": 7,
+      "uploadedSha256": "aaf7e2a44391c308713a5cf9cf10dcbc595ff6c8994ba3a00de510f4f7ae2253",
+      "signedSha256": "7e2052357857b71bd55122c98dfa415bcb10b8ff37d9af4f8f26bed234c321a2"
+    },
+    {
+      "id": "ArtsReport.Scripting",
+      "url": "https://www.nuget.org/packages/ArtsReport.Scripting/0.1.0-preview.10",
+      "files": 7,
+      "uploadedSha256": "c0464dae284b4f0399228fe69dafc516b3f2b0fc82423b35a1408472c73ff0ff",
+      "signedSha256": "d34eaafa828cc7c25c0e75253ca90fd96e50eb772c8a3e8fa3012b4851f19789"
+    },
+    {
+      "id": "ArtsReport.Export.Common",
+      "url": "https://www.nuget.org/packages/ArtsReport.Export.Common/0.1.0-preview.10",
+      "files": 7,
+      "uploadedSha256": "f131faa83c6bdd28d555bba428b6efa6339db51f920c178d692b643b1701fc7f",
+      "signedSha256": "310175e1100f356c90179dc1a34334486981de20cb8bdfb255ede299c0525897"
+    },
+    {
+      "id": "ArtsReport.Export.Pdf",
+      "url": "https://www.nuget.org/packages/ArtsReport.Export.Pdf/0.1.0-preview.10",
+      "files": 7,
+      "uploadedSha256": "63dc11855e305cb71b73ebd2683ff7097a91ae94c039d434aff83639ce26d8f9",
+      "signedSha256": "f0960e681d758697b0b4f85157987eb673e9065a4f1e772228349b3333c70ee8"
+    },
+    {
+      "id": "ArtsReport.Export.Excel",
+      "url": "https://www.nuget.org/packages/ArtsReport.Export.Excel/0.1.0-preview.10",
+      "files": 7,
+      "uploadedSha256": "8d5872b4d50e739dddb7017d060a87a0812f8d05294d9fdbae00f87b4c2b968f",
+      "signedSha256": "498e17bff88e111e2772987172121b20578e2d48d661b4c2c882d762121c3eb2"
+    },
+    {
+      "id": "ArtsReport.Export.Word",
+      "url": "https://www.nuget.org/packages/ArtsReport.Export.Word/0.1.0-preview.10",
+      "files": 7,
+      "uploadedSha256": "d6812547a97867319bf804e4556dc6937978b3e3ba34d4ea31beac2e3c1fe343",
+      "signedSha256": "82c31733006dee27e3d146bc3720365860fc5364b6d643c8b205fb09b086aa12"
+    },
+    {
+      "id": "ArtsReport.Application",
+      "url": "https://www.nuget.org/packages/ArtsReport.Application/0.1.0-preview.10",
+      "files": 7,
+      "uploadedSha256": "d46790429b645da3e91a15c550ee9099734dc2b52b237b51942da1e33ca40423",
+      "signedSha256": "871660ca17078ba689fe2fb5f2e29b2cc8fef2a2ef7b772ad326d71ea6e6d441"
+    },
+    {
+      "id": "ArtsReport.Printing.Core",
+      "url": "https://www.nuget.org/packages/ArtsReport.Printing.Core/0.1.0-preview.10",
+      "files": 7,
+      "uploadedSha256": "f5c2adf324be31678470b4da355deacca001be6589456e95d80f96d2dc99ae15",
+      "signedSha256": "413c09d60f00921a33a2e66a39c29a1e018e3475b7c4341a89b9961fab51b774"
+    },
+    {
+      "id": "ArtsReport.Printing.Platform",
+      "url": "https://www.nuget.org/packages/ArtsReport.Printing.Platform/0.1.0-preview.10",
+      "files": 7,
+      "uploadedSha256": "a5ae1f7f0ba92c17667320a2e5ef5d75b6e134ba3755b0b33b8578dc1e5d3ee2",
+      "signedSha256": "a2f4e5ff55ea02d321f008704d1bf448f2f1f7c391ebaccf07ad4b4e804cd52a"
+    },
+    {
+      "id": "ArtsReport.AspNetCore",
+      "url": "https://www.nuget.org/packages/ArtsReport.AspNetCore/0.1.0-preview.10",
+      "files": 7,
+      "uploadedSha256": "de27c97aede50a0ca4013db7c34e22283170af898cf42a6ff4cc888e82a260d2",
+      "signedSha256": "c074f7ca24ab9cf21ee6008e3b6580421a58c5dba59c456f09f0f7a0ac7ce6a2"
+    },
+    {
+      "id": "ArtsReport.Integration",
+      "url": "https://www.nuget.org/packages/ArtsReport.Integration/0.1.0-preview.10",
+      "files": 274,
+      "uploadedSha256": "cdd142ba69a6eb9c72a517dc402fa318c9476120f2700a7fb839fcc3e094f948",
+      "signedSha256": "6e7d02c41026984369d5a8988514d71faae35d2043e89040fefb3cf65c43be93"
+    },
+    {
+      "id": "ArtsReport.Viewer.Web",
+      "url": "https://www.nuget.org/packages/ArtsReport.Viewer.Web/0.1.0-preview.10",
+      "files": 7,
+      "uploadedSha256": "c36a2d266d6625eb46dc5758d414f6d8983fa85c8dae3aa750cb2f878de75c9d",
+      "signedSha256": "11ef8def6a2709c77a35b306d20fbe37e0307b30fb6797709f2f432ade660be6"
+    },
+    {
+      "id": "ArtsReport.WinForms",
+      "url": "https://www.nuget.org/packages/ArtsReport.WinForms/0.1.0-preview.10",
+      "files": 8,
+      "uploadedSha256": "e4d4d4d158451385da1d6d3f974cfe8433838409cf740c6c8ac0c0cf667025d7",
+      "signedSha256": "ee8784a581950e08a36e4f864c3f81052ccf58b99e906f6c948923b69a530242"
+    },
+    {
+      "id": "ArtsReport.Wpf",
+      "url": "https://www.nuget.org/packages/ArtsReport.Wpf/0.1.0-preview.10",
+      "files": 7,
+      "uploadedSha256": "80cadc48c3adba291c3b08a8de16295064619ec9bbb6e5e522c003d9138d833c",
+      "signedSha256": "0e799214eaf995b268d49eaeb24b58485bea5a72c7ea9888573d0628ccbd364e"
+    },
+    {
+      "id": "ArtsReport.Avalonia",
+      "url": "https://www.nuget.org/packages/ArtsReport.Avalonia/0.1.0-preview.10",
+      "files": 7,
+      "uploadedSha256": "383ea326837325d2f46762678d271b917e6a1ea058788258b8d7d4bbcd3df2a9",
+      "signedSha256": "cdb0cfbfc1706ccf2ee9a8eebebb4d800b1072add7bd27d9c2f34a1d721486ba"
+    },
+    {
+      "id": "ArtsReport.NativeSdk",
+      "url": "https://www.nuget.org/packages/ArtsReport.NativeSdk/0.1.0-preview.10",
+      "files": 7,
+      "uploadedSha256": "1e265e5ee2c04c48feca582a897f088a87c973b610c64d0fdd635cb0847290f9",
+      "signedSha256": "48533630756e71f7d97b7de9c7e1c0e2dbd2d27eb7444a4fcad2e026f96754c7"
+    }
+  ]
+}

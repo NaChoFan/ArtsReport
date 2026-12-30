@@ -1,5 +1,6 @@
 #include "Report.hpp"
 #include <winrt/Windows.Data.Json.h>
+#include <string_view>
 #include <vector>
 #include <stdexcept>
 
@@ -57,14 +58,18 @@ void Channel(Handle& parent, Handle& child, bool input) {
 }
 
 
-std::string Report::CallWindow(const wchar_t* mode) const {
+std::string Report::CallWindow(const wchar_t* mode, bool useDataForDesigner) const {
     if (!std::filesystem::is_regular_file(designer_)) throw std::runtime_error("缺少正式产品 DesktopHost，请完整部署产品目录");
+    // 数据按 JSON 原文嵌入。先确认它是独立的值，避免记录越过 data 节点写入预览授权字段。
+    const bool designing = std::wstring_view(mode) == L"--design-stdin";
+    if (designing) (void)JsonValue::Parse(Wide(data_));
     std::string request = "{\"version\":1,\"data\":{\"Items\":" + data_ + "},\"parameters\":{";
     bool first = true;
     for (const auto& [name, value] : parameters_) { if (!first) request += ','; first = false; request += Quote(name) + ':' + Quote(value); }
     request += '}';
     if (!content_.empty()) request += ",\"templateFileName\":" + Quote(fileName_) + ",\"template\":" + Quote(content_);
-    if(std::wstring(mode)==L"--design-stdin") {
+    if (designing) {
+        if (useDataForDesigner) request += ",\"useDataForDesigner\":true";
         wchar_t exe[32768]{};GetModuleFileNameW(nullptr,exe,32768);
         auto target=sourcePath_.empty()?std::filesystem::path(exe).parent_path()/"ReportTemp"/(temporary_.filename().wstring()+L".artsreport.json"):sourcePath_;
         request+=",\"savePath\":"+Quote(Utf8(target.wstring()));
@@ -175,7 +180,14 @@ void Report::Show() {
     if(result.GetNamedString(L"state")==L"failed") throw std::runtime_error(Utf8(std::wstring(result.GetNamedString(L"error"))));
 }
 void Report::Design() {
-    auto result = JsonObject::Parse(Wide(CallWindow(L"--design-stdin")));
+    DesignCore(false);
+}
+void Report::DesignWithPreviewData() {
+    DesignCore(true);
+}
+// 两种设计调用共用相同的文件授权与保存回执处理。预览授权只属于这一次请求。
+void Report::DesignCore(bool useDataForDesigner) {
+    auto result = JsonObject::Parse(Wide(CallWindow(L"--design-stdin", useDataForDesigner)));
     // 未保存关闭、初始化失败和丢弃草稿均不能覆盖调用方模板。
     if (result.GetNamedBoolean(L"saved")) {
         auto savedPath=result.GetNamedString(L"filePath",L"");if(!savedPath.empty())sourcePath_=std::wstring(savedPath);

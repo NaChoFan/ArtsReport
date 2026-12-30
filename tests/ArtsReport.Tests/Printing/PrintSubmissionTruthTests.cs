@@ -20,7 +20,7 @@ public sealed class PrintSubmissionTruthTests
         finally { File.Delete(path); }
     }
 
-    /// <summary>未接入系统后端的内容类型不能返回成功；Image入口不触发Windows PDF Shell打印。</summary>
+    /// <summary>未接入系统后端的内容类型不能返回成功，Image 入口不触发 PDF 队列打印。</summary>
     [Fact]
     public async Task UnsupportedContentCannotReturnSuccessfulSubmission()
     {

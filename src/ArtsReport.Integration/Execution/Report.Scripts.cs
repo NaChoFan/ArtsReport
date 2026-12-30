@@ -25,6 +25,8 @@ public partial class Report
         set
         {
             ThrowIfDisposed(); EnsurePreparationIdle();
+            if (value && !CSharpReportScriptEngine.IsIncluded)
+                throw new PlatformNotSupportedException(CSharpReportScriptEngine.DynamicScriptUnavailable);
             if (!value) RetireRetainedScript();
             _allowScriptExecution = value;
         }

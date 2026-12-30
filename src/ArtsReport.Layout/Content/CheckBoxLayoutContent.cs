@@ -6,6 +6,11 @@ public sealed class CheckBoxLayoutContent
 {
     /// <summary>获取或设置是否选中。</summary>
     public bool IsChecked { get; set; }
+
+    /// <summary>本次准备页用于识别展开位置的主记录键。仅交给已授权的预览命令分配器，不进入模板或导出内容。</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    [System.Xml.Serialization.XmlIgnore]
+    public string? DetailKey { get; set; }
     /// <summary>获取或设置说明文字。</summary>
     public string Text { get; set; } = string.Empty;
     /// <summary>获取或设置勾选颜色。</summary>

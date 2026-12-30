@@ -89,9 +89,7 @@ public sealed class Report : IDisposable
         {
             if (path is null)
             {
-                candidate.Clear();
-                candidate.Document.Pages.AddRange(ArtsReport.Core.ReportDocumentFactory.CreateBlank().Pages);
-                candidate.FileName = _fileName;
+                candidate.CreateDesignerDraft(_fileName);
             }
             else
             {

@@ -1,8 +1,10 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 using ArtsReport.Scripting.Expressions;
+#if !ARTSREPORT_NO_SCRIPTS
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+#endif
 
 namespace ArtsReport.Scripting.DisplayRules;
 
@@ -19,9 +21,14 @@ internal sealed class DisplayRuleTokens
     internal static DisplayRuleTokens? Read(string? source, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(source) || source.Length > 65536) return null;
+#if ARTSREPORT_NO_SCRIPTS
+        return ReadStatic(source, cancellationToken);
+#else
         return RuntimeFeature.IsDynamicCodeSupported ? ReadRoslyn(source, cancellationToken) : ReadStatic(source, cancellationToken);
+#endif
     }
 
+#if !ARTSREPORT_NO_SCRIPTS
     /// <summary>普通宿主继续以 Roslyn 词法诊断为准，只保留规则匹配需要的记号信息。</summary>
     /// <param name="source">已检查长度的完整原文。</param>
     /// <param name="cancellationToken">每个记号的取消检查。</param>
@@ -41,6 +48,7 @@ internal sealed class DisplayRuleTokens
         return null;
     }
 
+#endif
     /// <summary>Native AOT 仅识别下游固定规则需要的记号，遇到其他结构放弃整段，绝不运行脚本。</summary>
     /// <param name="source">已检查长度的完整声明。</param>
     /// <param name="cancellationToken">每个记号的取消检查。</param>

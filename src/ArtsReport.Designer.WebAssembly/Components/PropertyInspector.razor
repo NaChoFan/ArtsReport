@@ -197,6 +197,13 @@
                 {
                     <details class="property-section" data-property-category="layout" open>
                         <summary>分格文本设置</summary>
+                        <small class="property-hint">格宽、格高可分别填 0 随字号计算。关闭自动换行时逐字排入下一行。</small>
+                        <label>字格线型<select value="@cellular.CellBorderStyle" @onchange="e => UpdateEnum<ReportBorderStyle>(e, value => cellular.CellBorderStyle = value)">
+                            <option value="Solid">实线</option><option value="Dash">虚线</option><option value="Dot">点线</option><option value="Double">双线</option>
+                        </select></label>
+                        <label>字格对齐<select value="@cellular.HorizontalAlignment" @onchange="e => UpdateEnum<TextHorizontalAlignment>(e, value => cellular.HorizontalAlignment = value)">
+                            <option value="Left">左对齐</option><option value="Center">居中</option><option value="Right">右对齐</option>
+                        </select></label>
                         <div class="property-grid">
                             <label>格宽(mm)<input type="number" min="0" step="0.5" value="@cellular.CellWidth" @oninput="eventArgs => UpdateDouble(eventArgs, value => cellular.CellWidth = Math.Max(0, value))" /></label>
                             <label>格高(mm)<input type="number" min="0" step="0.5" value="@cellular.CellHeight" @oninput="eventArgs => UpdateDouble(eventArgs, value => cellular.CellHeight = Math.Max(0, value))" /></label>
@@ -222,6 +229,14 @@
                 </details>
                 <details class="property-section" data-property-category="layout">
                     <summary>文本排版与换行</summary>
+                    @if (text.GetType() == typeof(TextObject) && State.SelectedBand is { Kind: ReportBandKind.Data } rowBand && rowBand.Components.Contains(text))
+                    {
+                        <label>每行横向步长（毫米）
+                            <input type="number" step="any" value="@text.RowStepX.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                   @onchange="args => UpdateTextRowStep(text, args)" />
+                            <small class="property-hint">首行从当前左边距开始。正数向右，负数向左，跨页继续。填 0 固定位置。</small>
+                        </label>
+                    }
                     <div class="property-grid">
                         <label><input type="checkbox" checked="@text.WordWrap" @onchange="eventArgs => UpdateValue(() => text.WordWrap = Convert.ToBoolean(eventArgs.Value))" /> 自动换行</label>
                         <label><input type="checkbox" checked="@text.AutoWidth" @onchange="eventArgs => UpdateValue(() => text.AutoWidth = Convert.ToBoolean(eventArgs.Value))" /> 自动宽度</label>
@@ -317,6 +332,7 @@
                 var selectedCells = selectedTableCells.Count > 0 ? selectedTableCells.ToHashSet() : null;
                 int selectedRowIndex = State.SelectedTableRowIndex;
                 int selectedColumnIndex = State.SelectedTableColumnIndex;
+                <DynamicTableEditor @key="table" Table="table" />
                 <details class="property-section" data-property-category="data" open>
                     <summary>表格与单元格</summary>
                 <div class="table-editor">
@@ -324,7 +340,11 @@
                     <label><input type="checkbox" checked="@table.HorizontalPagination" @onchange="args => State.UpdateTableHorizontalPagination(table, args.Value is true, table.HeaderColumnCount, table.PageOrder)" />超宽时横向分页</label>
                     <label title="FRX CanBreak；关闭后仍执行行前换页，整段可能超出纸高"><input type="checkbox" checked="@table.VerticalPagination" @onchange="args => State.UpdateTableVerticalPagination(table, args.Value is true)" />按纸高自动纵向分页</label>
                     <label title="横向重复由总开关或行标题开关启用；有效列数最多为逻辑列数减一">固定重复列数<input type="number" min="0" step="1" value="@table.HeaderColumnCount" @onchange="args => UpdateTableFixedColumns(table, args)" /></label>
-                    <label>宽表分页顺序<select value="@table.PageOrder" @onchange="args => UpdateTablePageOrder(table, args)"><option value="AcrossThenDown">先右后下</option><option value="DownThenAcross">先下后右</option><option value="Wrapped" disabled>同页绕排（尚未实现）</option></select></label>
+                    <label>宽表分页顺序<select value="@table.PageOrder" @onchange="args => UpdateTablePageOrder(table, args)"><option value="AcrossThenDown">先右后下</option><option value="DownThenAcross">先下后右</option><option value="Wrapped" disabled="@(!DesignerState.CanSetWrappedOrder(table))">同页绕排（动态列）</option></select></label>
+                    @if (table.PageOrder == ReportTablePageOrder.Wrapped)
+                    {
+                        <label>绕排间距(mm)<input type="number" min="0" step="0.5" value="@table.WrappedGap" @onchange="args => UpdateWrappedGap(table, args)" /></label>
+                    }
                     <label title="有效表头最多占总行数减一行，保留至少一行明细"><input type="checkbox" checked="@table.RepeatHeader" @onchange="args => State.UpdateTableHeaders(table, table.HeaderRowCount, args.Value is true)" />跨页重复表头</label>
                     <label title="RepeatRowHeaders：与总开关取或"><input type="checkbox" checked="@table.RepeatRowHeaders" @onchange="args => State.UpdateTableAxisRepeat(table, args.Value is true, table.RepeatColumnHeaders)" />横向续页重复固定列（行标题）</label>
                     <label title="RepeatColumnHeaders：与总开关取或"><input type="checkbox" checked="@table.RepeatColumnHeaders" @onchange="args => State.UpdateTableAxisRepeat(table, table.RepeatRowHeaders, args.Value is true)" />纵向续页重复固定行（列标题）</label>
@@ -506,14 +526,17 @@
                 <details class="property-section" data-property-category="data" open>
                     <summary>仪表设置</summary>
                 <label>仪表类型<select value="@gauge.Kind" @onchange="e => UpdateEnum<GaugeKind>(e, kind => gauge.Kind = kind)">
-                    <option value="Radial">半圆仪表</option><option value="Linear">直线刻度</option><option value="Simple">进度条</option>
+                    <option value="Radial">圆形仪表</option><option value="Linear">直线刻度</option>
+                    <option value="Simple">双侧刻度</option><option value="Progress">百分比进度条</option>
                 </select></label>
                 <label>量程下限<input type="number" step="any" value="@gauge.Minimum" @onchange="e => UpdateDouble(e, v => gauge.Minimum = v)" /></label>
                 <label>量程上限<input type="number" step="any" value="@gauge.Maximum" @onchange="e => UpdateDouble(e, v => gauge.Maximum = v)" /></label>
                 <label>仪表读数<input type="number" step="any" value="@gauge.Value" @onchange="e => UpdateDouble(e, v => gauge.Value = v)" /></label>
                 <label>指针颜色<input type="color" value="@gauge.AccentColor" @onchange="e => UpdateValue(() => gauge.AccentColor = e.Value!.ToString()!)" /></label>
-                <ExpressionEditor @key="gauge" Value="@gauge.Expression" DataSourceName="@RowExpressionContext.DataSourceName" ContextDescription="@RowExpressionContext.Description" ValueChanged="value => UpdateValue(() => gauge.Expression = value)" />
-                <small class="property-hint">有表达式时按当前行取值。超出量程时指针停在端点，读数仍显示实际值。</small>
+                <ChartFieldPicker Label="读数字段" EmptyLabel="使用固定读数" Source="@RowExpressionContext.DataSourceName" Value="@gauge.Expression" ValueChanged="value => State.EditGauge(gauge, item => item.Expression = value)" />
+                <ExpressionEditor @key="gauge" Label="读数表达式" Value="@gauge.Expression" DataSourceName="@RowExpressionContext.DataSourceName" ContextDescription="@RowExpressionContext.Description" ValueChanged="value => State.EditGauge(gauge, item => item.Expression = value)" />
+                <small class="property-hint">画布使用静态读数，预览与打印按当前行表达式取值。指针和百分比限制在量程内。</small>
+                <GaugeFaceEditor Gauge="@gauge" />
                 </details>
                 break;
             case RFIDLabel rfid:
@@ -561,14 +584,27 @@
                     <select value="@chart.Kind" @onchange="eventArgs => UpdateChartKind(chart, eventArgs)">
                         @foreach (ChartKind kind in Enum.GetValues<ChartKind>())
                         {
-                            <option value="@kind">@kind</option>
+                            <option value="@kind">@DesignerState.ChartKindName(kind)</option>
                         }
                     </select>
                 </label>
                 <label>
                     数据源
-                    <input value="@chart.DataSourceName" @oninput="eventArgs => UpdateChartDataSourceName(chart, eventArgs)" />
+                    <input list="chart-data-sources" value="@chart.DataSourceName" @oninput="eventArgs => UpdateChartDataSourceName(chart, eventArgs)" placeholder="选择或输入数据源名称" />
                 </label>
+                <label>图表筛选条件
+                    <input value="@chart.FilterExpression" @onchange="e => UpdateValue(() => chart.FilterExpression = NormalizeOptionalText(e))" placeholder="逐行判断，先筛选后汇总" />
+                </label>
+                <datalist id="chart-data-sources">
+                    @foreach (var chartSource in State.Report.DataSources.Where(source => source.Enabled))
+                    {
+                        <option value="@chartSource.Name">@DesignerState.DisplayDataSourceName(chartSource)</option>
+                    }
+                </datalist>
+                @if (!State.Report.DataSources.Any(source => source.Enabled))
+                {
+                    <small class="property-hint">请在数据字典中添加数据源，再选择分类和数值字段。画布仅显示示意图。</small>
+                }
                 <label><input type="checkbox" checked="@chart.ShowLegend" @onchange="eventArgs => UpdateValue(() => chart.ShowLegend = Convert.ToBoolean(eventArgs.Value))" /> 显示图例</label>
                 @if (chart.ShowLegend)
                 {
@@ -588,17 +624,34 @@
                     </div>
                     <label>轴数字格式<input value="@chart.ValueAxisNumberFormat" @oninput="eventArgs => UpdateValue(() => chart.ValueAxisNumberFormat = NormalizeOptionalText(eventArgs))" placeholder="#,##0.00" /></label>
                 }
+                <ChartFieldPicker Label="默认分类字段" Source="@chart.DataSourceName" Value="@chart.CategoryExpression" ValueChanged="value => UpdateValue(() => chart.CategoryExpression = value)" />
                 <ExpressionEditor @key="(chart, 0)" Label="分类表达式" Value="@chart.CategoryExpression" DataSourceName="@(ChartExpressionContext(chart).DataSourceName)" ContextDescription="@(ChartExpressionContext(chart).Description)" ValueChanged="value => UpdateValue(() => chart.CategoryExpression = value)" />
-                <ExpressionEditor @key="(chart, 1)" Label="兼容单系列表达式" Value="@chart.ValueExpression" DataSourceName="@(ChartExpressionContext(chart).DataSourceName)" ContextDescription="@(ChartExpressionContext(chart).Description)" ValueChanged="value => UpdateValue(() => chart.ValueExpression = value)" />
-                <div class="table-actions"><strong>数据系列</strong><button type="button" @onclick="() => AddChartSeries(chart)">添加</button></div>
+                @if (!chart.Series.Any(item => !string.IsNullOrWhiteSpace(item.ValueExpression)))
+                {
+                    @if (chart.Series.Count == 0)
+                    {
+                        <ChartFieldPicker Label="数值字段" Source="@chart.DataSourceName" Value="@chart.ValueExpression" ValueChanged="value => UpdateValue(() => chart.ValueExpression = value)" />
+                    }
+                    @if (chart.Series.Count == 0 || !string.IsNullOrWhiteSpace(chart.ValueExpression))
+                    {
+                        <ExpressionEditor @key="(chart, 1)" Label="兼容单系列表达式" Value="@chart.ValueExpression" DataSourceName="@(ChartExpressionContext(chart).DataSourceName)" ContextDescription="@(ChartExpressionContext(chart).Description)" ValueChanged="value => UpdateValue(() => chart.ValueExpression = value)" />
+                    }
+                }
+                <div class="table-actions"><strong>数据系列</strong><button type="button" @onclick="() => State.AddChartSeries(chart)">添加</button></div>
                 @foreach (ChartSeriesDefinition series in chart.Series.ToArray())
                 {
                     <div class="nested-editor">
                         <label>系列名称<input value="@series.Name" @oninput="eventArgs => UpdateValue(() => series.Name = Convert.ToString(eventArgs.Value) ?? string.Empty)" /></label>
-                        <label>系列类型<select value="@(series.Kind?.ToString() ?? string.Empty)" @onchange="eventArgs => UpdateChartSeriesKind(series, eventArgs)"><option value="">继承图表</option>@foreach (ChartKind kind in Enum.GetValues<ChartKind>()) { <option value="@kind">@kind</option> }</select></label>
-                        <label>系列数据源<input value="@series.DataSourceName" @oninput="eventArgs => UpdateValue(() => series.DataSourceName = NormalizeOptionalText(eventArgs))" placeholder="留空继承图表" /></label>
+                        @if (chart.Kind is ChartKind.Bar or ChartKind.Line or ChartKind.Area)
+                        {
+                            <label>系列类型<select value="@(series.Kind?.ToString() ?? string.Empty)" @onchange="eventArgs => UpdateChartSeriesKind(series, eventArgs)"><option value="">继承图表</option>@foreach (ChartKind kind in new[] { ChartKind.Bar, ChartKind.Line, ChartKind.Area }) { <option value="@kind">@DesignerState.ChartKindName(kind)</option> }</select></label>
+                        }
+                        <label>系列数据源<input list="chart-data-sources" value="@series.DataSourceName" @oninput="eventArgs => UpdateValue(() => series.DataSourceName = NormalizeOptionalText(eventArgs))" placeholder="留空继承图表" /></label>
+                        <ChartFieldPicker Label="系列分类字段" EmptyLabel="继承图表分类" Source="@(ChartExpressionContext(chart, series).DataSourceName)" Value="@series.CategoryExpression" ValueChanged="value => UpdateValue(() => series.CategoryExpression = string.IsNullOrEmpty(value) ? null : value)" />
                         <ExpressionEditor @key="(series, 0)" Label="分类表达式" Value="@series.CategoryExpression" DataSourceName="@(ChartExpressionContext(chart, series).DataSourceName)" ContextDescription="@(ChartExpressionContext(chart, series).Description)" ValueChanged="value => UpdateValue(() => series.CategoryExpression = string.IsNullOrWhiteSpace(value) ? null : value)" />
+                        <ChartFieldPicker Label="系列数值字段" Source="@(ChartExpressionContext(chart, series).DataSourceName)" Value="@series.ValueExpression" ValueChanged="value => UpdateValue(() => series.ValueExpression = value)" />
                         <ExpressionEditor @key="(series, 1)" Label="数值表达式" Value="@series.ValueExpression" DataSourceName="@(ChartExpressionContext(chart, series).DataSourceName)" ContextDescription="@(ChartExpressionContext(chart, series).Description)" ValueChanged="value => UpdateValue(() => series.ValueExpression = value)" />
+                        <ChartSeriesDataEditor @key="(series, chart.DataSourceName, series.DataSourceName, RowExpressionContext.DataSourceName)" Chart="@chart" Series="@series" />
                         <ColorEditor Label="系列颜色" Value="@series.Color" Changed="eventArgs => UpdateValue(() => series.Color = Convert.ToString(eventArgs.Value) ?? string.Empty)" Placeholder="#0969da" />
                         <label>数据点标记<input value="@series.MarkerStyle" @oninput="eventArgs => UpdateValue(() => series.MarkerStyle = NormalizeOptionalText(eventArgs))" placeholder="Circle / Square / Diamond" /></label>
                         <button type="button" class="danger-button" @onclick="() => RemoveChartSeries(chart, series)">删除系列</button>
@@ -618,6 +671,25 @@
                 @if (shape.Kind != ShapeKind.Polyline)
                 {
                     <ColorEditor Label="填充颜色" Value="@shape.FillColor" Changed="eventArgs => UpdateValue(() => shape.FillColor = NormalizeOptionalText(eventArgs))" Placeholder="透明请留空" />
+                    <label>轮廓内填充
+                        <select value="@(shape.FillPattern?.Kind.ToString() ?? "Solid")" @onchange="e => UpdateShapeBrush(shape, e)">
+                            <option value="Solid">单色</option>
+                            <option value="PathGradient">椭圆渐变</option>
+                            <option value="LinearGradient">线性渐变</option>
+                            <option value="BackwardDiagonal">斜线 ／</option>
+                            <option value="ForwardDiagonal">斜线 ＼</option>
+                        </select>
+                    </label>
+                    @if (shape.FillPattern is { } brush)
+                    {
+                        <ColorEditor Label="终色或底色" Value="@brush.EndColor" Changed='e => UpdateValue(() => brush.EndColor = NormalizeOptionalText(e) ?? "#FFFFFF")' />
+                        @if (brush.Kind == ShapeFillPatternKind.LinearGradient)
+                        {
+                            <label>角度（度）<input type="number" step="any" value="@brush.Angle" @onchange="e => UpdateDouble(e, value => brush.Angle = value)" /></label>
+                            <label>焦点位置<input type="number" min="0" max="1" step="0.01" value="@brush.Focus" @onchange="e => UpdateDouble(e, value => brush.Focus = Math.Clamp(value, 0, 1))" /></label>
+                            <label>对比度<input type="number" min="0" max="1" step="0.01" value="@brush.Contrast" @onchange="e => UpdateDouble(e, value => brush.Contrast = Math.Clamp(value, 0, 1))" /></label>
+                        }
+                    }
                 }
                 <label>边框宽度<input type="number" value="@shape.StrokeWidth" @oninput="eventArgs => UpdateDouble(eventArgs, value => shape.StrokeWidth = value)" /></label>
                 </details>
@@ -647,6 +719,7 @@
             case CheckBoxObject checkBox:
                 <details class="property-section" data-property-category="data" open>
                     <summary>复选框设置</summary>
+                    <DetailToggleEditor @key="(checkBox, nameof(DetailToggleEditor))" Check="@checkBox" />
                     <CheckBoxSettingsEditor @key="checkBox" Check="checkBox" Change="UpdateValue" />
                 </details>
                 break;
@@ -664,11 +737,19 @@
                 </details>
                 break;
             case MatrixObject matrix:
+                <AdvancedMatrixEditor @key="(matrix, matrix.Advanced, matrix.SteppedRows)" Matrix="matrix" />
                 <details class="property-section" data-property-category="data" open>
                     <summary>交叉表设置</summary>
+                <MatrixFieldSetup @key="(matrix, 4)" State="@State" Matrix="@matrix" />
                 <label>数据源<input value="@matrix.DataSourceName" @oninput="eventArgs => UpdateMatrixText(matrix, eventArgs, (item, value) => item.DataSourceName = value)" /></label>
+                @if (matrix.RowDimensions.Count == 0)
+                {
                 <ExpressionEditor @key="(matrix, 0)" Label="行维度表达式" Value="@matrix.RowExpression" DataSourceName="@(MatrixExpressionContext(matrix).DataSourceName)" ContextDescription="@(MatrixExpressionContext(matrix).Description)" ValueChanged="value => UpdateMatrixSizedDefinition(matrix, () => matrix.RowExpression = value)" />
+                }
+                @if (matrix.ColumnDimensions.Count == 0)
+                {
                 <ExpressionEditor @key="(matrix, 1)" Label="列维度表达式" Value="@matrix.ColumnExpression" DataSourceName="@(MatrixExpressionContext(matrix).DataSourceName)" ContextDescription="@(MatrixExpressionContext(matrix).Description)" ValueChanged="value => UpdateMatrixSizedDefinition(matrix, () => matrix.ColumnExpression = value)" />
+                }
                 @if (matrix.RowMeasures.Count == 0)
                 {
                     <ExpressionEditor @key="(matrix, 2)" Label="数值表达式" Value="@matrix.ValueExpression" DataSourceName="@(MatrixExpressionContext(matrix).DataSourceName)" ContextDescription="@(MatrixExpressionContext(matrix).Description)" ValueChanged="value => UpdateValue(() => matrix.ValueExpression = value)" />
@@ -809,6 +890,10 @@
                         }
                     </select>
                 </label>
+                @if (!string.IsNullOrWhiteSpace(subreport.ReportPageName))
+                {
+                    <label><input type="checkbox" checked="@subreport.PrintOnParent" @onchange="e => UpdateValue(() => subreport.PrintOnParent = e.Value is true)" /> 随父行打印（按字典关系筛选）</label>
+                }
                 <label>
                     外部模板引用
                     <input value="@subreport.TemplateReference" @oninput="eventArgs => UpdateSubreportTemplateReference(subreport, eventArgs)" />
@@ -891,13 +976,17 @@
             </label>
             @if (conditionTarget.Hyperlink is { Kind: ReportHyperlinkKind.DetailReport or ReportHyperlinkKind.DetailPage } detail)
             {
-                <p class="property-hint">保存到模板供宿主处理，当前 HTML 预览不执行明细跳转。</p>
+                <p class="property-hint">预览时点击文字或图片，将当前行的参数值传给明细。外部模板需要手动选择。</p>
                 <label>@(detail.Kind == ReportHyperlinkKind.DetailPage ? "目标页名称" : "明细报表路径")
                     <input value="@detail.DetailTarget" @onchange="e => UpdateValue(() => detail.DetailTarget = NormalizeOptionalText(e))" />
                 </label>
                 <label>明细参数名<input value="@detail.DetailParameterName" @onchange="e => UpdateValue(() => detail.DetailParameterName = NormalizeOptionalText(e))" /></label>
                 <label>参数值<input value="@detail.Value" @onchange="e => UpdateValue(() => detail.Value = e.Value?.ToString() ?? string.Empty)" /></label>
                 <label>参数表达式<input value="@detail.Expression" @onchange="e => UpdateValue(() => detail.Expression = NormalizeOptionalText(e))" /></label>
+                @if (detail.Kind == ReportHyperlinkKind.DetailReport && detail.DetailTarget is { Length: > 0 } target)
+                {
+                    <DetailFilePicker @key="(detail, target)" Target="@target" />
+                }
             }
             @if (conditionTarget.Hyperlink is { Kind: ReportHyperlinkKind.Url or ReportHyperlinkKind.PageNumber or ReportHyperlinkKind.Bookmark } link)
             {
@@ -931,6 +1020,17 @@
                     }
                 </select>
             </label>
+            @if (State.SelectedBand is { Kind: ReportBandKind.Child } childBand)
+            {
+                <label><input type="checkbox" checked="@childBand.PrintIfDataBandEmpty"
+                    disabled="@(childBand.CompleteToNRows > 0)"
+                    @onchange="e => UpdateSelectedBand(b => b.PrintIfDataBandEmpty = e.Value is true)" /> 仅当所属数据带无记录时显示</label>
+                <label>补齐至行数
+                    <input type="number" min="0" max="@ReportBand.MaximumCompletionRows" value="@childBand.CompleteToNRows"
+                           @onchange="e => State.SetBandCompletion(childBand, int.TryParse(e.Value?.ToString(), out int n) ? n : -1)" />
+                    <small class="property-hint">直接关联数据带后，使用本子带的版式补足空行。填 0 恢复普通子带。</small>
+                </label>
+            }
             @if (State.SelectedBand.Kind is ReportBandKind.Child or ReportBandKind.DataHeader or ReportBandKind.DataFooter)
             {
                 <label>
@@ -975,9 +1075,20 @@
                     </select>
                     <small class="hint">数据带按所选数据源逐行打印。更换数据源会保留字段原有的表名。</small>
                 </label>
+                <BandHierarchyEditor @key="(dataBand, dataBand.DataSourceName, dataBand.IdColumn, dataBand.ParentIdColumn, dataBand.Indent)" Band="@dataBand" />
+                @foreach (var available in State.DetailRelations(dataBand))
+                {
+                    <button type="button" title="@available.Name" @onclick="() => State.AddDetailBand(available)">＋ 添加明细带 · @available.ChildDataSourceName（@available.Name）</button>
+                }
                 <label>
                     主 DataBand 名称
-                    <input value="@State.SelectedBand.ParentBandName" @oninput="UpdateBandParentName" placeholder="为空表示顶级数据带" />
+                    <input list="master-band-options" value="@State.SelectedBand.ParentBandName" @oninput="UpdateBandParentName" placeholder="为空表示顶级数据带" />
+                    <datalist id="master-band-options">
+                        @foreach (var master in State.SelectedPage!.Bands.Where(item => item != dataBand && item.Kind == ReportBandKind.Data))
+                        {
+                            <option value="@master.Name">@master.DataSourceName</option>
+                        }
+                    </datalist>
                 </label>
                 @if (!string.IsNullOrWhiteSpace(State.SelectedBand.ParentBandName))
                 {
@@ -1047,6 +1158,14 @@
                         分组表达式
                         <input value="@State.SelectedBand.GroupExpression" @oninput="UpdateBandGroupExpression" placeholder="例如 [数据源名.Category]" />
                     </label>
+                    <label>
+                        分组排序
+                        <select value="@State.SelectedBand.GroupSortOrder" @onchange="e => UpdateEnum<ReportSortDirection>(e, value => State.SelectedBand.GroupSortOrder = value)">
+                            <option value="None">保留输入顺序</option>
+                            <option value="Ascending">升序</option>
+                            <option value="Descending">降序</option>
+                        </select>
+                    </label>
                 }
             }
         </details>
@@ -1064,6 +1183,16 @@
                 <input type="checkbox" checked="@State.SelectedBand.CanBreak" @onchange="UpdateBandCanBreak" />
                 页面空间不足时允许拆分报表带
             </label>
+            @if (State.SelectedBand.Kind is ReportBandKind.PageHeader or ReportBandKind.PageFooter or ReportBandKind.Child)
+            {
+                <label>页眉页脚显示范围
+                    <select value="@State.SelectedBand.PageParity" @onchange="UpdateBandPageParity">
+                        <option value="All">所有页</option>
+                        <option value="Odd">仅奇数页</option>
+                        <option value="Even">仅偶数页</option>
+                    </select>
+                </label>
+            }
             @if (State.SelectedBand.Kind == ReportBandKind.Data)
             {
                 <label class="check-label"><input type="checkbox" checked="@State.SelectedBand.KeepDetail" @onchange="UpdateBandKeepDetail" /> 主记录与全部明细保持同页</label>
@@ -1139,6 +1268,7 @@
             </label>
             <label><input type="checkbox" checked="@currentPage.Visible" @onchange="e => UpdateValue(() => currentPage.Visible = e.Value is true)" /> 显示此页</label>
             <label><input type="checkbox" checked="@currentPage.TitleBeforeHeader" @onchange="e => UpdateValue(() => currentPage.TitleBeforeHeader = e.Value is true)" /> 报表标题排在页眉之前</label>
+            <label title="前一张纸须同尺寸且没有页脚或栏尾，本页不能有页眉、栏头、叠加层或水印。"><input type="checkbox" checked="@currentPage.PrintOnPreviousPage" @onchange="e => UpdateValue(() => currentPage.PrintOnPreviousPage = e.Value is true)" /> 接着上一页正文打印</label>
             <label>页面目录表达式<input value="@currentPage.OutlineExpression" @onchange="e => UpdateValue(() => currentPage.OutlineExpression = NormalizeOptionalText(e))" /></label>
             <div class="table-actions">
                 <button type="button" disabled="@(!State.CanMoveSelectedPageBackward)" @onclick="() => State.MoveSelectedPage(-1)">页面前移</button>
@@ -1148,6 +1278,27 @@
         </details>
         <details class="property-section" data-property-category="layout" open>
             <summary>纸张与边距 <small>毫米 (mm)</small></summary>
+            <div class="paper-options">
+                <label>
+                    纸张大小
+                    <select aria-label="纸张大小" value="@DesignerState.GetPaperSizeName(currentPage.Settings)"
+                            @onchange="e => State.SetPaperSize(currentPage, e.Value as string)">
+                        @foreach (var size in DesignerState.GetPaperSizes(currentPage.Settings.Orientation))
+                        {
+                            <option value="@size.Name">@size.Name · @DesignerState.FormatMillimeters(size.Width) × @DesignerState.FormatMillimeters(size.Height)</option>
+                        }
+                        <option value="" disabled>自定义（手动输入宽高）</option>
+                    </select>
+                </label>
+                <label>
+                    方向
+                    <select aria-label="纸张方向" @bind:get="currentPage.Settings.Orientation"
+                            @bind:set="(PageOrientation orientation) => State.SetPageOrientation(currentPage, orientation)">
+                        <option value="@PageOrientation.Portrait">纵向</option>
+                        <option value="@PageOrientation.Landscape">横向</option>
+                    </select>
+                </label>
+            </div>
             <div class="property-grid">
                 <label>宽度<input type="number" step="any" value="@DesignerState.FormatMillimeters(State.SelectedPage.Settings.Width)" @oninput="UpdatePageWidth" /></label>
                 <label>高度<input type="number" step="any" value="@DesignerState.FormatMillimeters(State.SelectedPage.Settings.Height)" @oninput="UpdatePageHeight" /></label>
@@ -1156,15 +1307,7 @@
                 <label>上边距<input type="number" step="any" value="@DesignerState.FormatMillimeters(State.SelectedPage.Settings.TopMargin)" @oninput="UpdateTopMargin" /></label>
                 <label>下边距<input type="number" step="any" value="@DesignerState.FormatMillimeters(State.SelectedPage.Settings.BottomMargin)" @oninput="UpdateBottomMargin" /></label>
             </div>
-            <label>
-                方向
-                <select value="@State.SelectedPage.Settings.Orientation" @onchange="UpdatePageOrientation">
-                    @foreach (PageOrientation orientation in Enum.GetValues<PageOrientation>())
-                    {
-                        <option value="@orientation">@GetOrientationText(orientation)</option>
-                    }
-                </select>
-            </label>
+            <PageColumnsEditor @key="(currentPage, currentPage.Settings.ColumnCount, currentPage.Settings.ColumnWidth, currentPage.Settings.ColumnPositions)" Page="@currentPage" />
             <label><input type="checkbox" checked="@currentPage.Settings.MirrorMargins" @onchange="e => UpdateValue(() => currentPage.Settings.MirrorMargins = e.Value is true)" /> 镜像页边距</label>
             <label><input type="checkbox" checked="@currentPage.Settings.UnlimitedHeight" @onchange="e => UpdateValue(() => currentPage.Settings.UnlimitedHeight = e.Value is true)" /> 不限制页面高度</label>
         </details>
@@ -1324,7 +1467,10 @@
             <strong>数据源</strong>
             <button type="button" @onclick="State.AddDataSource">添加数据源</button>
         </div>
-        <GreenplumQueryEditor />
+        <details class="property-sub-section">
+            <summary>SQL 查询构造器</summary>
+            <SqlQueryBuilderEditor Compact="true" />
+        </details>
 
         @foreach (ReportDataSource dataSource in State.Report.DataSources)
         {
@@ -1458,7 +1604,8 @@
         if (!State.CanApplyConditionDraft(owner, table, cell)) return;
         State.SetSelectedTableCellConditions(values);
     }
-    private (string? DataSourceName, string Description) RowExpressionContext => State.GetSelectedRowExpressionContext();
+    private (string? DataSourceName, string Description) RowExpressionContext => State.SelectedComponent is TableObject table
+        ? State.GetTableCellExpressionContext(table) : State.GetSelectedRowExpressionContext();
     private (string? DataSourceName, string Description) MatrixExpressionContext(MatrixObject matrix) => State.GetMatrixExpressionContext(matrix);
     private (string? DataSourceName, string Description) ChartExpressionContext(ChartObject chart, ChartSeriesDefinition? series = null) => State.GetChartExpressionContext(chart, series);
     private ElementReference _inspector;
@@ -1755,6 +1902,16 @@
             State.UpdateTableHorizontalPagination(table, table.HorizontalPagination, table.HeaderColumnCount, order);
     }
 
+    /// <summary>以毫米保存动态列面板间距，拒绝非法、负数或非有限值，沿用面板的撤销事务。</summary>
+    /// <param name="table">当前编辑的动态表格。</param>
+    /// <param name="args">绕排间距输入框的新值。</param>
+    private void UpdateWrappedGap(TableObject table, ChangeEventArgs args)
+    {
+        if (double.TryParse(Convert.ToString(args.Value), NumberStyles.Float, CultureInfo.InvariantCulture, out double gap)
+            && double.IsFinite(gap) && gap >= 0)
+            UpdateValue(() => table.WrappedGap = gap);
+    }
+
     private void UpdateTableCellBorderLines(TableObject table, TableCell cell, ChangeEventArgs eventArgs)
     {
         string? value = Convert.ToString(eventArgs.Value);
@@ -1848,11 +2005,33 @@
             UpdateValue(() => mark.FontSize = size);
     }
 
+    /// <summary>切换双色画刷时保留已选色值和渐变数值，切回单色后移除画刷。</summary>
+    private void UpdateShapeBrush(ShapeObject shape, ChangeEventArgs args)
+    {
+        if (args.Value?.ToString() == "Solid") UpdateValue(() => shape.FillPattern = null);
+        else if (Enum.TryParse<ShapeFillPatternKind>(args.Value?.ToString(), out var kind) && Enum.IsDefined(kind))
+            UpdateValue(() =>
+            {
+                shape.FillColor ??= "#000000";
+                shape.FillPattern = (shape.FillPattern ?? new ShapeFillPattern()) with { Kind = kind };
+            });
+    }
+
     private void UpdateValue(Action update)
     {
         State.CaptureEditSnapshot();
         update();
         State.MarkChanged();
+    }
+
+    /// <summary>仅允许有限的正负步长。使用当前文本组件的普通撤销入口，不改写原始事件。</summary>
+    /// <param name="text">当前选中的数据带文本。</param>
+    /// <param name="args">数字输入框提供的毫米数值。</param>
+    private void UpdateTextRowStep(TextObject text, ChangeEventArgs args)
+    {
+        if (double.TryParse(args.Value?.ToString(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var step))
+            State.SetTextRowStep(text, step);
     }
 
     private void UpdateDouble(ChangeEventArgs eventArgs, Action<double> update)
@@ -2040,31 +2219,21 @@
         if (eventArgs.Value is bool value) { State.CaptureEditSnapshot(); barcode.Code39Trim = value; State.MarkChanged(); }
     }
 
-    private void UpdateChartTitle(ChartObject chart, ChangeEventArgs eventArgs)
-    {
-        State.CaptureEditSnapshot();
-        chart.Title = Convert.ToString(eventArgs.Value) ?? string.Empty;
-        State.MarkChanged();
-    }
+    /// <summary>提交图表标题。允许留空，便于在数据行内绘制迷你图。</summary>
+    private void UpdateChartTitle(ChartObject chart, ChangeEventArgs eventArgs) =>
+        State.EditChart(chart, item => item.Title = Convert.ToString(eventArgs.Value) ?? string.Empty);
 
+    /// <summary>只提交已定义的图表类型，保留系列的独立类型。</summary>
     private void UpdateChartKind(ChartObject chart, ChangeEventArgs eventArgs)
     {
-        if (Enum.TryParse(Convert.ToString(eventArgs.Value), out ChartKind kind))
-        {
-            State.CaptureEditSnapshot();
-            chart.Kind = kind;
-            State.MarkChanged();
-        }
+        if (Enum.TryParse(Convert.ToString(eventArgs.Value), out ChartKind kind) && Enum.IsDefined(kind))
+            State.EditChart(chart, item => item.Kind = kind);
     }
 
-    private void UpdateChartDataSourceName(ChartObject chart, ChangeEventArgs eventArgs)
-    {
-        State.CaptureEditSnapshot();
-        chart.DataSourceName = NormalizeOptionalText(eventArgs);
-        State.MarkChanged();
-    }
+    /// <summary>修改图表默认数据源，系列中已有的自定义源和表达式保持不变。</summary>
+    private void UpdateChartDataSourceName(ChartObject chart, ChangeEventArgs eventArgs) =>
+        State.EditChart(chart, item => item.DataSourceName = NormalizeOptionalText(eventArgs));
 
-    /// <summary>向图表添加一个带默认名称和颜色的数据系列，并记录一次可撤销编辑。</summary>
     /// <summary>更新图表可空数值轴参数，空文本表示恢复为自动计算。</summary>
     private void UpdateChartNullableNumber(ChangeEventArgs eventArgs, Action<double?> update)
     {
@@ -2079,16 +2248,6 @@
         {
             UpdateValue(() => update(value));
         }
-    }
-    private void AddChartSeries(ChartObject chart)
-    {
-        string[] colors = ["#0969da", "#2da44e", "#bf8700", "#cf222e", "#8250df", "#1b7c83"];
-        UpdateValue(() => chart.Series.Add(new ChartSeriesDefinition
-        {
-            Name = $"系列 {chart.Series.Count + 1}",
-            ValueExpression = chart.Series.Count == 0 && !string.IsNullOrWhiteSpace(chart.ValueExpression) ? chart.ValueExpression : DesignerExpressionCatalog.FieldReference(chart.DataSourceName, "Amount"),
-            Color = colors[chart.Series.Count % colors.Length]
-        }));
     }
 
     /// <summary>更新系列专用类型；空选项恢复继承图表根类型。</summary>
@@ -2485,6 +2644,13 @@
         UpdateSelectedBand(band => band.ColumnWidth = Math.Max(0, value));
     }
 
+    /// <summary>设置固定带及其子带独立的奇偶页显示限制。</summary>
+    private void UpdateBandPageParity(ChangeEventArgs eventArgs)
+    {
+        if (Enum.TryParse<ReportPageParity>(Convert.ToString(eventArgs.Value), out var parity) && Enum.IsDefined(parity))
+            UpdateSelectedBand(band => band.PageParity = parity);
+    }
+
     /// <summary>更新 DataBand 分栏填充顺序。</summary>
     private void UpdateBandColumnLayout(ChangeEventArgs eventArgs)
     {
@@ -2657,28 +2823,6 @@
         State.CaptureEditSnapshot();
         update(value);
         State.MarkChanged();
-    }
-
-    private void UpdatePageOrientation(ChangeEventArgs eventArgs)
-    {
-        if (State.SelectedPage is null || !Enum.TryParse(Convert.ToString(eventArgs.Value), out PageOrientation orientation))
-        {
-            return;
-        }
-
-        State.CaptureEditSnapshot();
-        State.SelectedPage.Settings.Orientation = orientation;
-        State.MarkChanged();
-    }
-
-    private static string GetOrientationText(PageOrientation orientation)
-    {
-        return orientation switch
-        {
-            PageOrientation.Portrait => "纵向",
-            PageOrientation.Landscape => "横向",
-            _ => orientation.ToString(),
-        };
     }
 
     /// <summary>把 FastReport 图片九宫格枚举转换为便于设计人员理解的中文标签。</summary>

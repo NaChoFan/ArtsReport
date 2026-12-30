@@ -1,0 +1,11 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ArtsReport.Avalonia.Views.SchemaOnlyConfirmation" x:DataType="x:String"
+        Title="预览数据超出上限" Width="460" SizeToContent="Height" WindowStartupLocation="CenterOwner" CanResize="False">
+    <StackPanel Margin="22" Spacing="18">
+        <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
+        <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+            <Button Content="取消" IsCancel="True" Click="Cancel"/>
+            <Button Content="仅编辑字段和版式" Click="Confirm"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

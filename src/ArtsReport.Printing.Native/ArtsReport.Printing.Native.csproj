@@ -1,6 +1,7 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <InternalsVisibleTo Include="ArtsReport.Tests" />
     <ProjectReference Include="..\ArtsReport.Printing.Core\ArtsReport.Printing.Core.csproj" />
     <ProjectReference Include="..\ArtsReport.Printing.Platform\ArtsReport.Printing.Platform.csproj" />
     <ProjectReference Include="..\ArtsReport.Application\ArtsReport.Application.csproj" />

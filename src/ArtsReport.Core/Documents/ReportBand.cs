@@ -8,6 +8,10 @@ namespace ArtsReport.Core;
 /// </summary>
 public sealed class ReportBand
 {
+    /// <summary>获取或设置带背景的内嵌纹理，随每次打印独立从带原点开始平铺。</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ReportTextureFill? TextureFill { get; set; }
+
     /// <summary>
     /// 获取或设置报表带唯一标识。
     /// </summary>
@@ -26,6 +30,10 @@ public sealed class ReportBand
     /// <summary>获取或设置报表带的初始可见性。隐藏带不占纸面，逐页显示规则只在本次布局中覆盖初值。</summary>
     public bool Visible { get; set; } = true;
 
+    /// <summary>获取或设置页眉、页脚及所属子带的奇偶页限制。父带与子带可分别选择显示页。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ReportPageParity PageParity { get; set; }
+
     /// <summary>获取或设置原生带打印前的事件名。仅保存订阅关系，不能据此授权执行模板代码。</summary>
     public string BeforePrintEvent { get; set; } = string.Empty;
 
@@ -33,6 +41,24 @@ public sealed class ReportBand
     /// 获取或设置报表带高度，单位为毫米。
     /// </summary>
     public double Height { get; set; } = 20;
+
+    /// <summary>获取或设置报表带的背景色。未设置时保留透明底色，填充范围随实际排版高度变化。</summary>
+    public string? Background { get; set; }
+
+    /// <summary>获取或设置数据带偶数行的命名样式。只应用背景填充，不改变带中各组件的字体和边线。</summary>
+    public string? EvenStyleName { get; set; }
+
+    /// <summary>获取或设置报表带需要绘制的外框边，默认不绘制任何边。</summary>
+    public ReportBorderLines BorderLines { get; set; }
+
+    /// <summary>获取或设置报表带外框的线条颜色。</summary>
+    public string BorderColor { get; set; } = "#000000";
+
+    /// <summary>获取或设置报表带外框的线条宽度，单位为 96 DPI 下的像素，不参与内容区域计算。</summary>
+    public double BorderWidth { get; set; } = 1;
+
+    /// <summary>获取或设置报表带外框的线条样式，默认使用连续实线。</summary>
+    public ReportBorderStyle BorderStyle { get; set; }
 
     /// <summary>
     /// 获取或设置绑定的数据源名称。
@@ -93,6 +119,24 @@ public sealed class ReportBand
     /// </summary>
     public bool PrintIfDataSourceEmpty { get; set; }
 
+    /// <summary>获取或设置子带是否仅在其所属数据带没有有效记录时输出一次，供空结果提示使用。</summary>
+    public bool PrintIfDataBandEmpty { get; set; }
+
+    /// <summary>子带一次允许补齐的最大目标行数，防止异常模板通过空记录扩张生成无界计划。</summary>
+    public const int MaximumCompletionRows = 10_000;
+
+    /// <summary>获取或设置子带补齐父数据带的目标行数。零表示普通子带，正值仅补足缺少的行，不改变真实记录或汇总。</summary>
+    public int CompleteToNRows { get; set; }
+
+    /// <summary>获取或设置同表层级列表的唯一键，例如 Employees.EmployeeID。须与父键列一起配置。</summary>
+    public string? IdColumn { get; set; }
+
+    /// <summary>获取或设置同表层级列表的父键，例如 Employees.ReportsTo。空值或筛选后不在结果内的父记录表示当前分支从根开始。</summary>
+    public string? ParentIdColumn { get; set; }
+
+    /// <summary>获取或设置层级列表每深入一级增加的横向缩进，单位为毫米。根节点的缩进始终为零。</summary>
+    public double Indent { get; set; }
+
     /// <summary>
     /// 获取或设置是否尽量让当前 DataBand 记录及其全部递归明细带保持在同一页；整块高于单页正文时允许自然拆页。
     /// </summary>
@@ -109,6 +153,13 @@ public sealed class ReportBand
 
     /// <summary>获取或设置分组字段表达式，例如 Name 或 [Fields.Name]。</summary>
     public string? GroupExpression { get; set; }
+
+    /// <summary>获取或设置当前带在预览大纲中的标题表达式。以每次输出时的业务行求值。</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? OutlineExpression { get; set; }
+
+    /// <summary>获取或设置分组头按分组表达式排序的方向。普通新建报表默认保留既有行序，FRX 缺省的分组头按升序导入。</summary>
+    public ReportSortDirection GroupSortOrder { get; set; } = ReportSortDirection.None;
 
     /// <summary>
     /// 获取或设置分组尾所属的分组头名称。

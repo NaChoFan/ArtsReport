@@ -1,50 +1,182 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:preview="clr-namespace:ArtsReport.Avalonia.Preview"
         x:Class="ArtsReport.Avalonia.Views.PreviewWindow" x:DataType="preview:PreviewModel"
-        Title="ArtsReport · 报表预览" Width="1000" Height="720" MinWidth="590" MinHeight="480"
-        WindowStartupLocation="CenterOwner">
+        Title="ArtsReport · 报表预览" Width="1100" Height="760" MinWidth="680" MinHeight="480"
+        WindowStartupLocation="CenterOwner" Background="#DCE3EC"
+        FontSize="13">
     <Window.Styles>
         <Style Selector="TextBlock.field">
             <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="#334155"/>
             <Setter Property="Margin" Value="0,0,8,4"/>
         </Style>
         <Style Selector="TextBox.count">
             <Setter Property="Width" Value="84"/>
             <Setter Property="Margin" Value="0,0,16,4"/>
         </Style>
-        <Style Selector="Button">
-            <Setter Property="Margin" Value="0,0,8,4"/>
-            <Setter Property="Padding" Value="14,5"/>
+        <Style Selector="Button.tb">
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Padding" Value="11,0"/>
+            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#CBD5E1"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Foreground" Value="#1E293B"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.tb-primary">
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Padding" Value="13,0"/>
+            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="Background" Value="#185A9D"/>
+            <Setter Property="BorderBrush" Value="#185A9D"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.tb-accent">
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Padding" Value="11,0"/>
+            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="Background" Value="#EFF6FF"/>
+            <Setter Property="BorderBrush" Value="#93C5FD"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Foreground" Value="#1D4ED8"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.tb-icon">
+            <Setter Property="Width" Value="30"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Rectangle.divider">
+            <Setter Property="Width" Value="1"/>
+            <Setter Property="Height" Value="20"/>
+            <Setter Property="Fill" Value="#D8E1EB"/>
+            <Setter Property="Margin" Value="8,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
     </Window.Styles>
-    <DockPanel Margin="14">
-        <WrapPanel DockPanel.Dock="Top">
-            <Button Command="{Binding Print}" IsEnabled="{Binding CanPrint}" Content="{Binding PrintCaption}"
-                    ToolTip.Tip="确认范围后由宿主打印当前预览的所有页面"/>
-            <Button Content="断打设置" Command="{Binding BeginEdit}" IsEnabled="{Binding CanContinue}"
-                    ToolTip.Tip="在已印过的纸上定位下一行，重新预览新增记录"/>
-            <Button Content="恢复整单" Command="{Binding Restore}" IsVisible="{Binding IsContinuation}" IsEnabled="{Binding CanOutput}"/>
-            <Button Content="重新取数并刷新" Command="{Binding Refresh}" IsEnabled="{Binding CanRefresh}"/>
-            <StackPanel Orientation="Horizontal" IsEnabled="{Binding CanOutput}">
-                <TextBlock Classes="field" Text="导出格式" Margin="10,0,8,4"/>
-                <ComboBox ItemsSource="{Binding Formats}" SelectedItem="{Binding ExportSettings.Format, Mode=TwoWay}"
-                          AutomationProperties.Name="导出格式" Width="110" Margin="0,0,8,4"/>
-                <Button Content="导出…" Command="{Binding Export}" ToolTip.Tip="导出当前预览的所有页面，断打时只导出新增记录"/>
-            </StackPanel>
-        </WrapPanel>
+    <DockPanel>
+        <!-- 顶部一体化工具栏 -->
+        <Border DockPanel.Dock="Top" Background="#FFFFFF" BorderBrush="#D8E1EB" BorderThickness="0,0,0,1" Padding="14,8">
+            <WrapPanel VerticalAlignment="Center" ItemSpacing="0" LineSpacing="6">
+                <!-- 分组 1：打印与刷新 -->
+                <Button Classes="tb-primary" Command="{Binding Print}" IsEnabled="{Binding CanPrint}" Margin="0,0,8,0"
+                        ToolTip.Tip="核对范围与打印目标后，提交当前预览的所有页面">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <PathIcon Width="14" Height="14" Foreground="White"
+                                  Data="M5,4 V2 H11 V4 M4,6 H12 A2,2 0 0 1 14,8 V11 H11.5 V14 H4.5 V11 H2 V8 A2,2 0 0 1 4,6 Z M5.5,10 H10.5 V13 H5.5 Z"/>
+                        <TextBlock Text="{Binding PrintCaption}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button Classes="tb" Command="{Binding Refresh}" IsEnabled="{Binding CanRefresh}" Margin="0,0,4,0"
+                        ToolTip.Tip="重新读取数据并恢复整单">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <PathIcon Width="13" Height="13" Foreground="#334155"
+                                  Data="M13,8 A5,5 0 1 1 11.4,4.3 M11.5,1.8 V4.8 H8.5"/>
+                        <TextBlock Text="刷新" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+
+                <!-- 分组 2：断打 -->
+                <Rectangle Classes="divider"/>
+                <Button Classes="tb" Command="{Binding BeginEdit}" IsEnabled="{Binding CanContinue}" Margin="0,0,8,0"
+                        ToolTip.Tip="在已印过的纸上定位下一行，重新预览新增记录">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <PathIcon Width="13" Height="13" Foreground="#334155"
+                                  Data="M2.5,3 H13.5 M2.5,6.5 H8.5 M2.5,10 H13.5 M10.5,6.5 H13.5 M12,5 V8"/>
+                        <TextBlock Text="断打设置" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button Classes="tb-accent" Content="恢复整单" Command="{Binding Restore}"
+                        IsVisible="{Binding IsContinuation}" IsEnabled="{Binding CanOutput}" Margin="0,0,4,0"/>
+
+                <!-- 分组 3：导出 -->
+                <Rectangle Classes="divider"/>
+                <StackPanel Orientation="Horizontal" IsEnabled="{Binding CanOutput}" Spacing="8" VerticalAlignment="Center">
+                    <ComboBox ItemsSource="{Binding Formats}" SelectedItem="{Binding ExportSettings.Format, Mode=TwoWay}"
+                              AutomationProperties.Name="导出格式" Width="98" Height="32"/>
+                    <Button Classes="tb" Command="{Binding Export}" ToolTip.Tip="导出当前预览的所有页面，断打时只导出新增记录">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <PathIcon Width="13" Height="13" Foreground="#334155"
+                                      Data="M8,2 V10 M5,7 L8,10 L11,7 M2.5,10.5 V13 H13.5 V10.5"/>
+                            <TextBlock Text="导出…" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <!-- 分组 4：翻页导航 -->
+                <Rectangle Classes="divider"/>
+                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <Button Classes="tb-icon" Command="{Binding PreviousPage}" IsEnabled="{Binding CanPreviousPage}"
+                            ToolTip.Tip="上一页 (PageUp)" AutomationProperties.Name="上一页">
+                        <PathIcon Width="11" Height="11" Foreground="#334155" Data="M10,3 L5,8 L10,13"/>
+                    </Button>
+                    <ComboBox ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage, Mode=TwoWay}"
+                              IsEnabled="{Binding CanNavigate}"
+                              Width="104" Height="32" AutomationProperties.Name="物理页码">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="preview:PreviewPage">
+                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock Text="{Binding PageCounterText}" Foreground="#64748B" FontSize="12"
+                               VerticalAlignment="Center" Margin="2,0"/>
+                    <Button Classes="tb-icon" Command="{Binding NextPage}" IsEnabled="{Binding CanNextPage}"
+                            ToolTip.Tip="下一页 (PageDown)" AutomationProperties.Name="下一页">
+                        <PathIcon Width="11" Height="11" Foreground="#334155" Data="M6,3 L11,8 L6,13"/>
+                    </Button>
+                </StackPanel>
+
+                <!-- 分组 5：缩放控制 -->
+                <Rectangle Classes="divider"/>
+                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <Button Classes="tb-icon" Command="{Binding ZoomOut}" IsEnabled="{Binding CanZoomOut}"
+                            ToolTip.Tip="缩小 (Ctrl + -)" AutomationProperties.Name="缩小">
+                        <PathIcon Width="11" Height="11" Foreground="#334155" Data="M3,8 H13"/>
+                    </Button>
+                    <Border Background="#F1F5F9" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="4"
+                            Padding="8,0" Height="28" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding ZoomText}" FontSize="12" Foreground="#334155"
+                                   FontWeight="SemiBold" VerticalAlignment="Center" MinWidth="36" TextAlignment="Center"/>
+                    </Border>
+                    <Button Classes="tb-icon" Command="{Binding ZoomIn}" IsEnabled="{Binding CanZoomIn}"
+                            ToolTip.Tip="放大 (Ctrl + +)" AutomationProperties.Name="放大">
+                        <PathIcon Width="11" Height="11" Foreground="#334155" Data="M8,3 V13 M3,8 H13"/>
+                    </Button>
+                    <Button Classes="tb" Height="30" Padding="9,0" Click="FitWidthClick"
+                            ToolTip.Tip="缩放以适应当前窗口宽度" AutomationProperties.Name="适应宽度" Content="适宽" FontSize="12"/>
+                    <Button Classes="tb" Height="30" Padding="9,0" Command="{Binding ResetZoom}" IsEnabled="{Binding CanResetZoom}"
+                            ToolTip.Tip="重置为 100% 原始尺寸 (Ctrl + 0)" Content="100%" FontSize="12"/>
+                </StackPanel>
+            </WrapPanel>
+        </Border>
+
+        <!-- 表格导出设置 -->
         <StackPanel DockPanel.Dock="Top" IsVisible="{Binding !IsEditing}">
-            <Expander Header="表格设置" IsVisible="{Binding ExportSettings.IsSpreadsheet}" IsEnabled="{Binding CanOutput}"
-                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,4">
+            <Expander Header="表格导出设置" IsVisible="{Binding ExportSettings.IsSpreadsheet}" IsEnabled="{Binding CanOutput}"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                      Background="#F8FAFC" BorderBrush="#D8E1EB" BorderThickness="0,0,0,1" Padding="14,6">
                 <ScrollViewer MaxHeight="170" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel Spacing="6">
+                    <StackPanel Spacing="6" Margin="4,6">
                         <WrapPanel>
                             <TextBlock Classes="field" Text="冻结顶部行数"/>
                             <TextBox Classes="count" AutomationProperties.Name="冻结顶部行数" Text="{Binding ExportSettings.FrozenRows, Mode=TwoWay}"/>
                             <TextBlock Classes="field" Text="冻结左侧列数"/>
                             <TextBox Classes="count" AutomationProperties.Name="冻结左侧列数" Text="{Binding ExportSettings.FrozenColumns, Mode=TwoWay}"/>
-                            <TextBlock Classes="field" Text="留空采用格式默认值，填 0 取消冻结。"/>
+                            <TextBlock Classes="field" Foreground="#64748B" FontSize="12" Text="留空采用格式默认值，填 0 取消冻结。"/>
                         </WrapPanel>
-                        <TextBlock TextWrapping="Wrap" Text="单独设置工作表时，每行填写表号,行数,列数。例如 1,2,0 表示第一张表冻结顶部两行，左侧不冻结。"/>
+                        <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="#475569"
+                                   Text="单独设置工作表时，每行填写 表号,行数,列数。例如 1,2,0 表示第一张表冻结顶部两行，左侧不冻结。"/>
                         <TextBox Text="{Binding ExportSettings.SheetOverrides, Mode=TwoWay}" AutomationProperties.Name="逐表冻结设置"
                                  AcceptsReturn="True" Height="60" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
                         <WrapPanel IsVisible="{Binding ExportSettings.IsXlsx}">
@@ -58,16 +190,23 @@
                 </ScrollViewer>
             </Expander>
         </StackPanel>
-        <TextBlock DockPanel.Dock="Top" Text="{Binding Summary}" IsVisible="{Binding IsContinuation}"
-                   TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,4"/>
-        <Border DockPanel.Dock="Top" IsVisible="{Binding IsEditing}" Padding="12,8" CornerRadius="5" Margin="0,4"
-                BorderBrush="#8098A9BF" BorderThickness="1">
-            <StackPanel Spacing="5">
-                <StackPanel IsEnabled="{Binding Ready}">
+
+        <!-- 断打生效提示条 -->
+        <Border DockPanel.Dock="Top" IsVisible="{Binding IsContinuation}"
+                Background="#EBF4FF" BorderBrush="#1D5A9E" BorderThickness="4,0,0,1" Padding="14,8">
+            <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Foreground="#174F88" FontWeight="SemiBold"/>
+        </Border>
+
+        <!-- 断打参数编辑卡片 -->
+        <Border DockPanel.Dock="Top" IsVisible="{Binding IsEditing}" Background="#FFFFFF"
+                BorderBrush="#CBD5E1" BorderThickness="0,0,0,1" Padding="18,12">
+            <StackPanel Spacing="8">
+                <TextBlock Text="断打参数设置" FontWeight="SemiBold" FontSize="14" Foreground="#0F172A"/>
+                <StackPanel IsEnabled="{Binding Ready}" Spacing="6">
                     <WrapPanel>
                         <TextBlock Classes="field" Text="已印记录数"/>
                         <TextBox Classes="count" Text="{Binding Draft.PrintedRows, Mode=TwoWay}" AutomationProperties.Name="已印记录数"/>
-                        <TextBlock Classes="field" Text="全量数据跳过已印记录。仅传新增时填 0。"/>
+                        <TextBlock Classes="field" FontSize="12" Foreground="#64748B" Text="全量数据跳过已印记录。仅传新增时填 0。"/>
                     </WrapPanel>
                     <TabControl SelectedIndex="{Binding Draft.PositionMode, Mode=TwoWay}">
                         <TabItem Header="按纸面行号">
@@ -88,24 +227,56 @@
                         </TabItem>
                     </TabControl>
                 </StackPanel>
-                <StackPanel Orientation="Horizontal">
-                    <Button Content="预览断打" Command="{Binding ApplyContinuation}" IsEnabled="{Binding Ready}"/>
-                    <Button Content="取消" Command="{Binding CancelEdit}"/>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Classes="tb-primary" Content="预览断打" Command="{Binding ApplyContinuation}" IsEnabled="{Binding Ready}"/>
+                    <Button Classes="tb" Content="取消" Command="{Binding CancelEdit}"/>
                 </StackPanel>
             </StackPanel>
         </Border>
-        <DockPanel DockPanel.Dock="Top" Margin="0,4,0,10">
-            <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage, Mode=TwoWay}"
-                      MinWidth="128" AutomationProperties.Name="物理页码" Margin="0,0,14,0">
-                <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="preview:PreviewPage"><TextBlock Text="{Binding Name}"/></DataTemplate>
-                </ComboBox.ItemTemplate>
-            </ComboBox>
-            <TextBlock Text="{Binding Status}" TextWrapping="Wrap" VerticalAlignment="Center" MaxLines="2" TextTrimming="CharacterEllipsis"
-                       ToolTip.Tip="{Binding Status}"/>
-        </DockPanel>
-        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="#3091A0B3">
-            <Image Source="{Binding SelectedPage.Image}" Stretch="None" Margin="10" HorizontalAlignment="Center" VerticalAlignment="Top"/>
-        </ScrollViewer>
+
+        <!-- 底部状态栏 -->
+        <Border DockPanel.Dock="Bottom" Background="#FFFFFF" BorderBrush="#D8E1EB" BorderThickness="0,1,0,0"
+                Height="30" Padding="14,0">
+            <DockPanel LastChildFill="True">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <Border Background="#EBF4FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="3"
+                            Padding="6,1" IsVisible="{Binding IsContinuation}">
+                        <TextBlock Text="断打模式" FontSize="11" Foreground="#1D4ED8" FontWeight="SemiBold"/>
+                    </Border>
+                    <TextBlock Text="{Binding FooterPageText}" FontSize="12" Foreground="#475569" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding ZoomText}" FontSize="12" Foreground="#475569" VerticalAlignment="Center" MinWidth="36" TextAlignment="Right"/>
+                </StackPanel>
+                <TextBlock Text="{Binding DisplayStatus}" ToolTip.Tip="{Binding DisplayStatus}"
+                           Foreground="#475569" FontSize="12" VerticalAlignment="Center"
+                           MaxLines="1" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+        </Border>
+
+        <!-- 纸张画布区 -->
+        <Grid>
+            <ScrollViewer x:Name="PreviewScrollViewer" HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Auto" Background="#DCE3EC">
+                <Border Background="#FFFFFF" BorderBrush="#C5D0DC" BorderThickness="1"
+                        Margin="28,24" HorizontalAlignment="Center" VerticalAlignment="Top"
+                        BoxShadow="0 4 18 0 #280F172A">
+                    <Image Source="{Binding SelectedPage.Image}"
+                           Width="{Binding ScaledPageWidth}"
+                           Height="{Binding ScaledPageHeight}"
+                           Stretch="Uniform"/>
+                </Border>
+            </ScrollViewer>
+            <Border Background="#FFFFFF" CornerRadius="8" Padding="32,24"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    IsVisible="{Binding IsPreparing}">
+                <StackPanel Width="220">
+                    <TextBlock Text="正在准备预览…" HorizontalAlignment="Center"
+                               FontSize="15" FontWeight="SemiBold" Foreground="#1E293B"/>
+                    <ProgressBar IsIndeterminate="True" Height="4" Margin="0,16"
+                                 Foreground="#2563EB" AutomationProperties.Name="准备预览"/>
+                    <Button Content="取消并关闭" Click="CancelLoadingClick" HorizontalAlignment="Center"
+                            Classes="tb"/>
+                </StackPanel>
+            </Border>
+        </Grid>
     </DockPanel>
 </Window>

@@ -187,7 +187,7 @@
         },
         // 统一数据库代理通道：桌面 WebView 宿主走消息桥，Web 端自动请求同源 Server API。
         async invokeDatabase(action, payloadJson) {
-            if (!['test', 'tables', 'columns', 'preview'].includes(action)) {
+            if (!['providers', 'test', 'tables', 'columns', 'preview'].includes(action)) {
                 throw new Error('不支持的数据库操作：' + action);
             }
             const body = typeof payloadJson === 'string' ? payloadJson : JSON.stringify(payloadJson || {});

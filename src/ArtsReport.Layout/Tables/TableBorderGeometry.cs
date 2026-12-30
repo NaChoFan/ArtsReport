@@ -15,12 +15,39 @@ public static class TableBorderGeometry
     /// <returns>独立只读笔画；未定义Custom图案、非法几何或无法容纳双线时明确失败。</returns>
     public static IReadOnlyList<TableBorderStroke> Create(LayoutRectangle bounds, LayoutComponent component, TableLayoutCell cell, double unitsPerMillimeter)
     {
+        // 能力检查与旧实线 Resolve 入口分离，只有接入本几何的绘制端可以消费非实线。
+        var sides = Edges.Select(edge => TableCellBorderResolver.ResolveForGeometry(component, cell, edge)).ToArray();
+        return CreateRectangle(bounds, sides, unitsPerMillimeter);
+    }
+
+    /// <summary>按报表带实际落页区域绘制外框，复用矩形的双线转角和虚线相位计算，不占用组件空间。</summary>
+    /// <param name="band">已落页且完成交替样式解析的报表带。</param>
+    /// <param name="unitsPerMillimeter">输出端每毫米的绘制单位数。</param>
+    /// <returns>只包含指定边的笔画，未选边时为空。</returns>
+    public static IReadOnlyList<TableBorderStroke> CreateForBand(LayoutBand band, double unitsPerMillimeter)
+    {
+        if (band.BorderLines == ReportBorderLines.None) return [];
+        var sides = Edges.Select(edge => new ResolvedTableCellBorder
+        {
+            Visible = (band.BorderLines & edge) != 0,
+            Color = band.BorderColor,
+            Width = ReportBorderWidthConverter.NormalizePixels(band.BorderWidth),
+            Style = band.BorderStyle,
+        }).ToArray();
+        return CreateRectangle(band.Bounds, sides, unitsPerMillimeter);
+    }
+
+    /// <summary>把已经解析的左、上、右、下四边转换成同一坐标空间的矢量笔画。</summary>
+    /// <param name="bounds">纸面上的毫米矩形。</param>
+    /// <param name="sides">四边的颜色、线宽、样式与显隐快照。</param>
+    /// <param name="unitsPerMillimeter">输出端每毫米的绘制单位数。</param>
+    /// <returns>供 HTML、位图及 PDF 共用的只读边线。</returns>
+    private static IReadOnlyList<TableBorderStroke> CreateRectangle(LayoutRectangle bounds, ResolvedTableCellBorder[] sides, double unitsPerMillimeter)
+    {
         if (!double.IsFinite(unitsPerMillimeter) || unitsPerMillimeter <= 0
             || !double.IsFinite(bounds.Left) || !double.IsFinite(bounds.Top)
             || !double.IsFinite(bounds.Width) || !double.IsFinite(bounds.Height) || bounds.Width < 0 || bounds.Height < 0)
             throw new ReportLayoutException("边线矩形及输出比例必须为有限合法值。");
-        // 能力检查与旧实线Resolve入口分离；只有接入本几何的绘制端可以消费非实线。
-        var sides = Edges.Select(edge => TableCellBorderResolver.ResolveForGeometry(component, cell, edge)).ToArray();
         double x = bounds.Left * unitsPerMillimeter, y = bounds.Top * unitsPerMillimeter;
         double right = bounds.Right * unitsPerMillimeter, bottom = bounds.Bottom * unitsPerMillimeter;
         double[] widths = sides.Select(side => side.Width * (unitsPerMillimeter * 25.4 / 96)).ToArray();

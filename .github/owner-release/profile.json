@@ -1,0 +1,10 @@
+{
+  "repository": "NaChoFan/ArtsReport",
+  "product": "ArtsReport",
+  "initial": "0.1.0",
+  "required": [
+    "ArtsReport\\.Desktop\\..*\\.zip",
+    "ArtsReport\\.Native\\.win-x64\\..*\\.zip",
+    ".*\\.nupkg"
+  ]
+}

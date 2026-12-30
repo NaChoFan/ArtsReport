@@ -22,6 +22,10 @@ internal static class ReportRichTextMeasurement
                 throw new ReportLayoutException("富文本视觉行必须具有正有限毫米高度、有序非负段落和有效文字片段。");
             paragraph = line.ParagraphIndex; requiredHeight += line.Height; snapshot.Add(line.Clone());
         }
+        // 原生编辑器的末尾显式空段还有一行光标留量。仅扩展组件的可增长边界，不追加正文、逻辑行或换行符。
+        if (snapshot[^1].Runs is { Count: > 0 } tail && tail[^1].ParagraphAlignment is not null
+            && tail.All(run => run.Text.Length == 0))
+            requiredHeight += (tail[^1].FontSize ?? target.FontSize ?? 10) * 25.4 / 72 * 1.35 + LayoutUnitConverter.PixelsToMillimeters(1);
         if (!double.IsFinite(requiredHeight)) throw new ReportLayoutException("富文本视觉行总高度超出有限数值范围。");
         options.RuntimeCancellationToken.ThrowIfCancellationRequested();
         content.MeasuredLines = snapshot;

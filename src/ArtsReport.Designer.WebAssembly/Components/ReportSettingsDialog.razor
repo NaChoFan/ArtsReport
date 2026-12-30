@@ -16,21 +16,25 @@
 
     <div class="rs-body">
         <nav class="rs-nav" aria-label="报表设置分类">
-            <button type="button" class="@(_activeSection == SettingsSection.General ? "active" : null)" @onclick="() => _activeSection = SettingsSection.General">
+            <button type="button" disabled="@_fromWizard" class="@(_activeSection == SettingsSection.General ? "active" : null)" @onclick="() => _activeSection = SettingsSection.General">
                 <span>基本信息</span>
             </button>
-            <button type="button" class="@(_activeSection == SettingsSection.Execution ? "active" : null)" @onclick="() => _activeSection = SettingsSection.Execution">
+            <button type="button" disabled="@_fromWizard" class="@(_activeSection == SettingsSection.Execution ? "active" : null)" @onclick="() => _activeSection = SettingsSection.Execution">
                 <span>运行与脚本</span>
                 @if (State.Report.DoublePass)
                 {
                     <small class="rs-nav-badge">双遍</small>
                 }
             </button>
-            <button type="button" class="@(_activeSection == SettingsSection.Data ? "active" : null)" @onclick="() => _activeSection = SettingsSection.Data">
+            <button type="button" disabled="@_fromWizard" class="@(_activeSection == SettingsSection.Dialogs ? "active" : null)" @onclick="() => _activeSection = SettingsSection.Dialogs">
+                <span>运行对话框</span>
+                <small class="rs-nav-badge">@State.Report.Dialogs.Count</small>
+            </button>
+            <button type="button" class="@(_activeSection == SettingsSection.Data ? "active" : null)" @onclick="OpenDataSectionAsync">
                 <span>数据与连接</span>
                 <small class="rs-nav-badge">@State.Report.DataSources.Count</small>
             </button>
-            <button type="button" class="@(_activeSection == SettingsSection.Styles ? "active" : null)" @onclick="() => _activeSection = SettingsSection.Styles">
+            <button type="button" disabled="@_fromWizard" class="@(_activeSection == SettingsSection.Styles ? "active" : null)" @onclick="() => _activeSection = SettingsSection.Styles">
                 <span>全局样式</span>
                 <small class="rs-nav-badge">@State.Report.Styles.Count</small>
             </button>
@@ -41,11 +45,22 @@
             {
                 <section class="rs-panel" aria-label="报表基本信息">
                     <h3>基本信息</h3>
-                    <p class="rs-desc">设置报表的标题与文档元数据，保存模板与导出文档时保留这些信息。</p>
+                    <p class="rs-desc">报表名称、打印设置和文档信息随模板保存。</p>
                     <div class="rs-form-grid">
                         <label class="rs-field rs-span-2">
                             <span>报表名称</span>
                             <input value="@State.Report.Name" @oninput="e => State.UpdateReportName(Convert.ToString(e.Value) ?? string.Empty)" placeholder="输入报表名称" />
+                        </label>
+                        <label class="rs-field">
+                            <span>默认打印机</span>
+                            <input @bind:get="State.Report.DefaultPrinterName" @bind:set="State.UpdateDefaultPrinterName"
+                                   placeholder="留空使用系统默认打印机" spellcheck="false" />
+                            <small>填写打印电脑上的队列名称。本次指定的打印机优先，未指定时使用此设置。</small>
+                        </label>
+                        <label class="rs-field">
+                            <span>打印副本名称</span>
+                            <textarea rows="4" value="@State.Report.PrintCopyNames" placeholder="首行为预览名称，之后每行一个打印副本名称" @onchange="e => State.UpdateReportMetadata(report => report.PrintCopyNames = e.Value?.ToString())"></textarea>
+                            <small>在文本框中填写 [CopyName#]。份数超过已设名称时使用最后一行。</small>
                         </label>
                         <label class="rs-field">
                             <span>作者</span>
@@ -130,10 +145,32 @@
             else if (_activeSection == SettingsSection.Data)
             {
                 <section class="rs-panel rs-panel-fill" aria-label="数据与连接管理">
-                    <div class="rs-subtabs" role="tablist" aria-label="数据配置分类">
-                        <button type="button" role="tab" aria-selected="@(_dataTab == DataSubTab.Sources)" class="@(_dataTab == DataSubTab.Sources ? "active" : null)" @onclick="() => _dataTab = DataSubTab.Sources">数据源 (@State.Report.DataSources.Count)</button>
-                        <button type="button" role="tab" aria-selected="@(_dataTab == DataSubTab.Relations)" class="@(_dataTab == DataSubTab.Relations ? "active" : null)" @onclick="() => _dataTab = DataSubTab.Relations">数据关系 (@State.Report.DataRelations.Count)</button>
-                        <button type="button" role="tab" aria-selected="@(_dataTab == DataSubTab.Connections)" class="@(_dataTab == DataSubTab.Connections ? "active" : null)" @onclick="() => _dataTab = DataSubTab.Connections">数据连接 (@State.Report.DataConnections.Count)</button>
+                    <div class="rs-subtabs-bar">
+                        <div class="rs-subtabs" role="tablist" aria-label="数据配置分类">
+                            <button type="button" role="tab" aria-selected="@(_dataTab == DataSubTab.Sources)" class="@(_dataTab == DataSubTab.Sources ? "active" : null)" @onclick="() => _dataTab = DataSubTab.Sources">数据源 (@State.Report.DataSources.Count)</button>
+                            <button type="button" role="tab" aria-selected="@(_dataTab == DataSubTab.Relations)" class="@(_dataTab == DataSubTab.Relations ? "active" : null)" @onclick="() => _dataTab = DataSubTab.Relations">数据关系 (@State.Report.DataRelations.Count)</button>
+                            <button type="button" role="tab" aria-selected="@(_dataTab == DataSubTab.Connections)" class="@(_dataTab == DataSubTab.Connections ? "active" : null)" @onclick="() => _dataTab = DataSubTab.Connections">数据连接 (@State.Report.DataConnections.Count)</button>
+                            <button type="button" role="tab" aria-selected="@(_dataTab == DataSubTab.QueryBuilder)" class="@(_dataTab == DataSubTab.QueryBuilder ? "active" : null)" @onclick="() => _dataTab = DataSubTab.QueryBuilder">SQL 查询构造器</button>
+                        </div>
+                        <div class="rs-host-driver-status">
+                            @if (_refreshingProviders)
+                            {
+                                <span class="rs-host-driver-pill loading">探测驱动中…</span>
+                            }
+                            else if (State.HostDatabaseProxyAvailable && State.HostDatabaseProviders.Count > 0)
+                            {
+                                <span class="rs-host-driver-pill ok">宿主驱动：@State.HostDatabaseProviders.Count</span>
+                            }
+                            else if (State.HostDatabaseProxyAvailable)
+                            {
+                                <span class="rs-host-driver-pill warn">宿主未提供驱动</span>
+                            }
+                            else
+                            {
+                                <span class="rs-host-driver-pill offline">离线模式</span>
+                            }
+                            <button type="button" class="rs-ghost-btn" disabled="@_refreshingProviders" @onclick="RefreshProvidersAsync">刷新</button>
+                        </div>
                     </div>
 
                     @if (_dataTab == DataSubTab.Sources)
@@ -143,26 +180,38 @@
                             <div class="rs-master-list">
                                 <div class="rs-list-toolbar">
                                     <strong>数据源列表</strong>
-                                    <button type="button" @onclick="AddDataSourceAndSelect">＋ 添加</button>
+                                    <button type="button" class="rs-secondary-btn" @onclick="AddDataSourceAndSelect">＋ 添加</button>
                                 </div>
+                                <button type="button" class="rs-shortcut-btn" @onclick="() => _dataTab = DataSubTab.QueryBuilder">
+                                    <span>SQL 查询构造器</span>
+                                    <small>按宿主驱动生成</small>
+                                </button>
                                 <div class="rs-list-items">
                                     @foreach (ReportDataSource source in State.Report.DataSources)
                                     {
                                         bool isSelected = ReferenceEquals(source, activeSource);
                                         <button type="button" class="rs-list-item @(isSelected ? "active" : null)" @onclick="() => SelectDataSource(source)">
-                                            <span class="rs-item-title">@(string.IsNullOrWhiteSpace(source.Alias) ? source.Name : source.Alias)</span>
-                                            <small class="rs-item-meta">@source.Kind · @source.Fields.Count 字段 · @(source.Enabled ? "启用" : "停用")</small>
+                                            <div class="rs-item-head">
+                                                <span class="rs-item-title">@(string.IsNullOrWhiteSpace(source.Alias) ? source.Name : source.Alias)</span>
+                                                <span class="rs-kind-badge">@source.Kind</span>
+                                            </div>
+                                            <small class="rs-item-meta">
+                                                <span class="rs-status-dot @(source.Enabled ? "on" : "off")"></span>
+                                                <span>@source.Fields.Count 字段 · @(source.Enabled ? "启用" : "停用")</span>
+                                            </small>
                                         </button>
                                     }
                                 </div>
                             </div>
 
                             <div class="rs-detail-pane">
-                                <GreenplumQueryEditor />
                                 @if (activeSource is not null)
                                 {
                                     <div class="rs-detail-header">
-                                        <strong>@(string.IsNullOrWhiteSpace(activeSource.Alias) ? activeSource.Name : activeSource.Alias)</strong>
+                                        <div class="rs-detail-title-group">
+                                            <strong>@(string.IsNullOrWhiteSpace(activeSource.Alias) ? activeSource.Name : activeSource.Alias)</strong>
+                                            <span class="rs-kind-badge">@activeSource.Kind</span>
+                                        </div>
                                         <button type="button" class="danger-button" disabled="@(State.Report.DataSources.Count <= 1)" @onclick="() => RemoveDataSource(activeSource)">删除数据源</button>
                                     </div>
                                     <div class="rs-form-grid">
@@ -187,54 +236,77 @@
                                                 }
                                             </select>
                                         </label>
-                                        <label class="rs-field">
-                                            <span>数据连接</span>
-                                            <select value="@activeSource.ConnectionName" @onchange="e => State.UpdateDataSourceConnection(activeSource, Convert.ToString(e.Value))">
-                                                <option value="">不指定</option>
-                                                @foreach (ReportDataConnection connection in State.Report.DataConnections)
-                                                {
-                                                    <option value="@connection.Name">@connection.Name</option>
-                                                }
-                                            </select>
-                                        </label>
-                                        <label class="rs-field">
-                                            <span>表/视图</span>
-                                            <input value="@activeSource.TableName" @oninput="e => State.UpdateDataSourceTableName(activeSource, Convert.ToString(e.Value))" />
-                                        </label>
-                                        <label class="rs-field rs-span-2">
-                                            <span>Query（SQL 查询语句）</span>
-                                            <textarea rows="3" value="@activeSource.Query" @oninput="e => State.UpdateDataSourceQuery(activeSource, Convert.ToString(e.Value))" placeholder="例如：SELECT * FROM Orders WHERE Status = @@status"></textarea>
-                                        </label>
-                                        @if (activeSource.Kind != ReportDataSourceKind.Sql)
+                                        @if (activeSource.Kind == ReportDataSourceKind.Sql)
+                                        {
+                                            <label class="rs-field">
+                                                <span>数据连接</span>
+                                                <select value="@activeSource.ConnectionName" @onchange="e => State.UpdateDataSourceConnection(activeSource, Convert.ToString(e.Value))">
+                                                    <option value="">不指定</option>
+                                                    @foreach (ReportDataConnection connection in State.Report.DataConnections)
+                                                    {
+                                                        <option value="@connection.Name">@connection.Name</option>
+                                                    }
+                                                </select>
+                                            </label>
+                                            <label class="rs-field">
+                                                <span>表 / 视图</span>
+                                                <input value="@activeSource.TableName" @oninput="e => State.UpdateDataSourceTableName(activeSource, Convert.ToString(e.Value))" />
+                                            </label>
+                                            <label class="rs-field rs-span-2">
+                                                <span>SQL 查询语句（Query）</span>
+                                                <textarea class="rs-code-input" rows="3" value="@activeSource.Query" @oninput="e => State.UpdateDataSourceQuery(activeSource, Convert.ToString(e.Value))" placeholder="例如：SELECT * FROM Orders WHERE Status = @@status"></textarea>
+                                            </label>
+                                        }
+                                        else
                                         {
                                             <label class="rs-field rs-span-2">
+                                                <span>查询 / 路径表达式（Query）</span>
+                                                <input value="@activeSource.Query" @oninput="e => State.UpdateDataSourceQuery(activeSource, Convert.ToString(e.Value))" placeholder="可选，例如 JSON 路径或筛选表达式" />
+                                            </label>
+                                            <label class="rs-field rs-span-2">
                                                 <span>Source（内联数据/来源配置）</span>
-                                                <textarea rows="2" value="@activeSource.Source" @oninput="e => State.UpdateDataSourceSource(activeSource, Convert.ToString(e.Value) ?? string.Empty)"></textarea>
+                                                <textarea class="rs-code-input" rows="3" value="@activeSource.Source" @oninput="e => State.UpdateDataSourceSource(activeSource, Convert.ToString(e.Value) ?? string.Empty)"></textarea>
                                             </label>
                                         }
                                     </div>
                                     <div class="rs-check-inline">
                                         <label><input type="checkbox" checked="@activeSource.Enabled" @onchange="e => State.UpdateDataSourceMetadata(activeSource, item => item.Enabled = Convert.ToBoolean(e.Value))" /> 在 Dictionary 中启用</label>
-                                        <label><input type="checkbox" checked="@activeSource.IsStoredProcedure" @onchange="e => State.UpdateDataSourceStoredProcedure(activeSource, Convert.ToBoolean(e.Value))" /> 存储过程</label>
+                                        @if (activeSource.Kind == ReportDataSourceKind.Sql)
+                                        {
+                                            <label><input type="checkbox" checked="@activeSource.IsStoredProcedure" @onchange="e => State.UpdateDataSourceStoredProcedure(activeSource, Convert.ToBoolean(e.Value))" /> 存储过程</label>
+                                        }
                                     </div>
 
                                     @if (activeSource.Kind == ReportDataSourceKind.Sql)
                                     {
+                                        var sqlPreview = State.GetSqlPreviewResult(activeSource);
                                         <div class="db-action-bar">
                                             <button type="button" disabled="@_dbBusy" @onclick="() => SyncSqlFieldsAsync(activeSource)">从 SQL 提取字段架构</button>
                                             <button type="button" disabled="@_dbBusy" @onclick="() => PreviewSqlAsync(activeSource)">试运行预览数据（前 50 行）</button>
-                                            @if (_sqlPreviewResult is not null && string.Equals(_sqlPreviewSourceName, activeSource.Name, StringComparison.OrdinalIgnoreCase))
+                                            @if (sqlPreview is not null && activeSource.Enabled)
                                             {
                                                 <button type="button" class="db-primary-btn" disabled="@_dbBusy" @onclick="() => ApplySqlPreviewToDesignerAsync(activeSource)">加载为 F5 预览数据</button>
                                             }
                                         </div>
-                                        @if (!string.IsNullOrWhiteSpace(_sqlPreviewMessage))
+                                        @if (!_dbBusy && State.IsSqlPreviewExpired(activeSource))
+                                        {
+                                            <div class="db-banner error" role="status">查询条件已变化，请重新试运行 SQL。</div>
+                                        }
+                                        else if (ReferenceEquals(activeSource, _sqlMessageOwner) && !string.IsNullOrWhiteSpace(_sqlPreviewMessage))
                                         {
                                             <div class="db-banner @(_sqlPreviewIsError ? "error" : "ok")" role="status">@_sqlPreviewMessage</div>
                                         }
-                                        @if (_sqlPreviewResult is { } preview && string.Equals(_sqlPreviewSourceName, activeSource.Name, StringComparison.OrdinalIgnoreCase))
+                                        @if (sqlPreview is { } preview)
                                         {
                                             <div class="db-preview-panel">
+                                                @if (!activeSource.Enabled)
+                                                {
+                                                    <p role="status">请先启用数据源，再重新试运行并加载到 F5。</p>
+                                                }
+                                                else if (State.Report.DataSources.Any(item => item.Enabled && item != activeSource))
+                                                {
+                                                    <p role="status">加载到 F5 将替换现有样本，仅“@activeSource.Name”使用本次结果，其他启用的数据源按空表预览。</p>
+                                                }
                                                 <div class="db-preview-meta">
                                                     <strong>查询结果预览</strong>
                                                     <span>@preview.Columns.Count 列 · @preview.Rows.Count 行@(preview.Truncated ? "（已截断至预览上限）" : string.Empty) · 耗时 @preview.ElapsedMilliseconds ms</span>
@@ -295,7 +367,10 @@
                                                         <div class="rs-field-item-head">
                                                             <strong>@field.Name</strong>
                                                             <div class="rs-field-item-actions">
-                                                                <button type="button" @onclick="() => AddFieldToCanvasAndCloseAsync(activeSource, field)">添加到画布</button>
+                                                                @if (!_fromWizard)
+                                                                {
+                                                                    <button type="button" @onclick="() => AddFieldToCanvasAndCloseAsync(activeSource, field)">添加到画布</button>
+                                                                }
                                                                 <button type="button" class="danger-button" @onclick="() => State.RemoveDataField(activeSource, field)">删除</button>
                                                             </div>
                                                         </div>
@@ -404,15 +479,43 @@
                             </div>
                         }
                     }
+                    else if (_dataTab == DataSubTab.QueryBuilder)
+                    {
+                        <SqlQueryBuilderEditor OnSourceCreated="HandleSqlQuerySourceCreated" />
+                    }
                     else
                     {
                         ReportDataConnection? activeConnection = ResolveSelectedConnection();
-                        <p class="rs-desc">支持 SQL Server、MySQL、PostgreSQL、SQLite 与 Oracle；通过桌面宿主或 Server 代理完成连接测试、库表导入与数据预览。</p>
+                        <div class="rs-host-driver-banner">
+                            <div class="rs-host-driver-banner-main">
+                                @if (State.HostDatabaseProxyAvailable && State.HostDatabaseProviders.Count > 0)
+                                {
+                                    <strong>集成系统已提供 @State.HostDatabaseProviders.Count 个数据库驱动</strong>
+                                    <div class="rs-driver-chips">
+                                        @foreach (DatabaseProviderInfo info in State.HostDatabaseProviders)
+                                        {
+                                            <span class="rs-driver-chip">@info.DisplayName</span>
+                                        }
+                                    </div>
+                                }
+                                else if (State.HostDatabaseProxyAvailable)
+                                {
+                                    <strong>当前集成系统未注册可用数据库驱动</strong>
+                                    <small>实际数据可由集成系统直接注入，或联系集成方在宿主中注册对应驱动工厂。</small>
+                                }
+                                else
+                                {
+                                    <strong>当前为离线模式（未连接集成系统宿主）</strong>
+                                    <small>仍可离线维护连接元数据，连接测试与库表浏览需在集成系统宿主或 Server 中执行。</small>
+                                }
+                            </div>
+                            <button type="button" class="rs-ghost-btn" disabled="@_refreshingProviders" @onclick="RefreshProvidersAsync">@(_refreshingProviders ? "刷新中…" : "刷新驱动")</button>
+                        </div>
                         <div class="rs-master-detail">
                             <div class="rs-master-list">
                                 <div class="rs-list-toolbar">
                                     <strong>数据连接</strong>
-                                    <button type="button" @onclick="AddConnectionAndSelect">＋ 添加</button>
+                                    <button type="button" class="rs-secondary-btn" @onclick="AddConnectionAndSelect">＋ 添加</button>
                                 </div>
                                 @if (State.Report.DataConnections.Count == 0)
                                 {
@@ -424,11 +527,12 @@
                                         @foreach (ReportDataConnection connection in State.Report.DataConnections)
                                         {
                                             bool isSelected = ReferenceEquals(connection, activeConnection);
-                                            string providerLabel = DatabaseProviderCatalog.TryParse(connection.Provider, out DatabaseProviderKind parsedKind)
-                                                ? DatabaseProviderCatalog.GetDescriptor(parsedKind).DisplayName
-                                                : connection.Provider;
+                                            string providerLabel = FormatConnectionProviderDisplay(connection.Provider);
                                             <button type="button" class="rs-list-item @(isSelected ? "active" : null)" @onclick="() => SelectConnection(connection)">
-                                                <span class="rs-item-title">@(string.IsNullOrWhiteSpace(connection.Alias) ? connection.Name : connection.Alias)</span>
+                                                <div class="rs-item-head">
+                                                    <span class="rs-item-title">@(string.IsNullOrWhiteSpace(connection.Alias) ? connection.Name : connection.Alias)</span>
+                                                    <span class="rs-status-dot @(connection.Enabled ? "on" : "off")"></span>
+                                                </div>
                                                 <small class="rs-item-meta">@providerLabel · @(connection.Enabled ? "启用" : "停用")</small>
                                             </button>
                                         }
@@ -439,20 +543,32 @@
                             <div class="rs-detail-pane">
                                 @if (activeConnection is null)
                                 {
-                                    <p class="rs-empty">点击左侧「＋ 添加」新建数据库连接，支持 SQL Server / MySQL / PostgreSQL / SQLite / Oracle。</p>
+                                    <p class="rs-empty">点击左侧「＋ 添加」新建数据库连接，可选驱动以集成系统提供的注册表为准。</p>
                                 }
                                 else
                                 {
-                                    DatabaseProviderKind activeKind = DatabaseProviderCatalog.TryParse(activeConnection.Provider, out DatabaseProviderKind k)
-                                        ? k
-                                        : DatabaseProviderKind.SqlServer;
-                                    DatabaseProviderDescriptor activeDescriptor = DatabaseProviderCatalog.GetDescriptor(activeKind);
-                                    DatabaseConnectionFormModel connForm = GetConnectionForm(activeConnection, activeKind);
+                                    List<ConnectionDriverOption> driverOptions = BuildConnectionDriverOptions(activeConnection.Provider);
+                                    bool isKnownStandardKind = DatabaseProviderCatalog.TryParse(activeConnection.Provider, out DatabaseProviderKind parsedKind);
+                                    bool isProviderProvidedByHost = !State.HostDatabaseProxyAvailable
+                                        || State.HostDatabaseProviders.Any(p => string.Equals(p.ProviderName, activeConnection.Provider, StringComparison.OrdinalIgnoreCase));
+                                    DatabaseProviderDescriptor? activeDescriptor = isKnownStandardKind ? DatabaseProviderCatalog.GetDescriptor(parsedKind) : null;
+                                    string activeDisplay = FormatConnectionProviderDisplay(activeConnection.Provider);
+                                    DatabaseConnectionFormModel? connForm = isKnownStandardKind ? GetConnectionForm(activeConnection, parsedKind) : null;
 
                                     <div class="rs-detail-header">
-                                        <strong>@activeConnection.Name（@activeDescriptor.DisplayName）</strong>
+                                        <div class="rs-detail-title-group">
+                                            <strong>@activeConnection.Name</strong>
+                                            <span class="rs-kind-badge">@activeDisplay</span>
+                                        </div>
                                         <button type="button" class="danger-button" @onclick="() => RemoveConnection(activeConnection)">删除连接</button>
                                     </div>
+
+                                    @if (State.HostDatabaseProxyAvailable && !isProviderProvidedByHost)
+                                    {
+                                        <div class="db-banner warn" role="status">
+                                            当前连接使用的驱动「@activeConnection.Provider」未在集成系统注册；测试连接与拉取表结构可能不可用，请切换为宿主提供的驱动或联系集成方注册。
+                                        </div>
+                                    }
 
                                     <div class="rs-form-grid">
                                         <label class="rs-field">
@@ -460,11 +576,21 @@
                                             <input value="@activeConnection.Name" @oninput="e => RenameConnection(activeConnection, e)" />
                                         </label>
                                         <label class="rs-field">
-                                            <span>数据库类型（提供程序）</span>
-                                            <select aria-label="数据库类型" value="@activeDescriptor.ProviderName" @onchange="e => ChangeConnectionProvider(activeConnection, e)">
-                                                @foreach (DatabaseProviderDescriptor descriptor in DatabaseProviderCatalog.All)
+                                            <span>数据库驱动（集成系统提供）</span>
+                                            <select aria-label="数据库驱动"
+                                                    value="@activeConnection.Provider"
+                                                    disabled="@(driverOptions.Count == 0)"
+                                                    @onchange="e => ChangeConnectionProvider(activeConnection, e)">
+                                                @if (driverOptions.Count == 0)
                                                 {
-                                                    <option value="@descriptor.ProviderName">@descriptor.DisplayName（@descriptor.ProviderName）</option>
+                                                    <option value="">暂无集成系统提供的驱动</option>
+                                                }
+                                                else
+                                                {
+                                                    @foreach (ConnectionDriverOption option in driverOptions)
+                                                    {
+                                                        <option value="@option.ProviderName">@option.Label</option>
+                                                    }
                                                 }
                                             </select>
                                         </label>
@@ -480,57 +606,60 @@
 
                                     <div class="db-builder-card">
                                         <div class="db-builder-head">
-                                            <strong>可视化连接配置（@activeDescriptor.DisplayName）</strong>
-                                            <small>填写下方参数将自动生成标准连接字符串</small>
+                                            <strong>@(connForm is not null ? $"可视化连接配置（{activeDisplay}）" : $"连接参数配置（{activeDisplay}）")</strong>
+                                            <small>@(connForm is not null ? "填写下方参数将自动生成标准连接字符串" : "自定义驱动直接填写连接字符串或使用宿主引用名")</small>
                                         </div>
-                                        <div class="rs-form-grid compact">
-                                            @if (activeKind == DatabaseProviderKind.Sqlite)
-                                            {
-                                                <label class="rs-field rs-span-2">
-                                                    <span>SQLite 数据库文件路径</span>
-                                                    <input aria-label="SQLite 文件路径" value="@connForm.FilePath" @oninput="e => UpdateFormAndConnectionString(activeConnection, connForm, f => f.FilePath = Convert.ToString(e.Value) ?? string.Empty)" placeholder="例如：D:\Data\report.db 或 :memory:" />
-                                                </label>
-                                            }
-                                            else
-                                            {
-                                                <label class="rs-field">
-                                                    <span>服务器 / 主机地址</span>
-                                                    <input aria-label="服务器地址" value="@connForm.Host" @oninput="e => UpdateFormAndConnectionString(activeConnection, connForm, f => f.Host = Convert.ToString(e.Value) ?? string.Empty)" placeholder="127.0.0.1" />
-                                                </label>
-                                                <label class="rs-field">
-                                                    <span>端口（默认 @(activeDescriptor.DefaultPort?.ToString() ?? "-")）</span>
-                                                    <input aria-label="端口" value="@connForm.Port" @oninput="e => UpdateFormAndConnectionString(activeConnection, connForm, f => f.Port = Convert.ToString(e.Value) ?? string.Empty)" placeholder="@activeDescriptor.DefaultPort" />
-                                                </label>
-                                                <label class="rs-field">
-                                                    <span>@(activeKind == DatabaseProviderKind.Oracle ? "服务名（Service Name / SID）" : "数据库名称")</span>
-                                                    <input aria-label="数据库名称" value="@connForm.Database" @oninput="e => UpdateFormAndConnectionString(activeConnection, connForm, f => f.Database = Convert.ToString(e.Value) ?? string.Empty)" placeholder="@(activeKind == DatabaseProviderKind.Oracle ? "ORCLPDB1" : "ReportDb")" />
-                                                </label>
-                                                <label class="rs-field">
-                                                    <span>用户名</span>
-                                                    <input aria-label="用户名" value="@connForm.UserName" @oninput="e => UpdateFormAndConnectionString(activeConnection, connForm, f => f.UserName = Convert.ToString(e.Value) ?? string.Empty)" placeholder="@(activeKind == DatabaseProviderKind.SqlServer ? "留空则使用 Windows 集成认证" : "用户名")" />
-                                                </label>
-                                                <label class="rs-field">
-                                                    <span>密码</span>
-                                                    <input aria-label="密码" type="@(_showConnectionPassword ? "text" : "password")" value="@connForm.Password" @oninput="e => UpdateFormAndConnectionString(activeConnection, connForm, f => f.Password = Convert.ToString(e.Value) ?? string.Empty)" autocomplete="new-password" />
-                                                </label>
-                                                <label class="rs-field">
-                                                    <span>附加参数</span>
-                                                    <input aria-label="附加参数" value="@connForm.AdditionalParameters" @oninput="e => UpdateFormAndConnectionString(activeConnection, connForm, f => f.AdditionalParameters = Convert.ToString(e.Value) ?? string.Empty)" placeholder="例如：SslMode=Require" />
-                                                </label>
-                                            }
-                                        </div>
+                                        @if (connForm is not null && activeDescriptor is not null)
+                                        {
+                                            <div class="rs-form-grid compact">
+                                                @if (parsedKind == DatabaseProviderKind.Sqlite)
+                                                {
+                                                    <label class="rs-field rs-span-2">
+                                                        <span>SQLite 数据库文件路径</span>
+                                                        <input aria-label="SQLite 文件路径" value="@connForm.FilePath" @oninput="e => UpdateFormAndConnectionString(activeConnection, connForm, f => f.FilePath = Convert.ToString(e.Value) ?? string.Empty)" placeholder="例如：D:\Data\report.db 或 :memory:" />
+                                                    </label>
+                                                }
+                                                else
+                                                {
+                                                    <label class="rs-field">
+                                                        <span>服务器 / 主机地址</span>
+                                                        <input aria-label="服务器地址" value="@connForm.Host" @oninput="e => UpdateFormAndConnectionString(activeConnection, connForm, f => f.Host = Convert.ToString(e.Value) ?? string.Empty)" placeholder="127.0.0.1" />
+                                                    </label>
+                                                    <label class="rs-field">
+                                                        <span>端口（默认 @(activeDescriptor.DefaultPort?.ToString() ?? "-")）</span>
+                                                        <input aria-label="端口" value="@connForm.Port" @oninput="e => UpdateFormAndConnectionString(activeConnection, connForm, f => f.Port = Convert.ToString(e.Value) ?? string.Empty)" placeholder="@activeDescriptor.DefaultPort" />
+                                                    </label>
+                                                    <label class="rs-field">
+                                                        <span>@(parsedKind == DatabaseProviderKind.Oracle ? "服务名（Service Name / SID）" : "数据库名称")</span>
+                                                        <input aria-label="数据库名称" value="@connForm.Database" @oninput="e => UpdateFormAndConnectionString(activeConnection, connForm, f => f.Database = Convert.ToString(e.Value) ?? string.Empty)" placeholder="@(parsedKind == DatabaseProviderKind.Oracle ? "ORCLPDB1" : "ReportDb")" />
+                                                    </label>
+                                                    <label class="rs-field">
+                                                        <span>用户名</span>
+                                                        <input aria-label="用户名" value="@connForm.UserName" @oninput="e => UpdateFormAndConnectionString(activeConnection, connForm, f => f.UserName = Convert.ToString(e.Value) ?? string.Empty)" placeholder="@(parsedKind == DatabaseProviderKind.SqlServer ? "留空则使用 Windows 集成认证" : "用户名")" />
+                                                    </label>
+                                                    <label class="rs-field">
+                                                        <span>密码</span>
+                                                        <input aria-label="密码" type="@(_showConnectionPassword ? "text" : "password")" value="@connForm.Password" @oninput="e => UpdateFormAndConnectionString(activeConnection, connForm, f => f.Password = Convert.ToString(e.Value) ?? string.Empty)" autocomplete="new-password" />
+                                                    </label>
+                                                    <label class="rs-field">
+                                                        <span>附加参数</span>
+                                                        <input aria-label="附加参数" value="@connForm.AdditionalParameters" @oninput="e => UpdateFormAndConnectionString(activeConnection, connForm, f => f.AdditionalParameters = Convert.ToString(e.Value) ?? string.Empty)" placeholder="例如：SslMode=Require" />
+                                                    </label>
+                                                }
+                                            </div>
+                                        }
 
                                         <label class="rs-field">
                                             <span class="db-connstr-label">
                                                 <span>完整连接字符串</span>
                                                 <button type="button" class="db-link-btn" @onclick="() => _showConnectionPassword = !_showConnectionPassword">@(_showConnectionPassword ? "隐藏密码" : "显示明文")</button>
                                             </span>
-                                            <input aria-label="完整连接字符串" type="@(_showConnectionPassword ? "text" : "password")" value="@activeConnection.ConnectionString" @oninput="e => UpdateRawConnectionString(activeConnection, activeKind, e)" placeholder="@activeDescriptor.ConnectionStringExample" autocomplete="new-password" />
+                                            <input aria-label="完整连接字符串" type="@(_showConnectionPassword ? "text" : "password")" value="@activeConnection.ConnectionString" @oninput="e => UpdateRawConnectionString(activeConnection, isKnownStandardKind ? parsedKind : null, e)" placeholder="@(activeDescriptor?.ConnectionStringExample ?? "输入对应驱动的连接字符串，或留空由集成系统注入")" autocomplete="new-password" />
                                         </label>
 
                                         <div class="db-action-bar">
-                                            <button type="button" class="db-primary-btn" disabled="@_dbBusy" @onclick="() => TestConnectionAsync(activeConnection)">@(_dbBusy ? "处理中…" : "测试连接")</button>
-                                            <button type="button" disabled="@_dbBusy" @onclick="() => LoadTablesAsync(activeConnection)">拉取表和视图</button>
+                                            <button type="button" class="db-primary-btn" disabled="@(_dbBusy || (State.HostDatabaseProxyAvailable && !isProviderProvidedByHost))" @onclick="() => TestConnectionAsync(activeConnection)">@(_dbBusy ? "处理中…" : "测试连接")</button>
+                                            <button type="button" disabled="@(_dbBusy || (State.HostDatabaseProxyAvailable && !isProviderProvidedByHost))" @onclick="() => LoadTablesAsync(activeConnection)">拉取表和视图</button>
                                         </div>
 
                                         @if (_connectionTestResult is { } testResult && string.Equals(_connectionTestOwnerName, activeConnection.Name, StringComparison.OrdinalIgnoreCase))
@@ -596,6 +725,10 @@
                     }
                 </section>
             }
+            else if (_activeSection == SettingsSection.Dialogs)
+            {
+                <ReportDialogEditor />
+            }
             else
             {
                 ReportStyle? activeStyle = ResolveSelectedStyle();
@@ -659,13 +792,13 @@
 
     <footer class="rs-footer">
         <small>修改即时生效并自动纳入撤销记录（Ctrl+Z）。</small>
-        <button type="button" class="rs-done-button" @onclick="CloseAsync">完成</button>
+        <button type="button" class="rs-done-button" @onclick="CloseAsync">@(_fromWizard ? "返回选择字段" : "完成")</button>
     </footer>
 </dialog>
 
 @code {
-    private enum SettingsSection { General, Execution, Data, Styles }
-    private enum DataSubTab { Sources, Relations, Connections }
+    private enum SettingsSection { General, Execution, Data, Styles, Dialogs }
+    private enum DataSubTab { Sources, Relations, Connections, QueryBuilder }
 
     private ElementReference _dialog;
     private SettingsSection _activeSection = SettingsSection.General;
@@ -675,6 +808,9 @@
     private string? _selectedStyleName;
     private bool _showConnectionPassword;
     private bool _dbBusy;
+    private bool _refreshingProviders;
+    private bool _fromWizard;
+    private bool _refreshAfterOpen;
 
     private readonly Dictionary<ReportDataConnection, DatabaseConnectionFormModel> _connectionForms = [];
     private DatabaseConnectionTestResult? _connectionTestResult;
@@ -686,8 +822,8 @@
     private string _tableFilter = string.Empty;
     private readonly HashSet<string> _selectedTableKeys = new(StringComparer.OrdinalIgnoreCase);
 
-    private DatabaseQueryPreviewResult? _sqlPreviewResult;
-    private string? _sqlPreviewSourceName;
+    private ReportDataSource? _sqlMessageOwner;
+    private int _sqlSelectionVersion;
     private string? _sqlPreviewMessage;
     private bool _sqlPreviewIsError;
 
@@ -695,21 +831,129 @@
     protected override void OnInitialized() => State.Changed += HandleStateChanged;
 
     /// <inheritdoc />
-    public void Dispose() => State.Changed -= HandleStateChanged;
+    public void Dispose()
+    {
+        State.Changed -= HandleStateChanged;
+        ResetSqlSelection(null);
+    }
 
     /// <summary>打开独立的「报表设置」模态窗口，不改变当前画布页面选区。</summary>
-    internal async Task OpenAsync()
+    /// <returns>设置窗口已打开的任务，普通入口无需等待对话框关闭。</returns>
+    internal Task OpenAsync() => OpenSettingsDialogAsync(false);
+
+    /// <summary>从向导直接进入数据源管理，保留原向导及其选中页面，不允许在此入口插入画布组件。</summary>
+    /// <returns>用户关闭设置并恢复普通设置页签的任务。</returns>
+    internal async Task OpenSourcesAsync()
+    {
+        if (_fromWizard) return;
+        var previous = (_activeSection, _dataTab);
+        _fromWizard = true;
+        _activeSection = SettingsSection.Data;
+        _dataTab = DataSubTab.Sources;
+        try { await OpenSettingsDialogAsync(true); }
+        finally
+        {
+            // 原生 Esc 会绕过关闭按钮，仍须使待返回的 SQL 试运行和旧样本失效。
+            ResetSqlSelection(_selectedDataSourceName);
+            (_activeSection, _dataTab) = previous;
+            _fromWizard = false;
+        }
+    }
+
+    /// <summary>共用设置选择初始化，避免向导为配置字段另建数据源草稿或自动提交页面。</summary>
+    /// <param name="waitForClose">向导入口等待浏览器的原生关闭事件，普通入口仅显示对话框。</param>
+    /// <returns>由浏览器完成的显示或关闭任务。</returns>
+    private async Task OpenSettingsDialogAsync(bool waitForClose)
     {
         _selectedDataSourceName ??= State.Report.DataSources.FirstOrDefault()?.Name;
         _selectedConnectionName ??= State.Report.DataConnections.FirstOrDefault()?.Name;
         _selectedStyleName ??= State.Report.Styles.FirstOrDefault()?.Name;
+        _refreshAfterOpen = true;
         StateHasChanged();
-        await JS.InvokeVoidAsync("artsReportFiles.showDialog", _dialog);
+        await JS.InvokeVoidAsync("artsReportFiles.showDialog", _dialog, waitForClose);
     }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // 驱动发现伴随本次打开独立执行，慢宿主不能阻止用户关闭设置并返回向导。
+        if (!_refreshAfterOpen) return;
+        _refreshAfterOpen = false;
+        await RefreshProvidersAsync();
+    }
+
+    private async Task OpenDataSectionAsync()
+    {
+        _activeSection = SettingsSection.Data;
+        if (!State.HostDatabaseProvidersLoaded)
+            await RefreshProvidersAsync();
+    }
+
+    private async Task RefreshProvidersAsync()
+    {
+        if (_refreshingProviders) return;
+        _refreshingProviders = true;
+        try
+        {
+            await State.RefreshHostDatabaseProvidersAsync();
+        }
+        finally
+        {
+            _refreshingProviders = false;
+        }
+    }
+
+    private void HandleSqlQuerySourceCreated(string sourceName)
+    {
+        ResetSqlSelection(sourceName);
+    }
+
+    private List<ConnectionDriverOption> BuildConnectionDriverOptions(string currentProvider)
+    {
+        List<ConnectionDriverOption> options;
+        if (State.HostDatabaseProxyAvailable)
+        {
+            options = State.HostDatabaseProviders
+                .Select(info => new ConnectionDriverOption(info.ProviderName, $"{info.DisplayName}（{info.ProviderName}）"))
+                .ToList();
+            if (!string.IsNullOrWhiteSpace(currentProvider)
+                && !options.Any(o => string.Equals(o.ProviderName, currentProvider, StringComparison.OrdinalIgnoreCase)))
+            {
+                string display = FormatConnectionProviderDisplay(currentProvider);
+                options.Add(new ConnectionDriverOption(currentProvider, $"{display}（模板原有 · 当前宿主未提供）"));
+            }
+            return options;
+        }
+
+        // 离线未连接宿主时保留元数据选择能力，避免无法离线编辑模板。
+        options = DatabaseProviderCatalog.All
+            .Select(descriptor => new ConnectionDriverOption(descriptor.ProviderName, $"{descriptor.DisplayName}（离线元数据）"))
+            .ToList();
+        if (!string.IsNullOrWhiteSpace(currentProvider)
+            && !options.Any(o => string.Equals(o.ProviderName, currentProvider, StringComparison.OrdinalIgnoreCase)))
+        {
+            options.Add(new ConnectionDriverOption(currentProvider, $"{currentProvider}（模板原有）"));
+        }
+        return options;
+    }
+
+    private string FormatConnectionProviderDisplay(string? providerName)
+    {
+        if (string.IsNullOrWhiteSpace(providerName)) return "未指定驱动";
+        DatabaseProviderInfo? host = State.HostDatabaseProviders.FirstOrDefault(p =>
+            string.Equals(p.ProviderName, providerName, StringComparison.OrdinalIgnoreCase));
+        if (host is not null) return host.DisplayName;
+        return DatabaseProviderCatalog.TryParse(providerName, out DatabaseProviderKind kind)
+            ? DatabaseProviderCatalog.GetDescriptor(kind).DisplayName
+            : providerName;
+    }
+
+    private sealed record ConnectionDriverOption(string ProviderName, string Label);
 
     /// <summary>关闭「报表设置」模态窗口。</summary>
     internal async Task CloseAsync()
     {
+        ResetSqlSelection(_selectedDataSourceName);
         await JS.InvokeVoidAsync("artsReportFiles.closeWizard", _dialog);
     }
 
@@ -737,11 +981,20 @@
         return form;
     }
 
-    private void SelectDataSource(ReportDataSource source)
+    /// <summary>切换或重建选择后，即使又选回同名表，也不会把前一次等待中的响应发布到新选择。</summary>
+    /// <param name="sourceName">最新选择的内部名；没有数据源时为空。</param>
+    private void ResetSqlSelection(string? sourceName)
     {
-        _selectedDataSourceName = source.Name;
+        _sqlSelectionVersion++;
+        _selectedDataSourceName = sourceName;
+        _sqlMessageOwner = null;
         _sqlPreviewMessage = null;
+        State.DiscardSqlPreview();
     }
+
+    /// <summary>用户选中表时清除其他表的查询结果与状态提示。</summary>
+    /// <param name="source">用户当前选择的源。</param>
+    private void SelectDataSource(ReportDataSource source) => ResetSqlSelection(source.Name);
 
     private void SelectConnection(ReportDataConnection connection)
     {
@@ -751,25 +1004,25 @@
     private void AddDataSourceAndSelect()
     {
         State.AddDataSource();
-        _selectedDataSourceName = State.Report.DataSources.LastOrDefault()?.Name;
+        ResetSqlSelection(State.Report.DataSources.LastOrDefault()?.Name);
     }
 
     private void RemoveDataSource(ReportDataSource source)
     {
         State.RemoveDataSource(source);
-        _selectedDataSourceName = State.Report.DataSources.FirstOrDefault()?.Name;
+        ResetSqlSelection(State.Report.DataSources.FirstOrDefault()?.Name);
     }
 
     private void RenameDataSource(ReportDataSource source, ChangeEventArgs eventArgs)
     {
         string next = Convert.ToString(eventArgs.Value) ?? string.Empty;
         State.UpdateDataSourceName(source, next);
-        _selectedDataSourceName = source.Name;
+        ResetSqlSelection(source.Name);
     }
 
     private void AddConnectionAndSelect()
     {
-        State.AddDataConnection();
+        State.AddDataConnection(State.HostDatabaseProviders.FirstOrDefault()?.ProviderName);
         _selectedConnectionName = State.Report.DataConnections.LastOrDefault()?.Name;
     }
 
@@ -789,14 +1042,18 @@
 
     private void ChangeConnectionProvider(ReportDataConnection connection, ChangeEventArgs eventArgs)
     {
-        string nextProvider = Convert.ToString(eventArgs.Value) ?? "MsSqlDataConnection";
-        DatabaseProviderKind nextKind = DatabaseProviderCatalog.TryParse(nextProvider, out DatabaseProviderKind parsed)
-            ? parsed
-            : DatabaseProviderKind.SqlServer;
-        DatabaseConnectionFormModel form = DatabaseConnectionStringHelper.Parse(nextKind, connection.ConnectionString);
-        form.Kind = nextKind;
-        form.Port = DatabaseProviderCatalog.GetDescriptor(nextKind).DefaultPort?.ToString() ?? string.Empty;
-        _connectionForms[connection] = form;
+        string nextProvider = Convert.ToString(eventArgs.Value) ?? string.Empty;
+        if (DatabaseProviderCatalog.TryParse(nextProvider, out DatabaseProviderKind parsed))
+        {
+            DatabaseConnectionFormModel form = DatabaseConnectionStringHelper.Parse(parsed, connection.ConnectionString);
+            form.Kind = parsed;
+            form.Port = DatabaseProviderCatalog.GetDescriptor(parsed).DefaultPort?.ToString() ?? string.Empty;
+            _connectionForms[connection] = form;
+        }
+        else
+        {
+            _connectionForms.Remove(connection);
+        }
         State.UpdateDataConnection(connection, item => item.Provider = nextProvider);
     }
 
@@ -807,10 +1064,11 @@
         State.UpdateDataConnection(connection, item => item.ConnectionString = built);
     }
 
-    private void UpdateRawConnectionString(ReportDataConnection connection, DatabaseProviderKind kind, ChangeEventArgs eventArgs)
+    private void UpdateRawConnectionString(ReportDataConnection connection, DatabaseProviderKind? kind, ChangeEventArgs eventArgs)
     {
         string raw = Convert.ToString(eventArgs.Value) ?? string.Empty;
-        _connectionForms[connection] = DatabaseConnectionStringHelper.Parse(kind, raw);
+        if (kind.HasValue)
+            _connectionForms[connection] = DatabaseConnectionStringHelper.Parse(kind.Value, raw);
         State.UpdateDataConnection(connection, item => item.ConnectionString = raw);
     }
 
@@ -886,7 +1144,7 @@
             _selectedTableKeys.Clear();
             if (created.Count > 0)
             {
-                _selectedDataSourceName = created[0];
+                ResetSqlSelection(created[0]);
                 _dataTab = DataSubTab.Sources;
             }
         }
@@ -901,20 +1159,43 @@
         }
     }
 
-    private async Task SyncSqlFieldsAsync(ReportDataSource source)
+    /// <summary>只提取列架构，不将探测用的一行数据作为可应用样本。</summary>
+    /// <param name="source">待更新字段的选中源。</param>
+    /// <returns>等待代理结束及字段同步完成的任务。</returns>
+    private Task SyncSqlFieldsAsync(ReportDataSource source) => RunSqlAsync(source, true);
+
+    /// <summary>试运行当前查询，用户可检查返回的记录再决定是否替换预览数据。</summary>
+    /// <param name="source">需要试运行的选中源。</param>
+    /// <returns>等待代理响应及样本展示的任务。</returns>
+    private Task PreviewSqlAsync(ReportDataSource source) => RunSqlAsync(source, false);
+
+    /// <summary>两种查询共用选择校验，等待期间若切换数据源则忽略原查询的回执及错误。</summary>
+    /// <param name="source">请求开始时的源对象。</param>
+    /// <param name="schemaOnly">为真时仅同步列，不显示或保留样本行。</param>
+    /// <returns>本次试运行的异步操作，失败时只向原选择显示原因。</returns>
+    private async Task RunSqlAsync(ReportDataSource source, bool schemaOnly)
     {
+        if (_dbBusy || !ReferenceEquals(ResolveSelectedDataSource(), source)) return;
+        int version = _sqlSelectionVersion;
         _dbBusy = true;
-        _sqlPreviewSourceName = source.Name;
+        _sqlMessageOwner = source;
         _sqlPreviewIsError = false;
         _sqlPreviewMessage = null;
         try
         {
-            DatabaseQueryPreviewResult preview = await State.PreviewSqlDataSourceAsync(source, maxRows: 1);
-            int changed = State.SyncDataSourceFieldsFromColumns(source, preview.Columns);
-            _sqlPreviewMessage = $"已提取 {preview.Columns.Count} 个字段架构（新增/更新 {changed} 项）。";
+            var preview = await State.PreviewSqlDataSourceAsync(source, maxRows: schemaOnly ? 1 : 50);
+            if (version != _sqlSelectionVersion || !ReferenceEquals(ResolveSelectedDataSource(), source) ||
+                !ReferenceEquals(State.GetSqlPreviewResult(source), preview)) return;
+            if (schemaOnly)
+            {
+                State.DiscardSqlPreview();
+                int changed = State.SyncDataSourceFieldsFromColumns(source, preview.Columns);
+                _sqlPreviewMessage = $"已提取 {preview.Columns.Count} 个字段架构（新增/更新 {changed} 项）。请重新试运行以查看数据。";
+            }
         }
         catch (Exception error)
         {
+            if (version != _sqlSelectionVersion) return;
             _sqlPreviewIsError = true;
             _sqlPreviewMessage = error.Message;
         }
@@ -924,41 +1205,27 @@
         }
     }
 
-    private async Task PreviewSqlAsync(ReportDataSource source)
-    {
-        _dbBusy = true;
-        _sqlPreviewSourceName = source.Name;
-        _sqlPreviewIsError = false;
-        _sqlPreviewMessage = null;
-        _sqlPreviewResult = null;
-        try
-        {
-            _sqlPreviewResult = await State.PreviewSqlDataSourceAsync(source, maxRows: 50);
-            _sqlPreviewMessage = $"查询成功：返回 {_sqlPreviewResult.Columns.Count} 列、{_sqlPreviewResult.Rows.Count} 行（耗时 {_sqlPreviewResult.ElapsedMilliseconds} ms）。";
-        }
-        catch (Exception error)
-        {
-            _sqlPreviewIsError = true;
-            _sqlPreviewMessage = error.Message;
-        }
-        finally
-        {
-            _dbBusy = false;
-        }
-    }
-
+    /// <summary>将用户核对的试运行样本加载到当前 F5 会话，保留其他启用表将为空表的提示。</summary>
+    /// <param name="source">触发加载按钮的源对象。</param>
+    /// <returns>样本预检与状态更新完成的任务。</returns>
     private async Task ApplySqlPreviewToDesignerAsync(ReportDataSource source)
     {
-        if (_sqlPreviewResult is null) return;
+        if (_dbBusy || !ReferenceEquals(ResolveSelectedDataSource(), source) || State.GetSqlPreviewResult(source) is not { } preview) return;
+        int version = _sqlSelectionVersion;
         _dbBusy = true;
         _sqlPreviewIsError = false;
         try
         {
-            bool ok = await State.ApplyDatabasePreviewDataAsync(source, _sqlPreviewResult);
+            bool ok = await State.ApplyDatabasePreviewDataAsync(source, preview);
+            if (version != _sqlSelectionVersion) return;
             _sqlPreviewIsError = !ok;
-            _sqlPreviewMessage = ok
-                ? $"已将 {_sqlPreviewResult.Rows.Count} 行真实数据加载为 F5 预览数据，关闭设置后按 F5 即可预览。"
-                : State.ErrorMessage ?? "加载预览数据失败。";
+            _sqlPreviewMessage = ok ? State.StatusMessage : State.ErrorMessage ?? "加载预览数据失败。";
+        }
+        catch (Exception error)
+        {
+            if (version != _sqlSelectionVersion) return;
+            _sqlPreviewIsError = true;
+            _sqlPreviewMessage = error.Message;
         }
         finally
         {

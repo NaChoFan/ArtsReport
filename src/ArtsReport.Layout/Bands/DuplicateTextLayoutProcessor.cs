@@ -62,6 +62,7 @@ internal sealed class DuplicateTextLayoutProcessor
                 if (decision == DuplicateDecision.Merge)
                 {
                     // 合并对象沿用首条记录的样式和文字，只扩展其底边；当前重复实例不再绘制。
+                    run.MergeTarget.IsMergedDuplicate = true;
                     run.MergeTarget.Bounds = run.MergeTarget.Bounds with
                     {
                         Height = Math.Max(run.MergeTarget.Bounds.Height, current.Bounds.Bottom - run.MergeTarget.Bounds.Top),

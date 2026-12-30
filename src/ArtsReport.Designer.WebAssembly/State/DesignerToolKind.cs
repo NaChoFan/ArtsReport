@@ -41,4 +41,6 @@ public enum DesignerToolKind
     Rfid,
     /// <summary>可在导出 PDF 后签署的空白签名域。</summary>
     DigitalSignature,
+    /// <summary>紧凑的单系列折线图，可按数据带当前行筛选明细。</summary>
+    Sparkline,
 }

@@ -36,18 +36,29 @@ internal sealed class ReportWindowService:IRefreshableReportWindowService
         if(dispatcher is null||!dispatcher.CheckAccess())throw new InvalidOperationException("请在WPF应用UI线程的按钮中await报表窗口调用。");
         return dispatcher;
     }
-    public async Task ShowAsync(EngineReport report,CancellationToken cancellationToken=default)
-    { RequireUi(cancellationToken);await ShowPreparedAsync(report,report.PreparedPages??await report.PrepareAsync(cancellationToken),cancellationToken); }
-    public async Task ShowPreparedAsync(EngineReport report,ReportLayoutDocument layout,CancellationToken cancellationToken=default)
+    /// <inheritdoc/>
+    public Task ShowAsync(EngineReport report, CancellationToken cancellationToken = default)
+        => ShowPreviewAsync(report, null, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task ShowPreparedAsync(EngineReport report, ReportLayoutDocument layout, CancellationToken cancellationToken = default)
+        => ShowPreviewAsync(report, layout, cancellationToken);
+
+    /// <summary>先显示可关闭的窗口，首屏成功后再向原生宿主发送就绪通知。</summary>
+    /// <param name="report">预览报表。</param>
+    /// <param name="layout">宿主已选择的准备结果，普通预览为空。</param>
+    /// <param name="cancellationToken">关闭窗口和中止准备的令牌。</param>
+    /// <returns>窗口关闭且全部资源都可由宿主释放时完成的任务。</returns>
+    private async Task ShowPreviewAsync(EngineReport report, ReportLayoutDocument? layout, CancellationToken cancellationToken)
     {
         _dispatcher=RequireUi(cancellationToken);
         var owner=System.Windows.Application.Current.MainWindow;
-        var settings = LegacyPrintSettings ?? (UseWindowsPrintDialog ? new global::FastReport.PrintSettings() : null);
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var settings = LegacyPrintSettings ?? (UseWindowsPrintDialog && !report.HasPreviewPrinter ? new global::FastReport.PrintSettings() : null);
         Func<ReportLayoutDocument, Task<bool>>? print = settings is not null && report is Report product
-            ? pages => settings.PrintAsync(product, pages) : null;
+            ? pages => settings.PrintAsync(product, pages, lifetime.Token) : null;
         string caption = LegacyPrintSettings is null ? "打印" : LegacyResources.GetText("打印", "Preview", "Print");
         using PreviewModel model = new(report, print, caption, cancellationToken);
-        await model.ReplaceAsync(layout, cancellationToken);
         PreviewWindow window = new(model);
         SetOwner(window, owner);
         if (LegacyPrintSettings is not null)
@@ -57,8 +68,8 @@ internal sealed class ReportWindowService:IRefreshableReportWindowService
         }
         using PreviewSession session = new(cancellationToken, model.ReplaceAsync);
         using var tracking=_previews.Register(report,session,new DispatcherSynchronizationContext(_dispatcher));
-        window.Closed+=(_,_)=>{tracking.Dispose();session.Close();};
-        window.Loaded+=(_,_)=>WindowOpened?.Invoke();
+        window.Closed += (_, _) => { tracking.Dispose(); session.Close(); lifetime.Cancel(); };
+        window.ContentRendered += (_, _) => session.StartInitialLoad(report, layout, window.Close, () => WindowOpened?.Invoke());
         try
         {
             using var registration=cancellationToken.Register(window.RequestCancellation);
@@ -69,6 +80,7 @@ internal sealed class ReportWindowService:IRefreshableReportWindowService
         {
             tracking.Dispose();
             session.Close();
+            lifetime.Cancel();
             model.Close();
             await model.PendingOperation;
             await session.DrainAsync();

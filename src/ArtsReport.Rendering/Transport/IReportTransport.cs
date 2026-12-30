@@ -1,7 +1,7 @@
 namespace ArtsReport.Rendering.Transport;
 
 /// <summary>
-/// 定义报表导出结果传输插件契约，对标 FastReport 2027.1 Transport 传输管线。
+/// 定义报表导出结果传输插件契约。
 /// </summary>
 public interface IReportTransport
 {

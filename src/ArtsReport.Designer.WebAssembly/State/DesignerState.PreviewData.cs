@@ -1,9 +1,6 @@
-using System.Text.Encodings.Web;
-using System.Text.Json;
-using System.Text.Json.Nodes;
-using System.Text.Unicode;
 using ArtsReport.Core;
 using ArtsReport.Data;
+using ArtsReport.Designer.WebAssembly.State.Queries;
 using ArtsReport.Scripting.DisplayRules;
 
 namespace ArtsReport.Designer.WebAssembly.State;
@@ -13,6 +10,7 @@ public sealed partial class DesignerState
     private ReportPreviewData? _previewData;
     private ReportDocument? _previewDataOwner;
     private ReportDataSource[] _previewSourceOwners = [];
+    private readonly Dictionary<ReportDataSource, SqlPreviewScope> _sqlPreviewScopes = [];
     private bool _requiresPreviewData;
     private int _previewDataVersion;
     private string _previewDataScope = Guid.NewGuid().ToString("N");
@@ -34,23 +32,8 @@ public sealed partial class DesignerState
     /// <summary>是否已进入显式会话数据模式；失效/撤销授权后仍禁止回退模板来源。</summary>
     public bool RequiresPreviewData => _requiresPreviewData;
 
-    /// <summary>当前会话是否仍持有显式提供的数据。只向设置界面公开状态，不提供行或参数值。</summary>
+    /// <summary>当前会话是否仍持有显式提供的数据。仅用于判断可用性，不提供行或参数值。</summary>
     internal bool HasPreviewData => _previewData is not null;
-
-    /// <summary>根据当前模板的启用源内部名构造可编辑的空表结构，不读取来源、业务行、参数值或旧数据。</summary>
-    /// <returns>包含空数组的版本 1 JSON 文本，仅用于填充输入草稿，不改变预览会话。</returns>
-    internal string CreateEmptyPreviewDataJson()
-    {
-        JsonObject tables = new();
-        foreach (var source in Report.DataSources.Where(source => source.Enabled))
-            tables[source.Name] = new JsonArray();
-        JsonObject draft = new() { ["version"] = 1, ["dataSources"] = tables, ["parameters"] = new JsonObject() };
-        return draft.ToJsonString(new JsonSerializerOptions
-        {
-            WriteIndented = true,
-            Encoder = JavaScriptEncoder.Create(UnicodeRanges.All)
-        });
-    }
 
     /// <summary>当前显示的是缺少业务记录的 FRX 版式预览，工具栏需持续提示用户。</summary>
     internal bool IsLayoutOnlyPreview { get; private set; }
@@ -64,7 +47,15 @@ public sealed partial class DesignerState
     /// <param name="content">受限JSON信封。</param>
     /// <param name="expectedScope">成功打开模板后捕获的PreviewDataScope，不可用新会话标识重试旧请求。</param>
     /// <returns>当前会话数据完整预检成功为true。</returns>
-    public async Task<bool> ApplyPreviewDataAsync(string content, string expectedScope)
+    public Task<bool> ApplyPreviewDataAsync(string content, string expectedScope)
+        => ApplyPreviewDataAsync(content, expectedScope, null);
+
+    /// <summary>对预览输入做完整预检，只发布仍有效的样本和对应的试运行身份。</summary>
+    /// <param name="content">本次临时数据的 JSON 信封。</param>
+    /// <param name="expectedScope">接收数据时的文档会话。</param>
+    /// <param name="trial">仅从 SQL 试运行加载时提供；其他来源保持原有授权行为。</param>
+    /// <returns>样本已绑定当前文档时返回真；失败时保持受控模式。</returns>
+    private async Task<bool> ApplyPreviewDataAsync(string content, string expectedScope, SqlPreviewTrial? trial)
     {
         if (!string.Equals(expectedScope, _previewDataScope, StringComparison.Ordinal)) throw new InvalidOperationException("预览数据属于过期文档会话，未改变当前数据。");
         if (IsBusy) throw new InvalidOperationException("设计器正在处理其他操作。");
@@ -79,7 +70,9 @@ public sealed partial class DesignerState
             await candidate.ResolveAsync(owner).ConfigureAwait(false);
             EnsurePreviewDataVersion(version);
             if (!ReferenceEquals(owner, Report)) throw new ReportDataSourceException("报告已切换，请重新提供预览会话数据。");
+            if (trial is not null && !IsCurrentSqlTrial(trial)) throw new ReportDataSourceException(ExpiredSqlTrial);
             PublishPreviewData(owner, candidate);
+            _appliedSqlTrial = trial;
             ErrorMessage = null;
             StatusMessage = "已接收临时预览数据；数据不会写入模板。";
             return true;
@@ -98,11 +91,21 @@ public sealed partial class DesignerState
     /// <summary>换文档时释放会话；撤销快照仅记录是否需授权，不保存业务行或参数覆盖。</summary>
     private void ResetPreviewData(bool required, bool advanceScope = false)
     {
-        if (advanceScope) _previewDataScope = Guid.NewGuid().ToString("N");
+        _detailPreviewData.Clear();
+        if (advanceScope)
+        {
+            _previewDataScope = Guid.NewGuid().ToString("N");
+            _matrixDetailFiles.Clear();
+            _matrixDetailOwner = null;
+        }
         _requiresPreviewData = required;
         _previewData = null;
         _previewDataOwner = null;
         _previewSourceOwners = [];
+        DiscardSqlPreview();
+        _appliedSqlTrial = null;
+        SqlPreviewSummary = null;
+        _sqlPreviewScopes.Clear();
         InvalidateGeneratedFiles();
     }
 
@@ -112,7 +115,14 @@ public sealed partial class DesignerState
         _previewDataVersion++;
         Continuation = null;
         IsLayoutOnlyPreview = false;
-        PreviewHtml = null; PdfDataUrl = null; XlsxDataUrl = null; DocxDataUrl = null;
+        EndInteractivePreview();
+        ClearGeneratedDownloads();
+    }
+
+    /// <summary>切换预览输入或展开状态后，旧下载地址不再对应当前输出，调用方需重新导出。</summary>
+    private void ClearGeneratedDownloads()
+    {
+        PdfDataUrl = null; XlsxDataUrl = null; DocxDataUrl = null;
         CsvDataUrl = null; SvgDataUrl = null; PngDataUrl = null;
         OdsDataUrl = OdtDataUrl = RtfDataUrl = XmlDataUrl = null;
         _additionalDownloads.Clear();
@@ -137,9 +147,14 @@ public sealed partial class DesignerState
     {
         if (layoutOnly)
             return static (component, _) => component is CheckBoxObject { ScriptEvents.Count: > 0 } ? false : null;
-        return _openedFrx && _requiresPreviewData
+        var rules = _openedFrx && _requiresPreviewData
             ? NativeDisplayRules.CreateForPreview(owner, context)
             : NativeDisplayRules.Create(owner);
+        if (_mapTitle is not { } title || !ReferenceEquals(owner, _matrixDetailView)) return rules;
+        return (component, execution) => component is TextObject text && text.AllowExpressions &&
+            string.IsNullOrEmpty(text.Expression) && text.Text.Contains(title.Expression, StringComparison.Ordinal)
+            ? text.Text.Replace(title.Expression, title.Label, StringComparison.Ordinal)
+            : rules?.Invoke(component, execution);
     }
 
     /// <summary>为设计器预览和导出解析本次数据。受控会话只能使用宿主提供的快照。</summary>
@@ -149,11 +164,19 @@ public sealed partial class DesignerState
     /// <exception cref="ReportDataSourceException">临时授权失效、缺少对象源记录或解析失败。</exception>
     private Task<ReportExecutionContext> ResolvePreviewDataAsync(ReportDocument owner, bool layoutOnly)
     {
+        if (_matrixDetailView is { } detail && ReferenceEquals(owner, _matrixDetailOwner)
+            && _detailPreviewData.TryGetValue(detail, out var records))
+        {
+            if (records is null) throw new ReportDataSourceException("明细数据预检未通过，请在超链接属性中重新选择。");
+            return records.ResolveAsync(detail);
+        }
         if (_requiresPreviewData)
         {
+            if (_appliedSqlTrial is { } trial && !IsCurrentSqlTrial(trial))
+                throw new ReportDataSourceException(ExpiredSqlTrial);
             if (_previewData is null || !ReferenceEquals(_previewDataOwner, owner) ||
                 _previewSourceOwners.Any(source => !owner.DataSources.Contains(source)))
-                throw new ReportDataSourceException("当前预览数据授权已失效。请打开“预览数据”重新设置测试记录，或由宿主重新提供。");
+                throw new ReportDataSourceException("当前预览数据授权已失效。请由宿主重新提供数据，或重新运行查询。");
             return _previewData.ResolveAsync(owner);
         }
 
@@ -175,7 +198,7 @@ public sealed partial class DesignerState
         string[] missing = owner.DataSources.Where(source => source.Enabled && source.Kind == ReportDataSourceKind.Object)
             .Select(source => source.Name).ToArray();
         if (missing.Length > 0)
-            throw new ReportDataSourceException($"对象数据源「{string.Join("」、「", missing)}」缺少预览数据。字段定义不包含记录。请打开“预览数据”设置测试记录，或由宿主提供所有启用的数据源。空表填 []。");
+            throw new ReportDataSourceException($"对象数据源「{string.Join("」、「", missing)}」缺少预览数据。字段定义不包含记录。请由宿主提供所有已启用的对象数据源。");
         return _dataService.ResolveAsync(owner);
     }
 
@@ -186,6 +209,9 @@ public sealed partial class DesignerState
         _previewData = candidate;
         _previewDataOwner = owner;
         _previewSourceOwners = owner.DataSources.Where(source => source.Enabled).ToArray();
+        foreach (var source in _previewSourceOwners)
+            if (source.Kind == ReportDataSourceKind.Sql && ResolveConnectionForDataSource(source) is { Enabled: true } connection)
+                _sqlPreviewScopes[source] = new SqlPreviewScope(source, connection);
     }
 
     /// <summary>导出/准备完成后复核世代，防止撤销授权或切换报告后迟到结果重新显示。</summary>

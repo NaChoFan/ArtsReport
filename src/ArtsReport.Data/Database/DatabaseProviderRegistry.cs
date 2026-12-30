@@ -87,6 +87,19 @@ public sealed class DatabaseProviderRegistry
         return Find(kind) ?? throw new ReportDataSourceException($"当前宿主未注册 {DatabaseProviderCatalog.GetDescriptor(kind).DisplayName} 数据库驱动。");
     }
 
+    /// <summary>移除指定种类的数据库提供程序工厂。</summary>
+    /// <param name="kind">要移除的数据库种类。</param>
+    /// <returns>存在并已移除时返回真，否则返回假。</returns>
+    public bool Remove(DatabaseProviderKind kind) => _factories.Remove(kind);
+
+    /// <summary>清空当前已注册的全部数据库提供程序工厂。</summary>
+    public void Clear() => _factories.Clear();
+
+    /// <summary>按数据库种类顺序返回当前已注册的全部提供程序工厂。</summary>
+    /// <returns>已注册工厂列表的只读快照。</returns>
+    public IReadOnlyList<IDatabaseProviderFactory> GetRegisteredFactories() =>
+        _factories.Values.OrderBy(factory => factory.Kind).ToArray();
+
     /// <summary>获取当前已注册的全部数据库种类。</summary>
     public IReadOnlyCollection<DatabaseProviderKind> RegisteredKinds => _factories.Keys;
 }

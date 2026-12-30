@@ -3,10 +3,10 @@ using ArtsReport.Printing.Core;
 
 namespace ArtsReport.Desktop.ProductTests.Printing;
 
-/// <summary>代替宿主的打印服务，只验证提交文件并返回拒绝回执，不访问本机队列。</summary>
+/// <summary>代替宿主的打印服务，只验证提交布局并返回拒绝回执，不访问本机队列。</summary>
 internal sealed class PreviewPrinterProbe : IPrintService
 {
-    /// <summary>收到且验证成功的 PDF 文件数，用于核对取消、重复提交和拒绝路径。</summary>
+    /// <summary>收到且验证成功的布局作业数，用于核对取消、重复提交和拒绝路径。</summary>
     internal int Calls { get; private set; }
 
     /// <summary>预览窗口无权自行枚举宿主设备，任何调用都使检查失败。</summary>
@@ -16,16 +16,17 @@ internal sealed class PreviewPrinterProbe : IPrintService
     public Task<IReadOnlyList<PrinterInfo>> GetPrintersAsync(CancellationToken cancellationToken = default) =>
         throw new InvalidOperationException("预览不应自行查询打印机。");
 
-    /// <summary>检查实际渲染的 PDF 文件头后模拟宿主拒绝。</summary>
+    /// <summary>确认预览提交准备页且不附带临时文件后模拟宿主拒绝。</summary>
     /// <param name="job">本次窗口确认的打印任务。</param>
     /// <param name="cancellationToken">窗口取消时禁止记为已提交。</param>
     /// <returns>明确拒绝的宿主回执。</returns>
-    /// <exception cref="InvalidDataException">传入文件不是 PDF。</exception>
+    /// <exception cref="InvalidDataException">没有提供打印布局或仍在传递文件。</exception>
     public Task<PrintResult> PrintAsync(PrintJob job, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!File.ReadAllBytes(job.FilePath).AsSpan().StartsWith("%PDF-"u8))
-            throw new InvalidDataException("打印未使用 PDF。");
+        if (job.ContentKind != PrintJobContentKind.Layout || job.Layout is not { Pages.Count: > 0 }
+            || !string.IsNullOrEmpty(job.FilePath))
+            throw new InvalidDataException("预览应直接提交报表布局，不应生成临时文件。");
         Calls++;
         return Task.FromResult(new PrintResult(false, "模拟拒绝"));
     }

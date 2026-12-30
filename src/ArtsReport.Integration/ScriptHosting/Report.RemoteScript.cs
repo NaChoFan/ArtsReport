@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using ArtsReport.Core;
 using ArtsReport.Integration.ScriptHosting;
 using ArtsReport.Scripting;
@@ -15,7 +17,7 @@ public partial class Report
     {
         ArgumentNullException.ThrowIfNull(script);
         cancellationToken.ThrowIfCancellationRequested();
-        using var remote = new RemoteScriptSession(this);
+        using var remote = new RemoteScriptSession(this, null);
         lock (_preparationGate)
         {
             ThrowIfDisposed();
@@ -37,7 +39,14 @@ public partial class Report
         _scriptCancellation = cancellationToken;
         _scriptContext = new() { Parameters = CreateParameters() };
         _scriptParameters = SnapshotParameters(_scriptContext.Parameters);
-        _remoteScript = new(this);
+        // 只有业务方明确授权且无额外程序集时才可复用。同一信任域的脚本更新也要创建新进程。
+        (string Scope, string Script)? key = null;
+        if (_scriptHostReuseKey is not null && _assemblies.Count == 0 && Document.ReferencedAssemblies.Count == 0)
+        {
+            byte[] script = Encoding.UTF8.GetBytes(Document.ScriptCode ?? string.Empty);
+            key = (_scriptHostReuseKey, Convert.ToHexString(SHA256.HashData(script)));
+        }
+        _remoteScript = new(this, key);
         await _remoteScript.SendAsync(ScriptOperation.Initialize, "", _scriptContext, cancellationToken).ConfigureAwait(false);
     }
 
@@ -53,16 +62,32 @@ public partial class Report
     }
 
     /// <summary>调用端只发送本会话所需的模板和类型化上下文，不运行任何 Roslyn 代码。</summary>
-    private sealed class RemoteScriptSession(Report owner) : IDisposable
+    private sealed class RemoteScriptSession : IDisposable
     {
-        private readonly ScriptHostProcess _process = new();
+        private readonly Report owner;
+        private readonly (string Scope, string Script)? _key;
+        private readonly ScriptHostProcess _process;
+        private int _returned;
+        private bool _retained;
+        private bool _faulted;
+
+        /// <summary>把信任范围固定到本次会话，后续模板编辑或释放不会把进程归到其他信任域。</summary>
+        /// <param name="report">本次准备使用的报表，单次显式调用不复用进程。</param>
+        /// <param name="key">已审核的复用标识，未提供时始终创建独立进程。</param>
+        internal RemoteScriptSession(Report report, (string Scope, string Script)? key)
+        {
+            owner = report;
+            _key = key;
+            _process = ScriptHostPool.Rent(key);
+        }
+
         private readonly ScriptTemplate _template = new();
         private ReportExecutionContext? _lastContext;
         private int _busy;
         private bool _inLayout;
 
         /// <summary>通信取消或超时后不能继续调用旧进程。</summary>
-        internal bool IsDisposed => _process.IsDisposed;
+        internal bool IsDisposed => Volatile.Read(ref _returned) != 0 || _process.IsDisposed;
 
         /// <summary>同步宿主回调不能遗留尚未完成的远端操作。</summary>
         internal bool HasPendingWork => Volatile.Read(ref _busy) != 0;
@@ -86,6 +111,7 @@ public partial class Report
                 throw new ReportScriptException("同一 ScriptHost 会话不能并发执行脚本。");
             try
             {
+                ObjectDisposedException.ThrowIf(Volatile.Read(ref _returned) != 0, this);
                 var request = new ScriptRequest
                 {
                     Version = ScriptProtocolJsonContext.Version, Operation = operation, Code = code,
@@ -97,7 +123,7 @@ public partial class Report
                     Timeout = owner.ScriptWaitTimeout, Culture = CultureInfo.CurrentCulture.Name, UICulture = CultureInfo.CurrentUICulture.Name
                 };
                 ScriptReply reply = await _process.SendAsync(request, request.Timeout, cancellationToken).ConfigureAwait(false);
-                if (reply.Version != ScriptProtocolJsonContext.Version)
+                if (reply.Version != ScriptProtocolJsonContext.Version || reply.ResetToken is not null)
                     throw new ReportScriptException("ScriptHost 协议版本不匹配，请完整更新发布目录。");
                 if (reply.Error is { } error)
                 {
@@ -124,12 +150,26 @@ public partial class Report
                     owner.Abort();
                     cancellationToken.ThrowIfCancellationRequested();
                 }
-                return reply.Result?.ToObject();
+                object? result = reply.Result?.ToObject();
+                _faulted |= reply.Aborted || request.Aborted;
+                _retained |= operation == ScriptOperation.Retain;
+                return result;
+            }
+            catch
+            {
+                // 留给原有结束事件完成清理的机会，但本次会话永远不能再进入空闲池。
+                _faulted = true;
+                throw;
             }
             finally { Volatile.Write(ref _busy, 0); }
         }
 
-        /// <summary>释放当前会话及所属的子进程。</summary>
-        public void Dispose() => _process.Dispose();
+        /// <summary>先阻止后续操作，再归还成功会话。活动请求、失败及未完成准备都会终止进程。</summary>
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _returned, 1) != 0) return;
+            if (HasPendingWork || !_retained || _faulted || _key is null) _process.Dispose();
+            else ScriptHostPool.Return(_key, _process);
+        }
     }
 }

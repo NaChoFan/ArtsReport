@@ -33,7 +33,7 @@ internal static partial class MatrixLayoutBuilder
                     || !HasSamePrefix(entry.PrefixKey, next.PrefixKey, layer.Level + 1)) break;
                 span++;
             }
-            var cell = CreateCell(entry.PrefixKey.Values[layer.Level]);
+            var cell = CreateCell(entry.PrefixKey.Labels[layer.Level]);
             cell.ColumnSpan = span;
             yield return cell;
             index += span;

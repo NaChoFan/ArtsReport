@@ -6,7 +6,7 @@ namespace ArtsReport.Layout;
 internal static class MatrixHighlightResolver
 {
     /// <summary>按实际正文行列序号应用角色条件，异常或取消恢复全部外层上下文，不写回模板。</summary>
-    public static void Apply(TableLayoutContent table, MatrixObject matrix, string sourceName, ReportLayoutOptions options)
+    public static void Apply(TableLayoutContent table, MatrixObject matrix, string sourceName, ReportLayoutOptions options, IReadOnlyList<object?[]> columnPaths)
     {
         ReportExecutionContext context = options.ExecutionContext;
         var previousFrame = context.CurrentMatrixCell; var previousRow = context.CurrentRow;
@@ -24,8 +24,10 @@ internal static class MatrixHighlightResolver
                     if (cell.MatrixTemplate is TableCell template && template.ConditionalFormats.Count > 0)
                     {
                         if (row < table.HeaderRowCount || column < table.HeaderColumnCount) throw new ReportLayoutException("Matrix表头/行标题条件上下文尚未支持。");
+                        int index = column - table.HeaderColumnCount;
                         context.CurrentMatrixCell = new() { Name = matrix.Name, RowIndex = row - table.HeaderRowCount,
-                            ColumnIndex = column - table.HeaderColumnCount, AggregateValue = cell.MatrixAggregateValue };
+                            ColumnIndex = index, AggregateValue = cell.MatrixAggregateValue,
+                            RowValues = table.Rows[row].MatrixDimensionValues, ColumnValues = index < columnPaths.Count ? columnPaths[index] : [] };
                         TableCellHighlightResolver.Apply(cell, template.ConditionalFormats, options,
                             paths is null ? null : (ordinal, failure) => options.MatrixExpressionFailure!(matrix,
                                 $"{paths.GetValueOrDefault(template, "Appearance/未定位源格")}/ConditionalFormats/{ordinal + 1}/Condition", failure));

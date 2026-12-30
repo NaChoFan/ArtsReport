@@ -10,6 +10,17 @@ public class TextObject : ReportComponent
     /// </summary>
     public string Text { get; set; } = string.Empty;
 
+    /// <summary>获取或设置是否解释文本中的基础 HTML 格式标记。默认按原文显示。</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HtmlTags { get; set; }
+
+    /// <summary>获取或设置是否允许在本次预览纸面上填写文本。输入不会写回设计稿。</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Editable { get; set; }
+
+    /// <summary>获取或设置相邻数据行之间的横向步长，单位为毫米。首行沿用组件左边距，跨组或换页时继续按本次数据带的绝对行号计算。</summary>
+    public double RowStepX { get; set; }
+
     /// <summary>
     /// 获取或设置文本表达式。为空时使用 <see cref="Text"/>。
     /// </summary>

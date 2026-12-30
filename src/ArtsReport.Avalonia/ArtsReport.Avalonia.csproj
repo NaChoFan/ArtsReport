@@ -1,21 +1,29 @@
 <Project Sdk="Microsoft.NET.Sdk">
  <PropertyGroup><TargetFramework>net8.0</TargetFramework><CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies></PropertyGroup>
+ <PropertyGroup>
+  <!-- 只分析桌面组件和链接进来的共享代码，不更改集成方的发布或裁剪设置。 -->
+  <EnableAotAnalyzer>true</EnableAotAnalyzer>
+  <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+ </PropertyGroup>
  <ItemGroup>
   <ProjectReference Include="../ArtsReport.Integration/ArtsReport.Integration.csproj" />
-  <FrameworkReference Include="Microsoft.AspNetCore.App" />
   <PackageReference Include="Avalonia" Version="12.0.1" />
   <PackageReference Include="Avalonia.Desktop" Version="12.0.1" />
+  <PackageReference Include="Avalonia.Themes.Fluent" Version="12.0.1" />
   <PackageReference Include="Avalonia.Controls.WebView" Version="12.0.1" />
   <Compile Include="../Desktop.Shared/Designer/DesignerBridgeProtocol.cs" Link="Shared/Designer/DesignerBridgeProtocol.cs" />
   <Compile Include="../Desktop.Shared/Designer/DesignerSaveRequest.cs" Link="Shared/Designer/DesignerSaveRequest.cs" />
   <Compile Include="../Desktop.Runtime/Designer/DesignerController.cs" Link="Runtime/Designer/DesignerController.cs" />
   <Compile Include="../Desktop.Runtime/Designer/CloseChoice.cs" Link="Runtime/Designer/CloseChoice.cs" />
   <Compile Include="../Desktop.Runtime/Preview/PreviewSession.cs" Link="Runtime/Preview/PreviewSession.cs" />
+  <Compile Include="../Desktop.Runtime/Preview/PreviewPageItem.cs" Link="Runtime/Preview/PreviewPageItem.cs" />
+  <Compile Include="../Desktop.Runtime/Preview/PreviewPageCache.cs" Link="Runtime/Preview/PreviewPageCache.cs" />
   <Compile Include="../Desktop.Shared/Preview/PreviewRegistry.cs" Link="Shared/Preview/PreviewRegistry.cs" />
   <Compile Include="../Desktop.Shared/Preview/PreviewRegistration.cs" Link="Shared/Preview/PreviewRegistration.cs" />
   <Compile Include="../Desktop.Shared/Preview/PreviewDispatchJob.cs" Link="Shared/Preview/PreviewDispatchJob.cs" />
   <Compile Include="../Desktop.Shared/Preview/IPreviewTarget.cs" Link="Shared/Preview/IPreviewTarget.cs" />
   <Compile Include="../Desktop.Shared/Preview/ContinuationDraft.cs" Link="Shared/Preview/ContinuationDraft.cs" />
+  <EmbeddedResource Include="../Desktop.Shared/Assets/artsreport.ico" LogicalName="ArtsReport.Icon.ico" />
  </ItemGroup>
  <Target Name="DisableAvaloniaStats" BeforeTargets="AvaloniaStats"><PropertyGroup><UsedAvaloniaProducts></UsedAvaloniaProducts></PropertyGroup></Target>
  <Import Project="../desktop-designer-assets.targets" />

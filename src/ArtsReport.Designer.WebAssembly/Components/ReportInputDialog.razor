@@ -1,0 +1,191 @@
+@inject DesignerState State
+@inject IJSRuntime JavaScript
+
+<dialog class="file-tools-dialog report-input-dialog" @ref="_dialog" aria-label="报表运行参数">
+    @if (_page is not null)
+    {
+        <form method="dialog">
+            <strong>@(_page.Get("Text") ?? "报表运行参数")</strong>
+            <button type="submit" aria-label="取消预览">取消</button>
+        </form>
+        <div class="report-input-fields">
+            @foreach (var item in _page.Controls.OrderBy(control => int.TryParse(control.Get("Top"), out var top) ? top : 0))
+            {
+                if (item.Kind == "LabelControl")
+                {
+                    <p>@item.Get("Text")</p>
+                }
+                else if (item.Kind == "CheckBoxControl" && item.InputPath() is { } flag)
+                {
+                    <label><input type="checkbox" checked="@IsChecked(flag)" @onchange="e => _values[flag] = (e.Value is true).ToString()" />
+                        @(item.Get("Text") ?? item.Name)</label>
+                }
+                else if (item.Kind == "ComboBoxControl" && item.InputPath() is { } selectPath)
+                {
+                    var options = _choices.GetValueOrDefault(selectPath) ?? [];
+                    var parent = _page.Controls.Find(c => c.Kind == "ComboBoxControl" && c.Get("DetailControl") == item.Name);
+                    bool waiting = parent is not null && string.IsNullOrEmpty(_values.GetValueOrDefault(parent.InputPath()!));
+                    <label>
+                        <span>@item.Get("DataColumn")</span>
+                        <select aria-label="@item.Name" disabled="@(_refreshing || options.Length == 0 || !item.IsActive(IsChecked))"
+                                value="@_values[selectPath]" @onchange="e => SelectAsync(item, e.Value?.ToString() ?? string.Empty)">
+                            <option value="">@(waiting ? "请先选择 " + parent!.Get("DataColumn") : options.Length == 0 ? "没有可选记录" : "全部")</option>
+                            @foreach (string option in options)
+                            {
+                                <option value="@option">@option</option>
+                            }
+                        </select>
+                    </label>
+                }
+                else if (item.Kind == "CheckedListBoxControl" && item.InputPath() is { } listPath)
+                {
+                    <fieldset disabled="@(!item.IsActive(IsChecked))">
+                        <legend>@item.Get("DataColumn")</legend>
+                        @if (!_choices.TryGetValue(listPath, out var choices) || choices.Length == 0)
+                        {
+                            <p>没有可选记录，请检查筛选字段和对应的业务表数据。</p>
+                        }
+                        else
+                        {
+                            @foreach (string choice in choices)
+                            {
+                                <label><input type="checkbox" checked="@_checked[listPath].Contains(choice)"
+                                    @onchange="e => Toggle(listPath, choice, e.Value is true)" />@choice</label>
+                            }
+                        }
+                    </fieldset>
+                }
+                else if (item.InputPath() is { } path)
+                {
+                    <label>
+                        <span>@(item.Get("DataColumn") ?? item.Name)</span>
+                        <input type="@(item.Kind == "DateTimePickerControl" ? "date" : "text")" disabled="@(!item.IsActive(IsChecked))"
+                               aria-label="@item.Name" value="@_values[path]" @onchange="e => _values[path] = e.Value?.ToString() ?? string.Empty" />
+                    </label>
+                }
+            }
+            @if (_page.Controls.Any(item => item.Kind is "CheckBoxControl" or "TextBoxControl" or "DateTimePickerControl"))
+            {
+                <label><input type="checkbox" @bind="_writeDefaults" /> 将本次输入设为模板默认值</label>
+            }
+            <button type="button" disabled="@_refreshing" @onclick="AcceptAsync">@(State.Report.Dialogs.Last() == _page ? "预览" : "下一步")</button>
+        </div>
+    }
+</dialog>
+
+@code {
+    private ElementReference _dialog;
+    private ReportDialogElement? _page;
+    private Dictionary<string, string> _values = [];
+    private Dictionary<string, string[]> _choices = [];
+    private readonly Dictionary<string, HashSet<string>> _checked = [];
+    private bool _accepted;
+    private bool _writeDefaults;
+    private bool _refreshing;
+
+    private bool IsChecked(string path) => bool.TryParse(_values.GetValueOrDefault(path), out var value) && value;
+
+    /// <summary>先清掉旧的明细选择，再按主表取值刷新选项。取消或重开表单后，旧请求不能覆盖新表单。</summary>
+    private async Task SelectAsync(ReportDialogElement item, string value)
+    {
+        var inputs = _values;
+        inputs[item.InputPath()!] = value;
+        if (item.Get("DetailControl") is not { Length: > 0 } name ||
+            _page?.Controls.Find(c => c.Kind == "ComboBoxControl" && c.Name == name) is not { } detail) return;
+        string path = detail.InputPath()!;
+        inputs[path] = "";
+        _choices[path] = [];
+        _refreshing = true;
+        try
+        {
+            string[] choices = await State.GetDialogItemsAsync(detail, inputs);
+            if (!ReferenceEquals(_values, inputs)) return;
+            _choices[path] = choices;
+            inputs[path] = choices.FirstOrDefault() ?? "";
+        }
+        catch (ArtsReport.Data.ReportDataSourceException exception)
+        {
+            if (ReferenceEquals(_values, inputs)) State.ReportFileStatus($"加载联动选项失败，{exception.Message}");
+        }
+        finally
+        {
+            if (ReferenceEquals(_values, inputs)) _refreshing = false;
+        }
+    }
+
+    /// <summary>切换临时选择。列表值与模板数据源、默认值分别存放。</summary>
+    /// <param name="path">复选列表的完整成员路径。</param>
+    /// <param name="choice">此次切换的显示值。</param>
+    /// <param name="enabled">是否选中。</param>
+    private void Toggle(string path, string choice, bool enabled)
+    {
+        if (enabled) _checked[path].Add(choice);
+        else _checked[path].Remove(choice);
+        _values[path] = string.Join('\n', _checked[path]);
+    }
+
+    /// <summary>按模板顺序收集用户输入。取消、Esc 或切换文档都会丢弃整批值，不发起预览。</summary>
+    /// <returns>仅供这次预览的控件成员值，放弃时为空引用。</returns>
+    internal async Task<Dictionary<string, string>?> RequestAsync()
+    {
+        if (_page is not null) return null;
+        var owner = State.Report;
+        string scope = State.PreviewDataScope;
+        Dictionary<string, string> result = [];
+        Dictionary<string, string> defaults = [];
+        try
+        {
+            foreach (var page in owner.Dialogs)
+            {
+                if (!page.IsActive(path => bool.TryParse(result.GetValueOrDefault(path), out bool value) && value)) continue;
+                _page = page;
+                _accepted = _writeDefaults = _refreshing = false;
+                _values = page.Controls.Where(item => item.InputPath() is not null)
+                    .ToDictionary(item => item.InputPath()!, item => item.Get(item.InputMember()!) ??
+                        (item.Kind == "CheckBoxControl" ? "false" : ""));
+                _choices = await State.GetDialogChoicesAsync(page, _values);
+                if (!ReferenceEquals(owner, State.Report) || scope != State.PreviewDataScope) return null;
+                _checked.Clear();
+                foreach (var input in page.Controls.Where(item => item.Kind == "CheckedListBoxControl"))
+                {
+                    string path = input.InputPath()!;
+                    _checked[path] = _values[path].Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+                        .Intersect(_choices[path], StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
+                    _values[path] = string.Join('\n', _checked[path]);
+                }
+                StateHasChanged();
+                await JavaScript.InvokeVoidAsync("artsReportFiles.showDialog", _dialog, true);
+                if (!_accepted || !ReferenceEquals(owner, State.Report) || scope != State.PreviewDataScope) return null;
+                foreach (var input in page.Controls)
+                {
+                    if (input.InputPath() is not { } path || !input.IsActive(IsChecked)) continue;
+                    result.Add(path, _values[path]);
+                    if (_writeDefaults) defaults.Add(path, _values[path]);
+                }
+            }
+            if (defaults.Count > 0) State.SetDialogDefaults(defaults);
+            return result;
+        }
+        catch (ArtsReport.Data.ReportDataSourceException exception)
+        {
+            State.ReportFileStatus($"加载对话框选项失败，{exception.Message}");
+            return null;
+        }
+        finally
+        {
+            _page = null;
+            _values = [];
+            _choices.Clear();
+            _checked.Clear();
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>在关闭事件前记录确认意图，其他关闭路径一律视为取消。</summary>
+    /// <returns>等待原生对话框关闭的任务。</returns>
+    private async Task AcceptAsync()
+    {
+        _accepted = true;
+        await JavaScript.InvokeVoidAsync("artsReportFiles.closeWizard", _dialog);
+    }
+}

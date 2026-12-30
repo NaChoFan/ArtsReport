@@ -69,12 +69,12 @@ public sealed class PngReportExporter : IReportRenderer
             if (paper is not null) canvas.Scale((float)(paper.Resolution / LayoutUnitConverter.DefaultDpi));
             try
             {
-                foreach (LayoutBand band in page.Bands)
-                    foreach (LayoutComponent component in band.Components)
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        DrawComponent(canvas, component, print, paper is not null);
-                    }
+                foreach (var (band, component) in page.EnumeratePaintOperations())
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (component is null) SkiaBandPainter.Draw(canvas, band, LayoutUnitConverter.DefaultDpi);
+                    else DrawComponent(canvas, component, print, paper is not null);
+                }
             }
             finally { canvas.Restore(); }
             offset += pageHeight + gap;
@@ -317,7 +317,7 @@ public sealed class PngReportExporter : IReportRenderer
             lines = lines.Select(line => MeasuredTextLineBreaker.TrimLine(line, bounds.Width - 2 * horizontalInset, options.Trimming, candidate => Measure(candidate))).ToArray();
         float advance = options?.FixedLineHeight is > 0 ? ToPixel(options.FixedLineHeight)
             : options?.LineHeight is > 0 ? paint.TextSize * (float)options.LineHeight : paint.FontMetrics.Descent - paint.FontMetrics.Ascent;
-        var shapedLines = SkiaShapedTextLine.CreateLines(lines, component, paint.TextSize, paint.Color);
+        var shapedLines = SkiaShapedTextLine.CreateLines(lines, component, paint.TextSize, paint.Color, bounds.Width - 2 * horizontalInset);
         try
         {
             float Advance(SkiaShapedTextLine line) => options is { UseFontMetricsLineHeight: true, LineHeight: <= 0, FixedLineHeight: <= 0 } ? line.LineHeight : advance;
@@ -347,6 +347,8 @@ public sealed class PngReportExporter : IReportRenderer
         using SKTypeface typeface = SkiaTextStyle.CreateTypeface(component);
         using SKPaint textPaint = new() { Color = Color(component.Foreground), TextSize = (float)(component.FontSize ?? 10) * 96 / 72, Typeface = typeface, IsAntialias = true, TextAlign = SKTextAlign.Center };
         using SKPaint border = new() { Color = Color(component.BorderColor), Style = SKPaintStyle.Stroke, StrokeWidth = GetBorderPixelWidth(component.BorderWidth), IsAntialias = true };
+        using var cellEffect = SkiaShapeFill.CellBorder(content.CellBorderStyle, border.StrokeWidth);
+        border.PathEffect = cellEffect;
         foreach (CellularTextLayoutCell cell in content.Cells)
         {
             SKRect cellBounds = new(bounds.Left + ToPixel(cell.Bounds.Left), bounds.Top + ToPixel(cell.Bounds.Top), bounds.Left + ToPixel(cell.Bounds.Right), bounds.Top + ToPixel(cell.Bounds.Bottom));
@@ -405,7 +407,7 @@ public sealed class PngReportExporter : IReportRenderer
     {
         using SKPath path = SkiaShapePath.Create(bounds, shape, 6);
         using SKPaint paint = new() { Color = Color(shape.FillColor, SKColors.Transparent), Style = SKPaintStyle.Fill, IsAntialias = true };
-        if (shape.Kind != ShapeKind.Polyline && shape.FillColor is not null) canvas.DrawPath(path, paint);
+        SkiaShapeFill.Draw(canvas, bounds, path, shape, paint, 1);
         paint.Color = Color(shape.StrokeColor); paint.Style = SKPaintStyle.Stroke; paint.StrokeWidth = (float)ReportUnitConverter.PointsToPixels(Math.Max(.1, shape.StrokeWidth));
         canvas.DrawPath(path, paint);
     }

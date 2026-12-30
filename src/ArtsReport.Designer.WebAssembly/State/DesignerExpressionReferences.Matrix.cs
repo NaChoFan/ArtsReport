@@ -31,13 +31,15 @@ public static partial class DesignerExpressionReferences
                 if (match.Index > 0 && code[match.Index - 1] == '.' || match.Index + match.Length < code.Length && code[match.Index + match.Length] == '.') continue;
                 string owner = match.Groups["owner"].Value, member = match.Groups["member"].Value;
                 if (owner.Equals("Fields", StringComparison.OrdinalIgnoreCase) || owner.Equals("Parameters", StringComparison.OrdinalIgnoreCase)) continue;
-                if (!seen.Add(match.Value)) continue;
+                bool dimension = member is "ColumnValues" or "RowValues" &&
+                    Regex.IsMatch(code[(match.Index + match.Length)..], @"^\s*\[\s*[0-9]+\s*\]", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+                if (!seen.Add(match.Value + (dimension ? "[]" : ""))) continue;
                 if (owner.Equals(matrixName, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (!DesignerMatrixConditionVariables.IsMember(member)) issues.Add(new("MATRIX_CONDITION_MEMBER_UNSUPPORTED", match.Value,
-                        "当前矩阵正文只提供RowIndex、ColumnIndex和AggregateValue；此成员不支持，请修正后完整预览。", true));
+                    if (!dimension && !DesignerMatrixConditionVariables.IsMember(member)) issues.Add(new("MATRIX_CONDITION_MEMBER_UNSUPPORTED", match.Value,
+                        "矩阵正文可访问 RowIndex、ColumnIndex、AggregateValue 以及 RowValues[层级]、ColumnValues[层级]。请使用从 0 开始的整数下标。", true));
                 }
-                else if (DesignerMatrixConditionVariables.IsMember(member)) issues.Add(new("MATRIX_CONDITION_OWNER_MISMATCH", match.Value,
+                else if (dimension || DesignerMatrixConditionVariables.IsMember(member)) issues.Add(new("MATRIX_CONDITION_OWNER_MISMATCH", match.Value,
                     $"矩阵正文条件必须引用当前矩阵内部名 {matrixName}，不能借其他矩阵的成员。", true));
             }
             return code;

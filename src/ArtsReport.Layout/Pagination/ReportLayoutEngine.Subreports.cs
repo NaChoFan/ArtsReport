@@ -4,6 +4,78 @@ namespace ArtsReport.Layout;
 
 public sealed partial class ReportLayoutEngine
 {
+    /// <summary>并排内页以相同的切分线跨页。先确定完整行边界，再提交分页，避免标题与整张超高数据带分离。</summary>
+    private bool TryLayoutParallelSubreports(BandLayoutPlan plan, LayoutBand band, BandPaginationContext pagination,
+        ReportLayoutOptions options)
+    {
+        if (band.Bounds.Bottom <= pagination.ContentBottom || plan.Band.PrintOnBottom || plan.ColumnCount > 1 ||
+            band.Components.Count < 2 || band.Components.Any(c => !c.IsVisible ||
+                c.Content is not SubreportLayoutContent { DataPageHeight: > 0 } ||
+                Math.Abs(c.Bounds.Top - band.Bounds.Top) > .000001)) return false;
+        var columns = band.Components.OrderBy(c => c.Bounds.Left).ToArray();
+        for (int i = 1; i < columns.Length; i++)
+            if (columns[i - 1].Bounds.Right > columns[i].Bounds.Left + .000001) return false;
+
+        var children = columns.SelectMany(c => c.GetChildren()).OrderBy(c => c.Bounds.Top).ToArray();
+        if (children.Length == 0 || children[0].Bounds.Top < 0) return false;
+        var fresh = pagination.ContentBottom - pagination.ContentTop;
+        var remaining = pagination.ContentBottom - pagination.CursorY;
+        var slices = new List<(double Start, double End, bool NewPage)>();
+        double start = 0, end = 0;
+        bool newPage = false;
+        // 重叠的单元格和同一行的元素形成不可拆分的区间。任何区间高于整页时沿用原有布局策略。
+        for (int index = 0; index < children.Length;)
+        {
+            options.RuntimeCancellationToken.ThrowIfCancellationRequested();
+            double top = children[index].Bounds.Top;
+            double bottom = children[index++].Bounds.Bottom;
+            while (index < children.Length && children[index].Bounds.Top < bottom - .000001)
+                bottom = Math.Max(bottom, children[index++].Bounds.Bottom);
+            if (bottom - start > remaining + .000001)
+            {
+                if (end > start) slices.Add((start, end, newPage));
+                remaining = fresh;
+                start = top;
+                newPage = true;
+                if (bottom - top > fresh + .000001) return false;
+            }
+            end = Math.Max(end, bottom);
+        }
+        if (end > start) slices.Add((start, end, newPage));
+        if (slices.Count < 2) return false;
+        foreach (var part in slices)
+        {
+            if (part.NewPage) pagination.BeginNewPage(_componentLayoutFactory, options);
+            double height = part.End - part.Start;
+            var segment = new LayoutBand
+            {
+                SourceName = band.SourceName, Kind = band.Kind,
+                Bounds = new LayoutRectangle(pagination.ContentLeft, pagination.CursorY, pagination.ContentWidth, height),
+            };
+            foreach (var column in columns)
+            {
+                var source = (SubreportLayoutContent)column.Content!;
+                var items = source.ExpandedComponents.Where(c => c.Bounds.Top >= part.Start - .000001 && c.Bounds.Top < part.End - .000001)
+                    .Select(c => c.CopyAt(c.Bounds with { Top = c.Bounds.Top - part.Start })).ToList();
+                if (items.Count == 0) continue;
+                var bounds = column.Bounds with
+                {
+                    Left = pagination.ContentLeft + column.Bounds.Left - band.Bounds.Left, Top = pagination.CursorY,
+                    Height = items.Max(c => c.Bounds.Bottom),
+                };
+                segment.Components.Add(column.CopyAt(bounds, new SubreportLayoutContent
+                {
+                    TemplateReference = source.TemplateReference, DataSourceName = source.DataSourceName,
+                    ExpandedComponents = items, DataPageHeight = bounds.Height,
+                }));
+            }
+            pagination.AddBand(plan.Band, segment, plan);
+            pagination.AdvanceColumnRow(height, true);
+        }
+        if (plan.DataRow is not null) pagination.AddPageDataRow(plan.DataRow);
+        return true;
+    }
+
     /// <summary>识别本行唯一的可见内部数据页。多个并排的子页及静态片段沿用各自的设计位置。</summary>
     /// <param name="components">本行已经展开并完成可见性求值的组件。</param>
     /// <returns>符合条件的子报表下标，没有唯一候选时返回负数。</returns>
@@ -78,8 +150,9 @@ public sealed partial class ReportLayoutEngine
     /// <param name="subreport">解析得到的内部页面视图。</param>
     /// <param name="options">当前执行的求值、取消和样式选项。</param>
     /// <param name="depth">进入目标页后的子报表层数，调用前已检查深度限制。</param>
+    /// <param name="printOnParent">是否使用当前父行和字典关系限制目标页的根数据带。</param>
     /// <returns>相对组件原点定位的子项及其全部行占用的毫米高度，含最后一行的底部留白。</returns>
-    internal static (List<LayoutComponent> Components, double Height) LayoutSubreportPage(ReportDocument subreport, ReportLayoutOptions options, int depth)
+    internal static (List<LayoutComponent> Components, double Height) LayoutSubreportPage(ReportDocument subreport, ReportLayoutOptions options, int depth, bool printOnParent)
     {
         var source = subreport.Pages[0];
         var page = new ReportPage
@@ -87,9 +160,12 @@ public sealed partial class ReportLayoutEngine
             Name = source.Name,
             Bands = source.Bands,
             TitleBeforeHeader = source.TitleBeforeHeader,
+            PrintOnPreviousPage = source.PrintOnPreviousPage,
             Settings = new PageSettings
             {
                 Width = source.Settings.Width - source.Settings.LeftMargin - source.Settings.RightMargin,
+                ColumnCount = source.Settings.ColumnCount, ColumnWidth = source.Settings.ColumnWidth,
+                ColumnPositions = source.Settings.ColumnPositions,
                 Height = 0, UnlimitedHeight = true,
                 LeftMargin = 0, RightMargin = 0, TopMargin = 0, BottomMargin = 0,
             },
@@ -97,12 +173,22 @@ public sealed partial class ReportLayoutEngine
         var context = options.ExecutionContext;
         int previousDepth = options.SubreportDepth;
         var previousFooter = context.FooterRows;
+        // 内页共享报表字典，但每次展开的统计范围只属于该内页。预测量和并排栏之间不能累加两次。
+        var totals = subreport.Totals.Where(total => string.IsNullOrEmpty(total.EvaluatorBandName) ||
+            page.Bands.Any(band => string.Equals(band.Name, total.EvaluatorBandName, StringComparison.OrdinalIgnoreCase))).ToArray();
+        var outerTotals = totals.Length == 0 ? null : context.TotalValues.ToArray();
         try
         {
             options.SubreportDepth = depth;
             context.FooterRows = null;
             var layout = new ReportLayoutDocument();
-            new ReportLayoutEngine().LayoutPage(PageBandSelection.VisiblePage(page, options), layout, options, subreport.DataRelations, null, null);
+            (string Source, ReportDataRow Row)? parent = printOnParent && context.CurrentRow is { } row &&
+                context.CurrentDataSourceName is { Length: > 0 } name ? (name, row) : null;
+            var tracker = outerTotals is null ? null : new ReportTotalTracker(totals, context);
+            if (outerTotals is not null)
+                foreach (var (totalName, value) in outerTotals)
+                    if (!context.TotalValues.ContainsKey(totalName)) context.SetTotalValue(totalName, value);
+            new ReportLayoutEngine().LayoutPage(PageBandSelection.VisiblePage(page, options), layout, options, subreport, null, tracker, parentScope: parent);
             List<LayoutComponent> components = [];
             double top = 0;
             foreach (var part in layout.Pages)
@@ -121,6 +207,11 @@ public sealed partial class ReportLayoutEngine
         {
             options.SubreportDepth = previousDepth;
             context.FooterRows = previousFooter;
+            if (outerTotals is not null)
+            {
+                context.ClearTotals();
+                foreach (var (name, value) in outerTotals) context.SetTotalValue(name, value);
+            }
         }
     }
 }

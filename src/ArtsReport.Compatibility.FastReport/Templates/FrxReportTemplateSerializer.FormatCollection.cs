@@ -30,6 +30,15 @@ public sealed partial class FrxReportTemplateSerializer
             return new ReportExpressionFormat { NumberFormat = ReadNumberFormat(normalized), ValueFormat = ReadValueFormat(normalized) };
         }).ToList() ?? [];
 
+    /// <summary>富文本使用一个有序集合表示全部插值位置。兼容单个 Format 属性和原生 Formats 节点。</summary>
+    /// <param name="element">原始 RichObject 节点。</param>
+    /// <returns>未指定显示格式时返回空集合，保留显式声明的通用格式占位。</returns>
+    private static List<ReportExpressionFormat> ReadRichTextFormats(XElement element)
+    {
+        if (element.Attribute("Format") is null && element.Element("Formats")?.Elements().Any() != true) return [];
+        return [new() { NumberFormat = ReadNumberFormat(element), ValueFormat = ReadValueFormat(element) }, .. ReadAdditionalFormats(element)];
+    }
+
     /// <summary>集合结构及每个实际子项统一能力检查；非空集合、属性和嵌套节点不能静默丢失。</summary>
     private static bool HasSupportedFormatCollection(XElement element)
     {

@@ -55,21 +55,12 @@ var first = (await stock.PrepareAsync()).Pages.Single().Bands
 if (stock.AllowScriptExecution || first.Content is not TextLayoutContent { Text: "12.25" })
     throw new InvalidDataException("FRX 静态显示规则失效。");
 
-if (RuntimeFeature.IsDynamicCodeSupported)
-{
-    if (report.DatabaseProviders.RegisteredKinds.Count != 5 ||
-        !(await report.TestDataConnectionAsync("SQLiteDataConnection", "Data Source=:memory:")).Success)
-        throw new InvalidOperationException("普通应用未注册全部驱动或无法连接内存 SQLite。");
-}
-else
-{
-    if (report.DatabaseProviders.RegisteredKinds.Count != 0)
-        throw new InvalidOperationException("原生应用意外加载了内置数据库驱动。");
-    string result = await report.ExecuteDatabaseActionAsync("test", """{"provider":"sqlite"}""");
-    using var response = System.Text.Json.JsonDocument.Parse(result);
-    if (response.RootElement.GetProperty("success").GetBoolean())
-        throw new InvalidOperationException("未注册驱动时不能报告连接成功。");
-}
+if (report.DatabaseProviders.RegisteredKinds.Count != 0)
+    throw new InvalidOperationException("仅引用 Integration 不应自动注册数据库驱动。");
+string result = await report.ExecuteDatabaseActionAsync("test", """{"provider":"sqlite","connectionString":"Data Source=:memory:"}""");
+using var response = System.Text.Json.JsonDocument.Parse(result);
+if (response.RootElement.GetProperty("success").GetBoolean())
+    throw new InvalidOperationException("未注册驱动时不能报告连接成功。");
 
 await DynamicScriptChecks.VerifyAsync(missingHost);
 Console.WriteLine($"{mode} 验收通过，HTML {html.Length} 字符，PDF {pdf.Length} 字节，XLSX {workbook.Length} 字节，驱动 {report.DatabaseProviders.RegisteredKinds.Count} 种。");

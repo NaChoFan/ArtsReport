@@ -1,7 +1,7 @@
 @using ArtsReport.Export.Common
 @inject DesignerState State
 
-<div class="designer-barcode-preview @(ArtsReport.Layout.BarcodeModuleMetrics.IsMatrixKind(Barcode.Kind) ? "matrix" : "linear")" title="@_message" style="@(IsAutoQr ? "padding:0;overflow:hidden" : null)">
+<div class="designer-barcode-preview @(ArtsReport.Layout.BarcodeModuleMetrics.IsMatrixKind(Barcode.Kind) ? "matrix" : "linear")" title="@_message" style="@BarcodeStyle">
     @if (_image is not null)
     {
         <img class="barcode-symbol" alt="@Barcode.Kind" src="@_image" draggable="false" style="@QrImageStyle" />
@@ -10,7 +10,7 @@
     {
         <span class="barcode-message">@_message</span>
     }
-    @if (Barcode.ShowText)
+    @if (Barcode.ShowText && !_captionInImage)
     {
         <small>@DesignerComponentVisualBuilder.GetDisplayText(Barcode)</small>
     }
@@ -22,7 +22,12 @@
     public BarcodeObject Barcode { get; set; } = default!;
 
     private (BarcodeKind Kind, string Value, string? Expression, QrErrorCorrectionLevel Level,
-        bool Checksum, bool Trim, double Ratio, DataMatrixSymbolSize Size, int Columns, int Rows, int PdfLevel)? _previous;
+        bool Checksum, bool Trim, double Ratio, DataMatrixSymbolSize Size, int Columns, int Rows, int PdfLevel,
+        bool ShowText, bool Recalculate, bool Extended, int Angle, double Width, double Height)? _previous;
+    private bool _captionInImage;
+    private string? BarcodeStyle => Barcode.Angle % 180 is 90 or -90 && Barcode.Width > 0 && Barcode.Height > 0
+        ? FormattableString.Invariant($"position:absolute;left:50%;top:50%;width:{100*Barcode.Height/Barcode.Width}%;height:{100*Barcode.Width/Barcode.Height}%;transform:translate(-50%,-50%) rotate({Barcode.Angle % 360}deg);")
+        : Barcode.Angle % 360 != 0 ? $"transform:rotate({Barcode.Angle % 360}deg)" : IsAutoQr ? "padding:0;overflow:hidden" : null;
     private string? _image;
     private string? _message;
     private int _matrixSize;
@@ -38,10 +43,12 @@
     {
         var key = (Barcode.Kind, Barcode.Value ?? string.Empty, Barcode.Expression, Barcode.QrErrorCorrection,
             Barcode.Code39CalculateChecksum, Barcode.Code39Trim, Barcode.Code39WideBarRatio,
-            Barcode.DataMatrixSize, Barcode.Pdf417Columns, Barcode.Pdf417Rows, Barcode.Pdf417ErrorCorrection);
+            Barcode.DataMatrixSize, Barcode.Pdf417Columns, Barcode.Pdf417Rows, Barcode.Pdf417ErrorCorrection,
+            Barcode.ShowText, Barcode.RecalculateCheckDigit, Barcode.ExtendedPharmacode, Barcode.Angle, Barcode.Width, Barcode.Height);
         if (_previous == key) return;
         _previous = key;
         _image = null;
+        _captionInImage = false;
         if (!string.IsNullOrWhiteSpace(Barcode.Expression))
         {
             _message = "动态条码，按 F5 预览";
@@ -53,6 +60,13 @@
         if (value.Length > 4096)
         {
             _message = "长条码，按 F5 预览";
+            return;
+        }
+        if (State.EncodeBrowserBarcode(Barcode, value) is { } encoded)
+        {
+            _image = encoded;
+            _message = null;
+            _captionInImage = true;
             return;
         }
         var content = State.GetStaticQrPreview(Barcode) ?? ReportPrimitiveContentFactory.CreateBarcode(Barcode, value);

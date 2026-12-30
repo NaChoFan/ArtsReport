@@ -25,7 +25,11 @@ public static partial class DesignerExpressionReferences
     {
         if (!ReportFieldReference.CanQualifySource(source.Name) ||
             fieldName is null && !ReportFieldReference.CanQualifySource(newName)) return;
-        ReportFieldExpressionRewriter.Rewrite(report, (expression, _) =>
+        ReportFieldExpressionRewriter.Rewrite(report, (expression, _) => Rename(expression));
+        DesignerState.RenameChartFilters(report, Rename);
+
+        // 主从筛选同时引用两个源，改名时只处理限定引用，运行时不能将其改成当前行语法。
+        string Rename(string expression) =>
             !expression.Contains(source.Name + ".", StringComparison.OrdinalIgnoreCase) ? expression :
             ReportTextExpressionParser.RewriteCode(expression, code => QualifiedField.Replace(code, match =>
             {
@@ -34,7 +38,7 @@ public static partial class DesignerExpressionReferences
                 string path = field[(source.Name.Length + 1)..];
                 if (fieldName is null) return $"[{newName}.{path}]";
                 return path.Equals(fieldName, StringComparison.OrdinalIgnoreCase) ? $"[{source.Name}.{newName}]" : match.Value;
-            })));
+            }));
     }
 
     /// <summary>仅在单行试算与行源提示的临时副本中复用当前行语法。保留其他表、注释和字符串，不回写模板。</summary>

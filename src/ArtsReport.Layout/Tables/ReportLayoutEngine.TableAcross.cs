@@ -4,7 +4,7 @@ namespace ArtsReport.Layout;
 
 public sealed partial class ReportLayoutEngine
 {
-    /// <summary>普通宽表先右后下：先决定同一纵向原子片段，再依次输出其全部横向面板，不事后重排已绑定页码的页面。</summary>
+    /// <summary>宽表与图片矩阵先决定纵向原子片段，再依次输出其全部横向面板，不事后重排已绑定页码的页面。</summary>
     private bool LayoutTableAcrossThenDown(
         (BandLayoutPlan Plan, LayoutBand Band, LayoutComponent Source, IReadOnlyList<TableLayoutContent> Panels) request,
         BandPaginationContext pagination, ReportLayoutOptions options)
@@ -53,6 +53,7 @@ public sealed partial class ReportLayoutEngine
                 selected.AddRange(Enumerable.Range(rowIndex, end - rowIndex + 1)); used += height; rowIndex = end + 1;
             }
             if (selected.Count == (firstVertical ? 0 : headerCount)) throw new ReportLayoutException("宽Table分页未能放置明细，已停止以避免无限换页。");
+            double rowTop = pagination.CursorY + tableTop;
             for (int panelIndex = 0; panelIndex < panels.Count; panelIndex++)
             {
                 options.RuntimeCancellationToken.ThrowIfCancellationRequested();
@@ -63,9 +64,17 @@ public sealed partial class ReportLayoutEngine
                         .Concat(slicer.Slice(partStart, rowIndex)).ToList()
                     : selected.Select(index => CloneHorizontalTableRow(panel.Rows[index], options.RuntimeCancellationToken)).ToList();
                 double left = panelIndex == 0 ? source.Bounds.Left : pagination.ContentLeft;
-                var component = CloneTableComponent(prepared[panelIndex].Source, left, pagination.CursorY + tableTop, rows, used);
+                // 矩阵同一条横向纸带的第一行保持齐平。前页的报表标题不重印，仍保留它占用的高度。
+                double top = table.IsMatrix ? Math.Max(rowTop, pagination.CursorY) : pagination.CursorY + tableTop;
+                var component = CloneTableComponent(prepared[panelIndex].Source, left, top, rows, used);
                 var band = new LayoutBand { SourceName = sourceBand.SourceName, Kind = sourceBand.Kind,
-                    Bounds = sourceBand.Bounds with { Top = pagination.CursorY, Height = tableTop + used }, Components = [component] };
+                    Bounds = sourceBand.Bounds with { Top = pagination.CursorY, Height = top - pagination.CursorY + used }, Components = [component] };
+                // 前置标题归属首个片段。若分页器已提前换页，按当前正文起点平移，不能复用上一页的绝对纵坐标。
+                if (firstVertical && panelIndex == 0 && sourceBand.Components.Count > 1)
+                {
+                    foreach (var title in sourceBand.Components.Where(item => item != source))
+                        band.Components.Add(title.CopyAt(title.Bounds with { Top = pagination.CursorY + title.Bounds.Top - sourceBand.Bounds.Top }));
+                }
                 pagination.AddBand(plan.Band, band, plan); pagination.CursorY += band.Bounds.Height;
                 if (plan.Band.Kind == ReportBandKind.Data && plan.DataRow is not null) pagination.AddPageDataRow(plan.DataRow);
                 emitted = true;

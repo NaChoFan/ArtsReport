@@ -1,3 +1,5 @@
+using ArtsReport.Core;
+
 namespace ArtsReport.Layout;
 
 /// <summary>表示从 RTF 提取的连续字符样式片段。</summary>
@@ -19,6 +21,8 @@ public sealed class RichTextLayoutRun
     public string? Foreground { get; set; }
     /// <summary>获取或设置字符底色，格式为#RRGGBB；空值表示不覆盖组件底色，不是段落/整格填充。</summary>
     public string? Background { get; set; }
+    /// <summary>获取或设置 RTF 段落声明的对齐方式。未声明段落样式的内联片段沿用宿主原有布局。</summary>
+    public TextHorizontalAlignment? ParagraphAlignment { get; set; }
 
     /// <summary>复制字符样式并替换文字，分行、分页和导出共用同一复制规则，不修改源片段。</summary>
     /// <param name="text">副本的新文字。</param>
@@ -27,6 +31,7 @@ public sealed class RichTextLayoutRun
     {
         ArgumentNullException.ThrowIfNull(text);
         return new() { Text = text, FontFamily = FontFamily, FontSize = FontSize,
-            Bold = Bold, Italic = Italic, Underline = Underline, Foreground = Foreground, Background = Background };
+            Bold = Bold, Italic = Italic, Underline = Underline, Foreground = Foreground, Background = Background,
+            ParagraphAlignment = ParagraphAlignment };
     }
 }

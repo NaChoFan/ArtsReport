@@ -6,6 +6,7 @@ namespace ArtsReport.Data.Database;
 /// <summary>为数据库代理的请求和五种响应提供静态元数据，供禁用反射序列化的宿主使用。</summary>
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(DatabaseProxyRequest))]
+[JsonSerializable(typeof(DatabaseProxyResponse<IReadOnlyList<DatabaseProviderInfo>>), TypeInfoPropertyName = "ProvidersResponse")]
 [JsonSerializable(typeof(DatabaseProxyResponse<DatabaseConnectionTestResult>), TypeInfoPropertyName = "ConnectionTestResponse")]
 [JsonSerializable(typeof(DatabaseProxyResponse<IReadOnlyList<DatabaseTableInfo>>), TypeInfoPropertyName = "TablesResponse")]
 [JsonSerializable(typeof(DatabaseProxyResponse<DatabaseColumnsResponse>), TypeInfoPropertyName = "ColumnsResponse")]

@@ -17,8 +17,23 @@ internal sealed class BandLayoutPlan
     /// </summary>
     public ReportDataRow? DataRow { get; set; }
 
-    /// <summary>获取或设置子带或分组带继承记录的实际数据带；只用于本次计划归属，不修改共享模板带的数据源名。</summary>
+    /// <summary>记录经过筛选、排序后的组内序号和本次数据带绝对序号，跨页与分栏不改变编号。</summary>
+    internal (int Group, int Absolute) RowNumbers { get; set; }
+
+    /// <summary>当前组结束后确认的原生双遍组头变量及其行数，不改报表定义和组尾累计器。</summary>
+    internal (string Name, int Count)? HeaderCount { get; set; }
+
+    /// <summary>没有绑定父行的虚拟带按次复用同一组独立数据明细。分页器逐次展开，避免预建行数乘以明细数的对象。</summary>
+    internal IReadOnlyList<BandLayoutPlan>? VirtualDetails { get; set; }
+
+    /// <summary>当前层级记录在所属栏位内的额外横向偏移，单位为毫米。模板和原数据行保持不变。</summary>
+    internal double HierarchyIndent { get; init; }
+
+    /// <summary>获取或设置子带或分组带继承上下文的根带。标题子带无数据行，仍保留标题归属。</summary>
     public ReportBand? RowOwnerBand { get; set; }
+
+    /// <summary>判断当前计划是否属于只排一次的标题区域，使嵌套子带随标题一起切换与页眉的先后顺序。</summary>
+    internal bool IsTitlePlan => (RowOwnerBand ?? Band).Kind == ReportBandKind.ReportTitle;
 
     /// <summary>获取记录所属的数据源名；虚拟父带的空源也原样继承，不能回退到继承带的另一数据源。</summary>
     public string? EffectiveDataSourceName => RowOwnerBand is null ? Band.DataSourceName : RowOwnerBand.DataSourceName;
@@ -48,6 +63,9 @@ internal sealed class BandLayoutPlan
 
     /// <summary>获取或设置模板声明的单栏宽度；0 表示自动均分。</summary>
     public double ColumnWidth { get; set; }
+
+    /// <summary>获取或设置页面各栏相对正文左边界的毫米偏移。数据带独立分栏时沿用默认的等距位置。</summary>
+    public IReadOnlyList<double>? ColumnPositions { get; set; }
 
     /// <summary>获取或设置当前 DataBand 的分栏填充方向。</summary>
     public DataBandColumnLayout ColumnLayout { get; set; }

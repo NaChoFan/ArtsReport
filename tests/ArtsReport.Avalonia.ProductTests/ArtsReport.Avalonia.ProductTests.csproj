@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <ApplicationManifest>../../src/ArtsReport.Desktop/app.manifest</ApplicationManifest>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <PublishAot Condition="'$(ArtsReportTestAot)' == 'true'">true</PublishAot>
+    <RuntimeFrameworkVersion Condition="'$(PublishAot)' == 'true' and '$(RuntimeFrameworkVersion)' == ''">8.0.34</RuntimeFrameworkVersion>
+    <DefineConstants Condition="'$(PublishAot)' == 'true'">$(DefineConstants);EXPECT_NATIVE_AOT</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/ArtsReport.Avalonia/ArtsReport.Avalonia.csproj" />
+    <PackageReference Include="Avalonia.Headless" Version="12.0.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.0.1" />
+  </ItemGroup>
+</Project>

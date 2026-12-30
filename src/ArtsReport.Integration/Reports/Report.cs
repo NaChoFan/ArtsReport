@@ -24,7 +24,6 @@ public partial class Report : IDisposable, IReportScriptHost
     private readonly ReportDataResolveOptions _data = new();
     private readonly List<Assembly> _assemblies = [];
     private readonly IPrintService _printing;
-    private readonly string _temporaryDirectory = Path.Combine(Path.GetTempPath(), "ArtsReport", Guid.NewGuid().ToString("N"));
     private ReportDocument? _document;
     // 原始格式与保存目标可以不同，尤其是从字符串或流打开后再进入设计器。
     private bool _loadedFromFrx;
@@ -39,6 +38,13 @@ public partial class Report : IDisposable, IReportScriptHost
     }
     /// <summary>窗口适配器；无 UI 宿主也可加载、渲染和打印。</summary>
     public IReportWindowService? Windows { get; set; }
+
+    /// <summary>本实例后续取数的绑定策略，默认保护汇总列。切换后需重新准备，已生成的页面不变。</summary>
+    public ReportBindingMode BindingMode
+    {
+        get { ThrowIfDisposed(); return _data.BindingMode; }
+        set { ThrowIfDisposed(); _data.BindingMode = value; }
+    }
     /// <summary>当前模板，尚未加载时明确失败。</summary>
     public ReportDocument Document => _document ?? throw new InvalidOperationException("请先加载模板。");
 
@@ -112,6 +118,20 @@ public partial class Report : IDisposable, IReportScriptHost
         ThrowIfDisposed(); ArgumentException.ThrowIfNullOrWhiteSpace(name); ArgumentNullException.ThrowIfNull(json);
         _data.InlineJsonSources[name] = json; _data.ObjectSources.Remove(name); RetireTableBinding(name);
     }
+
+    /// <summary>替换指定表在下一次准备时必须提供的直接输入列，保留其他列的默认校验策略。</summary>
+    /// <param name="sourceName">模板中已启用的数据源内部名称。</param>
+    /// <param name="fieldNames">字段内部名。空列表撤销该表的额外要求，显式空值仍视为已传列。</param>
+    public void SetRequiredFields(string sourceName, params string[] fieldNames)
+    {
+        ThrowIfDisposed();
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceName);
+        ArgumentNullException.ThrowIfNull(fieldNames);
+        foreach (string name in fieldNames) ArgumentException.ThrowIfNullOrWhiteSpace(name, nameof(fieldNames));
+        if (fieldNames.Length == 0) _data.RequiredFields.Remove(sourceName);
+        else _data.RequiredFields[sourceName] = fieldNames.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
     /// <summary>登记可信业务程序集供宿主脚本引用。</summary>
     public void RegisterAssembly(Assembly assembly)
     { ThrowIfDisposed(); ArgumentNullException.ThrowIfNull(assembly); if (!_assemblies.Contains(assembly)) _assemblies.Add(assembly); }
@@ -122,7 +142,9 @@ public partial class Report : IDisposable, IReportScriptHost
     /// <summary>执行宿主明确提供的可信 C#，不自动执行模板脚本；程序集引用不是安全沙箱。</summary>
     /// <exception cref="PlatformNotSupportedException">当前运行时需要独立 ScriptHost，但未随应用部署或无法启动。</exception>
     public Task<object?> ExecuteScriptAsync(string script, CancellationToken cancellationToken = default) =>
-        RuntimeFeature.IsDynamicCodeSupported
+        !CSharpReportScriptEngine.IsIncluded
+            ? Task.FromException<object?>(new PlatformNotSupportedException(CSharpReportScriptEngine.DynamicScriptUnavailable))
+            : RuntimeFeature.IsDynamicCodeSupported
             ? ExecuteLocalScriptAsync(script, cancellationToken)
             : ExecuteRemoteScriptAsync(script, cancellationToken);
 
@@ -153,11 +175,13 @@ public partial class Report : IDisposable, IReportScriptHost
         ReportParameterBag runtimeParameters = CreateParameters();
         ReportDataResolveOptions data = new()
         {
+            BindingMode = _data.BindingMode,
             Parameters = runtimeParameters,
             ObjectSources = _data.ObjectSources,
             InlineJsonSources = _data.InlineJsonSources,
             CreateDbConnection = BuildRuntimeDbConnectionFactory(Document, runtimeParameters),
         };
+        foreach (var pair in _data.RequiredFields) data.RequiredFields.Add(pair.Key, pair.Value);
         ReportExecutionContext context = await new ReportDataService().ResolveAsync(Document, data, cancellationToken).ConfigureAwait(false);
         BindScriptContext(context);
         BasicReportExpressionEvaluator evaluator = new();
@@ -179,6 +203,7 @@ public partial class Report : IDisposable, IReportScriptHost
             ResolveDisplayValue = images?.Bind(owner, context, ResolveRowPicture, cancellationToken)
                 ?? (nativeRules ? NativeDisplayRules.Create(owner, cancellationToken) : null),
             ResolveRowAppearance = appearance,
+            ResolveRightToLeft = nativeRules ? NativeRowDirectionRules.Create(owner, cancellationToken) : null,
             PageChildVisibility = bandRules?.Visibility,
             RecordBreakIntervals = bandRules?.PageSizes,
             EvaluateExpression = (expression, execution) => nativeRules
@@ -247,26 +272,31 @@ public partial class Report : IDisposable, IReportScriptHost
         int offset = bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? Encoding.UTF8.Preamble.Length : 0;
         return Encoding.UTF8.GetString(bytes, offset, bytes.Length - offset);
     }
+    /// <summary>当前模板的默认队列名，须在加载模板后设置。空白表示使用系统默认队列，不改变系统设置或之前已准备的批次。</summary>
+    public string? DefaultPrinterName
+    {
+        get => Document.DefaultPrinterName;
+        set => Document.DefaultPrinterName = value;
+    }
+
     /// <summary>枚举系统打印机，不据此推断在线状态。</summary>
     public Task<IReadOnlyList<PrinterInfo>> GetPrintersAsync(CancellationToken cancellationToken = default)
     { ThrowIfDisposed(); return _printing.GetPrintersAsync(cancellationToken); }
-    /// <summary>直接渲染 PDF 并提交打印，无 WebView；返回后端真实结果。</summary>
+    /// <summary>无需选机对话框，准备当前报表并将分页布局提交给打印服务。</summary>
+    /// <param name="options">本次的 PrinterName 优先，留空时依次使用模板默认打印机和系统默认队列。</param>
+    /// <param name="cancellationToken">准备或提交前可取消，已发送的作业不能保证撤回。</param>
+    /// <returns>实际打印服务回执，不表示已经出纸。</returns>
     public async Task<PrintResult> PrintAsync(PrintOptions? options = null, CancellationToken cancellationToken = default)
     {
-        // 仅准备一次后委托标准准备打印，PDF信息/作业名必须属于同一快照，不能重读已被Finish事件修改的模板。
+        // 仅准备一次后委托标准准备打印，打印布局和作业名必须属于同一快照，不能重读已被Finish事件修改的模板。
         await PrepareAsync(cancellationToken).ConfigureAwait(false);
         return await PrintPreparedAsync(options, cancellationToken).ConfigureAwait(false);
     }
-    private async Task<PrintResult> SubmitPdfAsync(byte[] content, string name, PrintOptions? options, CancellationToken cancellationToken)
-    {
-        Directory.CreateDirectory(_temporaryDirectory);
-        string path = Path.Combine(_temporaryDirectory, $"{Guid.NewGuid():N}.pdf");
-        await File.WriteAllBytesAsync(path, content, cancellationToken).ConfigureAwait(false);
-        return await _printing.PrintAsync(new PrintJob { Name = name, FilePath = path, Options = options ?? new() }, cancellationToken).ConfigureAwait(false);
-    }
     /// <summary>在 UI 线程调用，显示宿主原生预览。</summary>
     public Task ShowAsync(CancellationToken cancellationToken = default) { ThrowIfDisposed(); return RequireWindows().ShowAsync(this, cancellationToken); }
-    /// <summary>在 UI 线程调用，显示现有 WebView 设计器。</summary>
+    /// <summary>在 UI 线程打开设计器。已注册整表覆盖全部启用源时，F5 默认使用打开窗口时的临时快照。</summary>
+    /// <remarks>仅传入允许设计人员查看的数据。可调用 <see cref="ClearDesignerPreviewData"/> 只传字段，
+    /// 或调用 <see cref="SetDesignerPreviewDataAsync"/> 改用脱敏样本。运行参数和样本行不会随模板保存。</remarks>
     public Task DesignAsync(CancellationToken cancellationToken = default) { ThrowIfDisposed(); return RequireWindows().DesignAsync(this, cancellationToken); }
     /// <summary>简写预览入口，返回任务，调用方应 await。</summary>
     public Task Show(CancellationToken cancellationToken = default) => ShowAsync(cancellationToken);
@@ -284,8 +314,10 @@ public partial class Report : IDisposable, IReportScriptHost
         CommitDocument(document,transition);
         _loadedFromFrx = format == TemplateFormat.Frx;
         ResetDesignerPreviewData(false);
+        _suppressTablePreview = false;
         _templateFilePath=null;
         _createDesignerFile=null;
+        _createOnSave = false;
     }
     private void CommitDocument(ReportDocument document,GraphLoadTransition transition)
     {
@@ -307,9 +339,9 @@ public partial class Report : IDisposable, IReportScriptHost
     private FpxReportInfo CaptureDocumentInfo() => _document is { } document ? new()
     {
         Name = document.Name, Author = document.Author, Description = document.Description,
-        Keywords = document.Keywords, Creator = document.Creator,
+        Keywords = document.Keywords, Creator = document.Creator, DefaultPrinterName = document.DefaultPrinterName,
     } : new();
-    /// <summary>普通/准备导出及打印共用信息映射；CreatorVersion和不透明日期不冒充应用名/PDF时间戳。</summary>
+    /// <summary>普通导出和准备导出共用信息映射；CreatorVersion和不透明日期不冒充应用名/PDF时间戳。</summary>
     private static RenderContext CreateRenderContext(ReportLayoutDocument layout, RenderFormat format, FpxReportInfo info, object? options = null) => new()
     {
         LayoutDocument = layout, Format = format, Title = info.Name, Author = info.Author,
@@ -318,7 +350,7 @@ public partial class Report : IDisposable, IReportScriptHost
     private Task<RenderResult> RenderLayoutAsync(ReportLayoutDocument layout, RenderFormat format, CancellationToken token, FpxReportInfo? info = null) =>
         RenderLayoutAsync(CreateRenderContext(layout, format, info ?? (ReferenceEquals(layout, _prepared) ? _preparedInfo : CaptureDocumentInfo())), token);
     private static Task<RenderResult> RenderLayoutAsync(RenderContext context, CancellationToken token) => ReportRenderServiceFactory.CreateDefault().RenderAsync(context, token);
-    /// <summary>关闭实例并请求取消活动准备；业务绑定等读取退出后释放，不强杀宿主读取。外部阅读器占用的打印文件留给系统临时目录清理。</summary>
+    /// <summary>关闭实例并请求取消活动准备；业务绑定等读取退出后释放，不强杀宿主读取。</summary>
     public void Dispose()
     {
         lock (_preparationGate)
@@ -332,9 +364,5 @@ public partial class Report : IDisposable, IReportScriptHost
         }
         CancelCurrentPreparation();
         _standaloneScript?.Dispose();
-        if (!Directory.Exists(_temporaryDirectory)) return;
-        try { Directory.Delete(_temporaryDirectory, true); }
-        catch (IOException) { /* Shell 阅读器可能仍持有文件。 */ }
-        catch (UnauthorizedAccessException) { /* 不让外部文件占用覆盖关闭结果。 */ }
     }
 }

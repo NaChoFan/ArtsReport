@@ -232,6 +232,10 @@ public sealed class DesignerScriptEditorTests
         Assert.Contains("数据与连接", dialogHtml);
         Assert.Contains("全局样式", dialogHtml);
         Assert.Contains("报表名称", dialogHtml);
+        Assert.DoesNotContain("Greenplum 查询构造器", dialogHtml);
+        Assert.Contains("默认打印机", dialogHtml);
+        Assert.Contains("留空使用系统默认打印机", dialogHtml);
+        Assert.Contains("本次指定的打印机优先", dialogHtml);
         Assert.Same(activePage, state.SelectedPage);
 
         // 从结构树手动选中报表根节点时，画布也应给出清晰返回引导而非空白灰屏。
@@ -239,6 +243,37 @@ public sealed class DesignerScriptEditorTests
         string emptyCanvasHtml = await RenderAsync<ReportCanvas>(state);
         Assert.Contains("canvas-report-selected-hint", emptyCanvasHtml);
         Assert.Contains("返回画布（Page1）", emptyCanvasHtml);
+    }
+
+    /// <summary>报表默认队列可独立编辑、撤销、重做，也能在重新打开模板后清空。全程无需打印设备。</summary>
+    /// <param name="fileName">由设计器保存与重新打开的模板文件名，决定读写格式。</param>
+    [Theory]
+    [InlineData("票据.artsreport.json")]
+    [InlineData("票据.xml")]
+    [InlineData("票据.frx")]
+    public async Task ReportPrinterSettingSurvivesHistoryAndCanBeClearedAfterReopening(string fileName)
+    {
+        const string printer = @"\\office\财务 A&B";
+        DesignerState state = new();
+        state.UpdateDefaultPrinterName($"  {printer}  ");
+        state.UpdateDefaultPrinterName(printer);
+        Assert.True(state.HasUnsavedChanges);
+        Assert.Equal(printer, state.Report.DefaultPrinterName);
+        await state.UndoAsync();
+        Assert.Null(state.Report.DefaultPrinterName);
+        await state.RedoAsync();
+        Assert.Equal(printer, state.Report.DefaultPrinterName);
+
+        DesignerState reopened = new();
+        await reopened.OpenTemplateAsync(await state.SaveTemplateAsync(fileName), fileName);
+        Assert.Null(reopened.ErrorMessage);
+        Assert.Equal(printer, reopened.Report.DefaultPrinterName);
+        Assert.Contains($"value=\"{printer}\"", await RenderAsync<ReportSettingsDialog>(reopened));
+        reopened.UpdateDefaultPrinterName("   ");
+        Assert.Null(reopened.Report.DefaultPrinterName);
+        await state.OpenTemplateAsync(await reopened.SaveTemplateAsync(fileName), fileName);
+        Assert.Null(state.ErrorMessage);
+        Assert.Null(state.Report.DefaultPrinterName);
     }
 
     /// <summary>脚本代码模板改为向导弹窗：工具栏不再平铺神秘按钮，向导提供清晰场景卡片、目标复选框选择与实时 C# 源码预览。</summary>
@@ -286,6 +321,26 @@ public sealed class DesignerScriptEditorTests
         CheckBoxObject box2 = Assert.IsType<CheckBoxObject>(state.Report.Pages[0].Bands[0].Components[1]);
         Assert.Equal("CheckSex_BeforePrint", DesignerState.GetComponentScriptEventCode(box1, "BeforePrint"));
         Assert.Equal("CheckSex_BeforePrint", DesignerState.GetComponentScriptEventCode(box2, "BeforePrint"));
+    }
+
+    /// <summary>设置类问题提供编辑入口，画布问题提供直接定位和可操作的中文修正建议。</summary>
+    /// <returns>使用生产设计器静态渲染检查校验列表的任务。</returns>
+    [Fact]
+    public async Task ValidationPanelOffersBothCanvasAndSettingsActions()
+    {
+        DesignerState state = new();
+        state.NewBlankReport();
+        state.Report.DataSources.Add(new ReportDataSource { Name = "Sales/Items", ConnectionName = "MissingConnection" });
+        state.Report.Pages[0].Bands.Single(item => item.Kind == ReportBandKind.Data).DataSourceName = "MissingTable";
+        state.ValidateReport();
+        string html = await RenderAsync<DesignerShell>(state);
+        Assert.Contains("错误 · 打开设置", html);
+        Assert.Contains("错误 · 定位", html);
+        Assert.Contains("为此数据源选择已有连接", html);
+        Assert.Contains("在报表带属性中重新选择数据源", html);
+        Assert.Contains("数据源/Sales/Items", html);
+        state.NewBlankReport();
+        Assert.Empty(state.ValidationIssues);
     }
 
     private static async Task<string> RenderAsync<TComponent>(DesignerState state) where TComponent : IComponent

@@ -14,20 +14,22 @@ namespace ArtsReport.Tests.Designer;
 /// <summary>验证经典专业工作区的真实渲染结构及新外观命令的撤销边界。</summary>
 public sealed class ClassicDesignerTests
 {
-    /// <summary>跨页签常驻的命令只保留设计工作所需的校验、预览和临时数据入口，文件工具仍可下载模板。</summary>
+    /// <summary>首页常驻校验和 F5 预览，移除手动设置预览数据的入口和弹窗，文件工具仍可下载模板。</summary>
     /// <returns>渲染真实设计器并检查功能区、对话框及隐藏元素的任务。</returns>
     [Fact]
-    public async Task DesignerCommandsExcludeBusinessOutputAndMountDataOnlyOnDemand()
+    public async Task DesignerCommandsExcludeBusinessOutputAndManualPreviewData()
     {
         using var services = new ServiceCollection().AddLogging().AddSingleton(new DesignerState()).AddSingleton<IJSRuntime, NoOpJavaScript>().BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
         string html = await renderer.Dispatcher.InvokeAsync(async () =>
             WebUtility.HtmlDecode((await renderer.RenderComponentAsync<DesignerShell>(ParameterView.Empty)).ToHtmlString()));
-        foreach (string command in new[] { "validate", "preview", "preview-data" })
+        foreach (string command in new[] { "validate", "preview" })
             Assert.Contains($"data-designer-command=\"{command}\"", html);
+        Assert.DoesNotContain("data-designer-command=\"preview-data\"", html);
         Assert.Contains("aria-keyshortcuts=\"F5\"", html);
-        Assert.Contains("aria-label=\"预览数据设置\"", html);
         Assert.Contains("下载模板副本", html);
+        Assert.DoesNotContain("预览数据设置", html);
+        Assert.DoesNotContain("preview-data-dialog", html);
         Assert.DoesNotContain("预览数据 JSON", html);
         string tabs = html.Split("<nav class=\"ribbon-tabs\"")[1].Split("</nav>")[0];
         Assert.DoesNotContain("预览", tabs);

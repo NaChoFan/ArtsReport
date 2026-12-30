@@ -4,6 +4,7 @@
   </PropertyGroup>
   <!-- 无UI的报表编排由Server/Native共用，不能引用Web宿主或WASM静态资源。 -->
   <ItemGroup>
+    <InternalsVisibleTo Include="ArtsReportPrint" />
     <ProjectReference Include="..\ArtsReport.Serialization\ArtsReport.Serialization.csproj" />
     <ProjectReference Include="..\ArtsReport.Compatibility.FastReport\ArtsReport.Compatibility.FastReport.csproj" />
     <ProjectReference Include="..\ArtsReport.Rendering\ArtsReport.Rendering.csproj" />

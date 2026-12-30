@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 using ArtsReport.Core;
+using ArtsReport.Layout.Tables.ManualBuild;
 using ArtsReport.Serialization;
 
 namespace ArtsReport.Compatibility.FastReport;
@@ -21,9 +22,12 @@ public sealed partial class FrxReportTemplateSerializer
         foreach (XElement child in cell.Elements())
         {
             if (child.Name == "Highlight" || child.Name == "Formats") continue;
-            if (child.Name != "TextObject" && child.Name != "CheckBoxObject")
+            bool fieldPicture = child.Name == "PictureObject" && !string.IsNullOrWhiteSpace(GetString(child, "DataColumn"))
+                && child.Attribute("ImageLocation") is null && child.Attribute("Image") is null
+                && child.Attribute("ImageSourceExpression") is null;
+            if (child.Name != "TextObject" && child.Name != "CheckBoxObject" && child.Name != "BarcodeObject" && !fieldPicture)
             {
-                ReportUnsupported(child, options, code, "普通表格单元格仅支持内嵌文本和复选框，该子内容无法保留。");
+                ReportUnsupported(child, options, code, "普通表格单元格仅支持内嵌文本、复选框、条码和字段图片，该子内容无法保留。");
                 continue;
             }
 
@@ -33,7 +37,15 @@ public sealed partial class FrxReportTemplateSerializer
                 if (child.Name == "TextObject" && (nested.Name == "Highlight" || nested.Name == "Formats")) continue;
                 ReportUnsupported(nested, options, code, "单元格内嵌组件不支持此子内容，无法完整回写。");
             }
-            ReportComponent component = child.Name == "TextObject" ? MapText(child, options) : MapCheckBox(child);
+            ReportComponent component = child.Name.LocalName switch
+            {
+                "PictureObject" => MapPicture(child),
+                "BarcodeObject" => MapBarcode(child, options),
+                "TextObject" => MapText(child, options),
+                _ => MapCheckBox(child),
+            };
+            // 动态表格的当前行源可能与外层带不同，保留 DataColumn 中指定的表名以支持多次保存和重开。
+            if (component is PictureObject picture) picture.Source = GetString(child, "DataColumn")!.Trim().Trim('[', ']');
             // 只保留现有事件映射认识的绑定，禁止严格模式悄悄丢掉其他业务事件。
             foreach (XAttribute attribute in child.Attributes())
             {
@@ -49,10 +61,16 @@ public sealed partial class FrxReportTemplateSerializer
     /// <summary>完整官方模板暴露的未实现表格行为集中诊断；事件可保存不等于原生脚本构建已经执行。</summary>
     private static void AuditTableCapabilities(XElement table, ReportLoadOptions options)
     {
-        if (!string.IsNullOrWhiteSpace(GetString(table, "ManualBuildEvent")))
-            ReportUnsupported(table, options, "FRX_TABLE_MANUAL_BUILD_UNSUPPORTED", "原生ManualBuild动态表格构建尚未实现；会保留事件绑定，但不能把设计行列当作最终数据结果输出。");
-        if (ReadTablePageOrder(table) == ReportTablePageOrder.Wrapped)
-            ReportUnsupported(table, options, "FRX_TABLE_WRAPPED_UNSUPPORTED", "普通Table的Wrapped同页绕排尚未实现，保留声明但运行不能以其他顺序替代。");
+        string? handler = GetString(table, "ManualBuildEvent");
+        XElement? root = table.Document?.Root;
+        var plan = string.IsNullOrWhiteSpace(handler) || root is null ? null : ManualTableParser.Parse(root.Element("ScriptText")?.Value
+            ?? root.Attribute("ScriptText")?.Value, GetString(table, "Name") ?? "TableObject", handler,
+            root.Descendants("TableObject").Where(item => !string.IsNullOrWhiteSpace(GetString(item, "ManualBuildEvent")))
+                .Select(item => (GetString(item, "Name") ?? "TableObject", GetString(item, "ManualBuildEvent")!)));
+        if (!string.IsNullOrWhiteSpace(handler) && plan is null)
+            ReportUnsupported(table, options, "FRX_TABLE_MANUAL_BUILD_UNSUPPORTED", "无法将 ManualBuild 完整识别为受支持的行列构建规则，保留事件但拒绝按静态表输出。");
+        if (ReadTablePageOrder(table) == ReportTablePageOrder.Wrapped && plan?.ByColumn != true)
+            ReportUnsupported(table, options, "FRX_TABLE_WRAPPED_UNSUPPORTED", "同页绕排仅支持按列构建的动态表格，保留声明但运行不能以其他顺序替代。");
         if (GetBool(table, "PrintOnParent", false) || GetBool(table, "AdjustSpannedCellsWidth", false))
             ReportUnsupported(table, options, "FRX_TABLE_PAGINATION_OPTION_UNSUPPORTED", "普通Table的PrintOnParent或AdjustSpannedCellsWidth运行语义尚未完整支持，请保留原始模板。");
         foreach (XElement cell in table.Elements("TableRow").SelectMany(row => row.Elements("TableCell")))

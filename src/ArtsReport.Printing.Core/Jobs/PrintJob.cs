@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using ArtsReport.Layout;
+
 namespace ArtsReport.Printing.Core;
 
 /// <summary>
@@ -14,6 +17,10 @@ public sealed class PrintJob
     /// 获取或设置待打印文件路径。
     /// </summary>
     public string FilePath { get; set; } = string.Empty;
+
+    /// <summary>获取或设置已按打印用途筛选的布局。只在进程内传递，不作为打印代理的文件协议字段。</summary>
+    [JsonIgnore]
+    public ReportLayoutDocument? Layout { get; set; }
 
     /// <summary>
     /// 获取或设置待打印内容类型。

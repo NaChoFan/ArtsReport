@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -21,12 +22,19 @@ internal static class ScriptProtocolFrame
     {
         byte[] body = JsonSerializer.SerializeToUtf8Bytes(message, contract);
         ValidateLength(body.Length);
-        byte[] header = new byte[HeaderSize];
-        "ARS1"u8.CopyTo(header);
-        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(4), body.Length);
-        await pipe.WriteAsync(header, token).ConfigureAwait(false);
-        await pipe.WriteAsync(body, token).ConfigureAwait(false);
-        await pipe.FlushAsync(token).ConfigureAwait(false);
+        // 行表达式的小帧合并为一次管道写入，减少对端唤醒。整表等大帧避免再复制整段正文。
+        int length = body.Length <= 16 * 1024 ? HeaderSize + body.Length : HeaderSize;
+        byte[] packet = ArrayPool<byte>.Shared.Rent(length);
+        try
+        {
+            "ARS1"u8.CopyTo(packet);
+            BinaryPrimitives.WriteInt32LittleEndian(packet.AsSpan(4), body.Length);
+            if (length > HeaderSize) body.CopyTo(packet, HeaderSize);
+            await pipe.WriteAsync(packet.AsMemory(0, length), token).ConfigureAwait(false);
+            if (length == HeaderSize) await pipe.WriteAsync(body, token).ConfigureAwait(false);
+            await pipe.FlushAsync(token).ConfigureAwait(false);
+        }
+        finally { ArrayPool<byte>.Shared.Return(packet, clearArray: true); }
     }
 
     /// <summary>完整读取单帧后再解析内容，不接受被截断的 JSON 或版本不匹配的消息。</summary>

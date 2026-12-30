@@ -20,6 +20,9 @@ public sealed class ChartObject : ReportComponent
     /// </summary>
     public string? DataSourceName { get; set; }
 
+    /// <summary>获取或设置逐记录筛选条件。各系列在分组和汇总前，以自己的当前数据源和报表参数求值。</summary>
+    public string? FilterExpression { get; set; }
+
     /// <summary>
     /// 获取或设置分类字段或表达式。
     /// </summary>

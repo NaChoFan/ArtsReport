@@ -1,5 +1,6 @@
 using ArtsReport.Core;
 using ArtsReport.Layout;
+using ArtsReport.Rendering;
 using SkiaSharp;
 
 namespace ArtsReport.Export.Common;
@@ -21,6 +22,14 @@ public static class ChartPngEncoder
         using SKSurface surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
         SKCanvas canvas = surface.Canvas;
         canvas.Clear(SKColors.White);
+        if (BoundSeriesPlot.Create(chart, widthMm, heightMm) is { } presentation)
+        {
+            BoundPlotPainter.Draw(canvas, new SKRect(0, 0, width, height), presentation);
+            using var rendered = surface.Snapshot();
+            using var encoded = rendered.Encode(SKEncodedImageFormat.Png, 100);
+            content = encoded.ToArray();
+            return content.Length > 0;
+        }
         using SKPaint border = new() { Color = SKColor.Parse("#D0D7DE"), Style = SKPaintStyle.Stroke, StrokeWidth = 1, IsAntialias = true };
         canvas.DrawRect(.5f, .5f, width - 1, height - 1, border);
         using SKPaint title = new() { Color = SKColor.Parse("#24292F"), TextSize = Math.Clamp(height / 12f, 11, 24), IsAntialias = true, TextAlign = SKTextAlign.Center };

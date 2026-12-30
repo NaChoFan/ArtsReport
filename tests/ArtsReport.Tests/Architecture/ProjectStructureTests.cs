@@ -50,7 +50,8 @@ public sealed class ProjectStructureTests
     /// <param name="name">不含目录的 C# 文件名。</param>
     /// <returns>该文件可以保留在根目录时返回 <see langword="true"/>。</returns>
     private static bool IsRootFile(string name) =>
-        name is "Program.cs" or "App.cs" or "App.axaml.cs" or "AssemblyInfo.cs" or "GlobalUsings.cs" or "ApplicationTypeForwarders.cs"
+        name is "Program.cs" or "App.cs" or "App.axaml.cs" or "App.xaml.cs"
+            or "AssemblyInfo.cs" or "GlobalUsings.cs" or "ApplicationTypeForwarders.cs"
         || name.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase)
         || name.EndsWith(".g.i.cs", StringComparison.OrdinalIgnoreCase)
         || name.EndsWith(".generated.cs", StringComparison.OrdinalIgnoreCase);

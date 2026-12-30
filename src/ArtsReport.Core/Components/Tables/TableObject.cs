@@ -38,6 +38,9 @@ public sealed class TableObject : ReportComponent
     /// <summary>获取或设置宽表二维页序，默认与原生一致为先右后下。</summary>
     public ReportTablePageOrder PageOrder { get; set; }
 
+    /// <summary>获取或设置动态宽表在同一页内折行排印时相邻面板的纵向间距，单位为毫米，必须为有限非负数。</summary>
+    public double WrappedGap { get; set; }
+
     /// <summary>获取或设置固定表头行数；null兼容历史单行表头，显式0表示无表头。显式正值在运行时最多保留Rows.Count-1行，保证仍有明细；保存不改写声明值。</summary>
     public int? HeaderRowCount { get; set; }
 

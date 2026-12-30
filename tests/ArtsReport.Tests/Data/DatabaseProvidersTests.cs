@@ -10,29 +10,25 @@ using ArtsReport.Designer.WebAssembly.State;
 using ArtsReport.Integration;
 using ArtsReport.Rendering;
 using ArtsReport.Serialization;
-using Microsoft.Data.SqlClient;
 using Microsoft.Data.Sqlite;
-using MySqlConnector;
-using Npgsql;
-using Oracle.ManagedDataAccess.Client;
 
 namespace ArtsReport.Tests.Data;
 
 /// <summary>验证五大数据库驱动适配、连接串构造、元数据探测、Integration 运行期直连及设计器导入预览全链路。</summary>
 public sealed class DatabaseProvidersTests
 {
-    /// <summary>默认注册表必须完整包含 SQL Server、MySQL、PostgreSQL、SQLite、Oracle 五大驱动并正确生成方言 SQL。</summary>
+    /// <summary>显式创建的五种方言不需要安装目标数据库驱动即可生成元数据和查询 SQL。</summary>
     [Fact]
-    public void BuiltInRegistrySupportsAllFiveDatabasesWithNativeConnectionsAndDialects()
+    public void BuiltInRegistrySupportsAllFiveDialectsWithoutOpeningConnections()
     {
         DatabaseProviderRegistry registry = BuiltInDatabaseProviders.CreateDefaultRegistry();
         Assert.Equal(5, registry.RegisteredKinds.Count);
 
-        VerifyProvider<SqlConnection>(registry, "MsSqlDataConnection", DatabaseProviderKind.SqlServer, "Server=127.0.0.1;Database=Demo;", "SELECT * FROM [dbo].[Orders]");
-        VerifyProvider<MySqlConnection>(registry, "MySqlDataConnection", DatabaseProviderKind.MySql, "Server=127.0.0.1;Port=3306;Database=demo;", "SELECT * FROM `demo`.`Orders`", "demo");
-        VerifyProvider<NpgsqlConnection>(registry, "PostgresDataConnection", DatabaseProviderKind.PostgreSql, "Host=127.0.0.1;Port=5432;Database=demo;", "SELECT * FROM \"public\".\"Orders\"", "public");
-        VerifyProvider<SqliteConnection>(registry, "SQLiteDataConnection", DatabaseProviderKind.Sqlite, "Data Source=:memory:;", "SELECT * FROM \"Orders\"", null);
-        VerifyProvider<OracleConnection>(registry, "OracleDataConnection", DatabaseProviderKind.Oracle, "Data Source=127.0.0.1:1521/ORCL;User Id=sys;Password=pwd;", "SELECT * FROM \"APP\".\"Orders\"", "APP");
+        VerifyProvider(registry, "MsSqlDataConnection", DatabaseProviderKind.SqlServer, "SELECT * FROM [dbo].[Orders]");
+        VerifyProvider(registry, "MySqlDataConnection", DatabaseProviderKind.MySql, "SELECT * FROM `demo`.`Orders`", "demo");
+        VerifyProvider(registry, "PostgresDataConnection", DatabaseProviderKind.PostgreSql, "SELECT * FROM \"public\".\"Orders\"", "public");
+        VerifyProvider(registry, "SQLiteDataConnection", DatabaseProviderKind.Sqlite, "SELECT * FROM \"Orders\"", null);
+        VerifyProvider(registry, "OracleDataConnection", DatabaseProviderKind.Oracle, "SELECT * FROM \"APP\".\"Orders\"", "APP");
 
         // 常见简称与驱动别名同样应可识别
         Assert.Equal(DatabaseProviderKind.SqlServer, registry.GetRequired("sqlserver").Kind);
@@ -40,6 +36,86 @@ public sealed class DatabaseProvidersTests
         Assert.Equal(DatabaseProviderKind.PostgreSql, registry.GetRequired("npgsql").Kind);
         Assert.Equal(DatabaseProviderKind.Sqlite, registry.GetRequired("sqlite3").Kind);
         Assert.Equal(DatabaseProviderKind.Oracle, registry.GetRequired("oracle").Kind);
+    }
+
+    /// <summary>每种适配器都将原始连接串交给宿主，直接返回宿主提供的连接替身。</summary>
+    [Fact]
+    public void AdaptersPassTheOriginalConnectionStringToTheHost()
+    {
+        // 未打开的空连接只用于检查对象身份，不解析其他数据库的连接串。
+        using var stub = new SqliteConnection();
+        var calls = new List<string>();
+        DbConnection CreateConnection(string value)
+        {
+            calls.Add(value);
+            return stub;
+        }
+
+        IDatabaseProviderFactory[] factories =
+        [
+            new SqlServerProviderFactory(CreateConnection),
+            new MySqlProviderFactory(CreateConnection),
+            new PostgreSqlProviderFactory(CreateConnection),
+            new SqliteProviderFactory(CreateConnection),
+            new OracleProviderFactory(CreateConnection),
+        ];
+        foreach (var factory in factories)
+        {
+            calls.Clear();
+            string value = $"Provider={factory.ProviderName};Host=sample;";
+            Assert.Same(stub, factory.CreateConnection(value));
+            Assert.Equal(value, Assert.Single(calls));
+        }
+    }
+
+    /// <summary>无参方言工厂在创建连接时才查询宿主注册表，测试结束后恢复此前的 ADO.NET 注册。</summary>
+    [Fact]
+    public void ParameterlessDialectUsesTheHostAdoNetRegistration()
+    {
+        const string name = "Microsoft.Data.Sqlite";
+        const string connectionString = "Data Source=:memory:";
+        var dialect = new SqliteProviderFactory();
+        DbProviderFactories.TryGetFactory(name, out DbProviderFactory? previous);
+        try
+        {
+            DbProviderFactories.UnregisterFactory(name);
+            Assert.Throws<ReportDataSourceException>(() => dialect.CreateConnection(connectionString));
+
+            DbProviderFactories.RegisterFactory(name, SqliteFactory.Instance);
+            using DbConnection connection = dialect.CreateConnection(connectionString);
+            Assert.IsType<SqliteConnection>(connection);
+            Assert.Equal(connectionString, connection.ConnectionString);
+            Assert.Equal(System.Data.ConnectionState.Closed, connection.State);
+        }
+        finally
+        {
+            if (previous is null) DbProviderFactories.UnregisterFactory(name);
+            else DbProviderFactories.RegisterFactory(name, previous);
+        }
+    }
+
+    /// <summary>宿主工厂始终优先，模板可只给出逻辑连接名，不提供真实连接字符串。</summary>
+    /// <param name="allowTemplateConnections">是否同时允许按模板建立连接。</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HostConnectionFactoryTakesPrecedenceWithoutTemplateCredentials(bool allowTemplateConnections)
+    {
+        var document = BuildPatientReportTemplate("SQLiteDataConnection", string.Empty, null);
+        document.DataSources[0].Query = "SELECT 1 AS Id, '宿主数据' AS FullName, 3.50 AS Fee";
+        using Report report = new();
+        await report.LoadContentAsync(await SerializeReportAsync(document), "host.artsreport.json");
+        report.EnableDatabaseConnections = allowTemplateConnections;
+        report.DatabaseProviders.Register(new SqliteProviderFactory(_ => throw new InvalidOperationException("不得使用模板驱动。")));
+        report.CreateDbConnection = (source, connection) =>
+        {
+            Assert.Equal("Patients", source.Name);
+            Assert.Equal("HisDb", connection?.Name);
+            return new SqliteConnection("Data Source=:memory:");
+        };
+
+        RenderResult result = await report.RenderAsync(RenderFormat.Html);
+        Assert.Contains("宿主数据", WebUtility.HtmlDecode(Encoding.UTF8.GetString(result.Content)));
     }
 
     /// <summary>可视化连接表单与连接字符串双向构造、解析与密码脱敏对五大数据库均应准确。</summary>
@@ -91,7 +167,8 @@ public sealed class DatabaseProvidersTests
         {
             await SeedSampleSqliteAsync(connString);
 
-            DatabaseProviderRegistry registry = BuiltInDatabaseProviders.CreateDefaultRegistry();
+            var sqlite = new SqliteProviderFactory(cs => new SqliteConnection(cs));
+            var registry = new DatabaseProviderRegistry().Register(sqlite);
             DatabaseMetadataService metadata = new(registry);
             DatabaseActionDispatcher dispatcher = new(metadata);
 
@@ -127,13 +204,25 @@ public sealed class DatabaseProvidersTests
             using (Report blockedReport = new())
             {
                 await blockedReport.LoadContentAsync(reportJson, "patients.artsreport.json");
-                // 默认关闭 EnableDatabaseConnections，绝不私自连库
+                // 注册方言不会自动授予模板访问数据库的权限。
+                Assert.Empty(blockedReport.DatabaseProviders.RegisteredKinds);
+                Assert.False(blockedReport.EnableDatabaseConnections);
+                blockedReport.DatabaseProviders.Register(sqlite);
                 await Assert.ThrowsAsync<ReportDataSourceException>(() => blockedReport.PrepareAsync());
+            }
+
+            using (Report missingProvider = new())
+            {
+                await missingProvider.LoadContentAsync(reportJson, "patients.artsreport.json");
+                missingProvider.EnableDatabaseConnections = true;
+                Assert.Empty(missingProvider.DatabaseProviders.RegisteredKinds);
+                await Assert.ThrowsAsync<ReportDataSourceException>(() => missingProvider.PrepareAsync());
             }
 
             using (Report liveReport = new())
             {
                 await liveReport.LoadContentAsync(reportJson, "patients.artsreport.json");
+                liveReport.DatabaseProviders.Register(sqlite);
                 liveReport.EnableDatabaseConnections = true;
                 RenderResult htmlResult = await liveReport.RenderAsync(RenderFormat.Html);
                 string html = WebUtility.HtmlDecode(Encoding.UTF8.GetString(htmlResult.Content));
@@ -146,6 +235,7 @@ public sealed class DatabaseProvidersTests
             using (Report paramReport = new())
             {
                 await paramReport.LoadContentAsync(exprJson, "patients-expr.artsreport.json");
+                paramReport.DatabaseProviders.Register(sqlite);
                 paramReport.EnableDatabaseConnections = true;
                 paramReport.SetParameter("DbConn", connString);
                 RenderResult htmlResult = await paramReport.RenderAsync(RenderFormat.Html);
@@ -202,19 +292,59 @@ public sealed class DatabaseProvidersTests
         }
     }
 
-    private static void VerifyProvider<TConnection>(
+    /// <summary>宿主可按需精简驱动注册表，设计器刷新后仅保留宿主注册的驱动并据此确定新建连接默认驱动。</summary>
+    [Fact]
+    public async Task HostRegisteredProvidersDriveMetadataReportAndDesignerSelection()
+    {
+        DatabaseProviderRegistry registry = BuiltInDatabaseProviders.CreateDefaultRegistry();
+        Assert.Equal(5, registry.GetRegisteredFactories().Count);
+        Assert.True(registry.Remove(DatabaseProviderKind.Oracle));
+        Assert.True(registry.Remove(DatabaseProviderKind.MySql));
+        Assert.Equal(3, registry.GetRegisteredFactories().Count);
+
+        DatabaseMetadataService metadata = new(registry);
+        IReadOnlyList<DatabaseProviderInfo> listed = metadata.ListProviders();
+        Assert.Equal(["MsSqlDataConnection", "PostgresDataConnection", "SQLiteDataConnection"], listed.Select(p => p.ProviderName).ToArray());
+
+        using Report report = new();
+        report.DatabaseProviders.Clear();
+        report.DatabaseProviders.Register(new SqliteProviderFactory(cs => new SqliteConnection(cs)));
+        IReadOnlyList<DatabaseProviderInfo> reportProviders = report.ListRegisteredDatabaseProviders();
+        Assert.Single(reportProviders);
+        Assert.Equal("SQLiteDataConnection", reportProviders[0].ProviderName);
+
+        DesignerState state = new()
+        {
+            DatabaseProxyInvoker = (action, payload, ct) => report.ExecuteDatabaseActionAsync(action, payload, ct),
+        };
+        IReadOnlyList<DatabaseProviderInfo> refreshed = await state.RefreshHostDatabaseProvidersAsync();
+        Assert.True(state.HostDatabaseProxyAvailable);
+        Assert.True(state.HostDatabaseProvidersLoaded);
+        Assert.Single(refreshed);
+        Assert.Equal("SQLiteDataConnection", refreshed[0].ProviderName);
+        Assert.Null(state.HostDatabaseProvidersMessage);
+        Assert.False(state.HasUnsavedChanges);
+
+        state.AddDataConnection();
+        Assert.Equal("SQLiteDataConnection", Assert.Single(state.Report.DataConnections).Provider);
+
+        // 宿主清空驱动后，设计器应返回空清单和清晰引导提示，而非退回硬编码驱动。
+        report.DatabaseProviders.Clear();
+        IReadOnlyList<DatabaseProviderInfo> emptyRefreshed = await state.RefreshHostDatabaseProvidersAsync();
+        Assert.True(state.HostDatabaseProxyAvailable);
+        Assert.Empty(emptyRefreshed);
+        Assert.Contains("未注册可用数据库驱动", state.HostDatabaseProvidersMessage);
+    }
+
+    private static void VerifyProvider(
         DatabaseProviderRegistry registry,
         string providerName,
         DatabaseProviderKind expectedKind,
-        string sampleConnectionString,
         string expectedDefaultSelect,
         string? schema = "dbo")
-        where TConnection : DbConnection
     {
         IDatabaseProviderFactory factory = registry.GetRequired(providerName);
         Assert.Equal(expectedKind, factory.Kind);
-        using DbConnection connection = factory.CreateConnection(sampleConnectionString);
-        Assert.IsType<TConnection>(connection);
         Assert.False(string.IsNullOrWhiteSpace(factory.BuildListTablesSql()));
         (string colSql, _) = factory.BuildListColumnsSql(schema, "Orders");
         Assert.False(string.IsNullOrWhiteSpace(colSql));

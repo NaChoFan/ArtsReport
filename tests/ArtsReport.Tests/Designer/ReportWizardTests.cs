@@ -8,6 +8,48 @@ namespace ArtsReport.Tests.Designer;
 /// <summary>验证向导使用正式编辑状态、字段表达式、分组汇总及可逆的页面创建。</summary>
 public sealed class ReportWizardTests
 {
+    /// <summary>从空白稿识别脱敏样本，生成可预览、可撤销且不含原记录的明细与合计。</summary>
+    [Fact]
+    public async Task PastedRowsStayOutOfTemplateAndUndoHistory()
+    {
+        var state = new DesignerState();
+        state.NewBlankReport();
+        var draft = new ReportWizardModel(state.Report) { ReplaceBlank = true };
+        Assert.Empty(await draft.ReadSampleAsync("Items", """[{"Name":"SafeDemoOnly","Amount":30},{"Name":"B","Amount":12}]"""));
+        Assert.Empty(state.Report.DataSources);
+        Assert.False(state.HasPreviewData);
+        draft.Sum = "Amount";
+        Assert.Empty(state.ApplyWizard(draft));
+        Assert.True(state.HasPreviewData);
+        string html = WebUtility.HtmlDecode(await state.PreviewHtmlAsync());
+        Assert.Contains("SafeDemoOnly", html);
+        Assert.Contains("合计 42", html);
+        Assert.Empty(Assert.Single(state.Report.DataSources).Source);
+        await state.UndoAsync();
+        Assert.Empty(state.Report.DataSources);
+        Assert.False(state.HasPreviewData);
+        await state.RedoAsync();
+        Assert.Single(state.Report.DataSources);
+        Assert.False(state.HasPreviewData);
+    }
+
+    /// <summary>错误输入、用户取消或换稿都不允许部分写入新表和字段。</summary>
+    [Fact]
+    public async Task InvalidOrStaleWizardCannotBindASample()
+    {
+        var state = new DesignerState();
+        state.NewBlankReport();
+        var draft = new ReportWizardModel(state.Report);
+        Assert.NotEmpty(await draft.ReadSampleAsync("Items", """[{"Name":"A","name":"B"}]"""));
+        Assert.NotEmpty(await draft.ReadSampleAsync("Items", "[]"));
+        Assert.NotEmpty(await draft.ReadSampleAsync("Bad]", """[{"Name":"A"}]"""));
+        Assert.Empty(await draft.ReadSampleAsync("Items", """[{"Name":"A"}]"""));
+        state.NewBlankReport();
+        Assert.NotEmpty(state.ApplyWizard(draft));
+        Assert.Empty(state.Report.DataSources);
+        Assert.False(state.HasPreviewData);
+    }
+
     /// <summary>横表按新列序和组键生成，真实数据排序后分别小计，撤销一次即可恢复空白模板。</summary>
     [Fact]
     public async Task GroupedTableUsesSelectedOrderAndResetsTotals()

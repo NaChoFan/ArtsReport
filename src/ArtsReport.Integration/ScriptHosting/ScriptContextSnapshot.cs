@@ -89,8 +89,12 @@ internal sealed class ScriptContextSnapshot
         if (ResolveRelations) context.ResolveRelatedFieldValue ??= new ReportRelationNavigator(context, document.DataRelations).Resolve;
         else context.ResolveRelatedFieldValue = null;
 
-        context.Parameters = new ReportParameterBag();
-        foreach (var pair in Parameters) context.Parameters.Set(pair.Key, pair.Value.ToObject());
+        // 即使上一帧没有参数，脚本也可能自行添加键。仅当两侧都为空才保留已有的空参数对象。
+        if (Parameters.Count != 0 || context.Parameters.Names.Any())
+        {
+            context.Parameters = new ReportParameterBag();
+            foreach (var pair in Parameters) context.Parameters.Set(pair.Key, pair.Value.ToObject());
+        }
         context.ClearTotals();
         foreach (var pair in Totals) context.SetTotalValue(pair.Key, pair.Value.ToObject());
         context.CurrentRow = CurrentRow is null ? null : ScriptTableSnapshot.RestoreRow(CurrentRow);

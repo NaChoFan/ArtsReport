@@ -7,11 +7,16 @@ namespace ArtsReport.Layout;
 /// </summary>
 public sealed class TextLayoutContent
 {
+    /// <summary>获取或设置显式启用的基础 HTML 原文。普通输出和测量使用去除标签后的正文。</summary>
+    public string? FormattedHtml { get; set; }
+
     /// <summary>获取或设置普通文本或单元格的毫米留白，非空时替代绘制端旧隐式留白。</summary>
     public ReportPadding? Padding { get; set; }
 
     /// <summary>是否按普通文本的外框裁剪。开启时仍然在留白后的内容框测量、换行和对齐。</summary>
     public bool ClipToObjectBounds { get; set; }
+    /// <summary>获取或设置本行文字的阅读方向。双向文本保留原始字符顺序，由显示端按段落方向整形。</summary>
+    public bool RightToLeft { get; set; }
     /// <summary>
     /// 获取或设置文本内容。
     /// </summary>
@@ -27,6 +32,24 @@ public sealed class TextLayoutContent
     }
 
     private string _text = string.Empty;
+
+    /// <summary>准备时冻结的各联名称。普通文本和已选定副本的打印视图不携带这组名称。</summary>
+    internal string[]? CopyNames { get; set; }
+
+    /// <summary>按从一开始的份号创建打印专用正文。只更新文字及其度量缓存，不修改准备结果的页面和布局。</summary>
+    /// <param name="index">本批作业中从一开始的份号，超过已配置名称时使用最后一行。</param>
+    /// <returns>已消费副本名称的文本视图，再次执行打印过滤也不会回退到第一份。</returns>
+    internal TextLayoutContent ForCopy(int index)
+    {
+        if (CopyNames is not { Length: > 1 } names) return this;
+        var copy = (TextLayoutContent)MemberwiseClone();
+        copy.Text = names[Math.Min(index, names.Length - 1)];
+        copy.CopyNames = null;
+        return copy;
+    }
+
+    /// <summary>只有具备独立打印名称、尚未选定具体份号的准备文本才需要分份输出。</summary>
+    internal bool NeedsCopyName => CopyNames is { Length: > 1 };
 
     /// <summary>指示本次准备是否使用旧宿主普通文字的字形回退和测量留量。不会回写模板。</summary>
     public bool UseLegacyFontMetrics { get; internal set; }
@@ -77,6 +100,9 @@ public sealed class TextLayoutContent
 
     /// <summary>获取或设置是否以逐字符分格方式绘制文本。</summary>
     public bool IsCellular { get; set; }
+
+    /// <summary>获取或设置逐字符格阵独立的边框线型。</summary>
+    public ReportBorderStyle CellBorderStyle { get; set; }
 
     /// <summary>获取或设置已经由布局层确定的单元格集合。</summary>
     public List<CellularTextLayoutCell> Cells { get; set; } = [];

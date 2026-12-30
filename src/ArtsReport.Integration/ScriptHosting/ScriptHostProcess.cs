@@ -15,6 +15,54 @@ internal sealed class ScriptHostProcess : IDisposable
     private bool _busy;
     private bool _disposed;
 
+    private int _completedLeases;
+
+    /// <summary>当前进程在资源限制内且未占用时才可复用，进程退出或系统无法查询使用量时保守淘汰。</summary>
+    internal bool IsHealthy
+    {
+        get
+        {
+            lock (_gate)
+            {
+                if (_busy || _disposed || _process is null || _completedLeases >= 16) return false;
+                try
+                {
+                    _process.Refresh();
+                    return !_process.HasExited && _process.WorkingSet64 <= 512L * 1024 * 1024;
+                }
+                catch (Exception error) when (error is InvalidOperationException or Win32Exception or NotSupportedException)
+                {
+                    return false;
+                }
+            }
+        }
+    }
+
+    /// <summary>请求销毁当前会话。仅严格匹配本次重置令牌及干净应答时允许再次出租。</summary>
+    /// <returns>超时、旧版宿主、不完整应答和超过使用次数时返回失败，由调用方销毁进程。</returns>
+    internal bool TryReset()
+    {
+        if (++_completedLeases >= 16 || !IsHealthy) return false;
+        string token = Guid.NewGuid().ToString("N");
+        var request = new ScriptRequest
+        {
+            Version = ScriptProtocolJsonContext.Version, Operation = ScriptOperation.Reset, Code = token,
+            Context = new(), Culture = "", UICulture = ""
+        };
+        try
+        {
+            ScriptReply reply = SendAsync(request, TimeSpan.FromSeconds(2), CancellationToken.None).GetAwaiter().GetResult();
+            return reply is { Version: ScriptProtocolJsonContext.Version, Error: null, Aborted: false,
+                Result: null, Parameters: null, Template: null, NeedRefresh: false, ExpressionError: false }
+                && reply.ResetToken == token;
+        }
+        catch (Exception error) when (error is ReportScriptException or InvalidOperationException or OperationCanceledException or IOException)
+        {
+            // 已完成的报表不能因回收失败改变结果。调用者关闭进程，不重试可能已有副作用的脚本。
+            return false;
+        }
+    }
+
     /// <summary>会话是否已主动释放或因取消、超时、通信错误退役。退役后禁止重放请求。</summary>
     internal bool IsDisposed => Volatile.Read(ref _disposed);
 

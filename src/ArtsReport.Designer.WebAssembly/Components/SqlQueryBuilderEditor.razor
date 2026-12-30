@@ -1,0 +1,522 @@
+@using ArtsReport.Data.Database
+@using ArtsReport.Data.Greenplum
+@using ArtsReport.Designer.WebAssembly.State.Queries
+@inject DesignerState State
+@implements IDisposable
+
+<div class="sqb-shell @(Compact ? "compact" : null)" aria-label="SQL 查询构造器">
+    <div class="sqb-status-bar">
+        <div class="sqb-status-main">
+            @if (_refreshing)
+            {
+                <span class="rs-host-driver-pill loading">正在读取集成系统驱动…</span>
+            }
+            else if (State.HostDatabaseProxyAvailable && State.HostDatabaseProviders.Count > 0)
+            {
+                <span class="rs-host-driver-pill ok">集成系统已提供 @State.HostDatabaseProviders.Count 个驱动</span>
+                @if (!Compact)
+                {
+                    <div class="rs-driver-chips" aria-label="可用驱动列表">
+                        @foreach (DatabaseProviderInfo provider in State.HostDatabaseProviders)
+                        {
+                            <span class="rs-driver-chip @(string.Equals(_draft.ProviderName, provider.ProviderName, StringComparison.OrdinalIgnoreCase) ? "active" : null)">@provider.DisplayName</span>
+                        }
+                    </div>
+                }
+            }
+            else if (State.HostDatabaseProxyAvailable)
+            {
+                <span class="rs-host-driver-pill warn">当前集成系统未注册可用数据库驱动</span>
+            }
+            else
+            {
+                <span class="rs-host-driver-pill offline">未连接到集成系统宿主</span>
+            }
+        </div>
+        <button type="button" class="rs-ghost-btn" disabled="@(_refreshing || State.IsBusy)" @onclick="RefreshProvidersAsync">
+            @(_refreshing ? "刷新中…" : "刷新驱动")
+        </button>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(State.HostDatabaseProvidersMessage))
+    {
+        <div class="db-banner @(State.HostDatabaseProxyAvailable ? "warn" : "info")" role="status">
+            @State.HostDatabaseProvidersMessage
+        </div>
+    }
+
+    <section class="sqb-card">
+        <header class="sqb-card-head">
+            <div>
+                <strong>1. 驱动与目标表</strong>
+                <small>仅生成参数化只读单表查询，不直连数据库，也不保存认证凭据。</small>
+            </div>
+        </header>
+
+        <div class="rs-form-grid compact">
+            <label class="rs-field">
+                <span>数据库驱动（集成系统提供）</span>
+                <select aria-label="数据库驱动"
+                        value="@_draft.ProviderName"
+                        disabled="@(AvailableDriverOptions().Count == 0)"
+                        @onchange="OnProviderChanged">
+                    @if (AvailableDriverOptions().Count == 0)
+                    {
+                        <option value="">暂无集成系统提供的驱动</option>
+                    }
+                    else
+                    {
+                        @foreach (DriverOption option in AvailableDriverOptions())
+                        {
+                            <option value="@option.ProviderName">@option.Label</option>
+                        }
+                    }
+                </select>
+            </label>
+
+            <label class="rs-field">
+                <span>连接方式</span>
+                <select aria-label="连接方式" value="@_connectionMode" @onchange="OnConnectionModeChanged">
+                    <option value="@NewConnectionMode">新建逻辑连接（不含凭据）</option>
+                    @foreach (ReportDataConnection connection in State.Report.DataConnections)
+                    {
+                        <option value="@connection.Name">复用连接：@connection.Name（@FormatConnectionProvider(connection.Provider)）</option>
+                    }
+                </select>
+            </label>
+
+            <label class="rs-field">
+                <span>逻辑连接名</span>
+                <input value="@_draft.Connection"
+                       disabled="@_draft.ReuseExistingConnection"
+                       @oninput="e => _draft.Connection = Convert.ToString(e.Value) ?? string.Empty"
+                       placeholder="例如：MainDb" />
+            </label>
+
+            <label class="rs-field">
+                <span>数据源名称</span>
+                <input value="@_draft.Source"
+                       @oninput="e => _draft.Source = Convert.ToString(e.Value) ?? string.Empty"
+                       placeholder="例如：Orders" />
+            </label>
+
+            @if (_draft.ProviderKind != DatabaseProviderKind.Sqlite)
+            {
+                <label class="rs-field">
+                    <span>架构（Schema）</span>
+                    <input value="@_draft.Schema"
+                           @oninput="e => _draft.Schema = Convert.ToString(e.Value) ?? string.Empty"
+                           placeholder="@SchemaPlaceholder()" />
+                </label>
+
+                <label class="rs-field">
+                    <span>数据库名（可选）</span>
+                    <input value="@_draft.Database"
+                           @oninput="e => _draft.Database = Convert.ToString(e.Value) ?? string.Empty"
+                           placeholder="例如：warehouse" />
+                </label>
+            }
+
+            <label class="rs-field">
+                <span>表 / 视图名</span>
+                <input value="@_draft.Table"
+                       @oninput="e => _draft.Table = Convert.ToString(e.Value) ?? string.Empty"
+                       placeholder="例如：orders" />
+            </label>
+
+            <label class="rs-field">
+                <span>最多行数（1–1000）</span>
+                <input type="number" min="1" max="1000" value="@_draft.Limit" @onchange="OnLimitChanged" />
+            </label>
+        </div>
+    </section>
+
+    <section class="sqb-card">
+        <header class="sqb-card-head">
+            <div>
+                <strong>2. 输出列与筛选条件</strong>
+                <small>未勾选“输出”的列仍可用于 WHERE 筛选或 ORDER BY 排序。</small>
+            </div>
+            <div class="sqb-head-actions">
+                <span class="sqb-count-pill">已选 @_draft.Columns.Count(c => c.Selected) / 共 @_draft.Columns.Count 列</span>
+                <button type="button" class="rs-secondary-btn" @onclick="AddColumn">＋ 添加列</button>
+            </div>
+        </header>
+
+        @if (_draft.Columns.Count == 0)
+        {
+            <p class="rs-empty">暂无列定义，点击右上角「＋ 添加列」开始配置。</p>
+        }
+        else
+        {
+            <div class="sqb-col-table" role="table" aria-label="输出列与筛选条件">
+                <div class="sqb-col-head" role="row">
+                    <span>输出</span>
+                    <span>列名</span>
+                    <span>类型</span>
+                    <span>筛选条件</span>
+                    <span>参数名</span>
+                    <span>操作</span>
+                </div>
+                @foreach (SqlQueryColumnDraft column in _draft.Columns)
+                {
+                    <div class="sqb-col-row" role="row" @key="column">
+                        <label class="sqb-col-check" title="输出此列">
+                            <input type="checkbox" checked="@column.Selected" @onchange="e => column.Selected = e.Value is true" />
+                        </label>
+                        <input class="sqb-col-input"
+                               aria-label="列名"
+                               value="@column.Name"
+                               @oninput="e => column.Name = Convert.ToString(e.Value) ?? string.Empty"
+                               placeholder="例如：order_id" />
+                        <select class="sqb-col-input"
+                                aria-label="列类型"
+                                value="@column.Type"
+                                @onchange="e => OnColumnTypeChanged(column, e)">
+                            @foreach (string type in GreenplumQueryBuilder.AllowedTypes)
+                            {
+                                <option value="@type">@type</option>
+                            }
+                        </select>
+                        <select class="sqb-col-input"
+                                aria-label="筛选条件"
+                                value="@FormatComparison(column.Comparison)"
+                                @onchange="e => OnComparisonChanged(column, e)">
+                            <option value="">不限</option>
+                            <option value="Equal">等于 (=)</option>
+                            <option value="NotEqual">不等于 (&lt;&gt;)</option>
+                            <option value="LessThan">小于 (&lt;)</option>
+                            <option value="LessThanOrEqual">小于等于 (&lt;=)</option>
+                            <option value="GreaterThan">大于 (&gt;)</option>
+                            <option value="GreaterThanOrEqual">大于等于 (&gt;=)</option>
+                            <option value="IsNull">为空</option>
+                            <option value="IsNotNull">非空</option>
+                        </select>
+                        @if (column.NeedsParameter)
+                        {
+                            <input class="sqb-col-input"
+                                   aria-label="参数名"
+                                   value="@column.Parameter"
+                                   @oninput="e => column.Parameter = Convert.ToString(e.Value) ?? string.Empty"
+                                   placeholder="OrderId" />
+                        }
+                        else
+                        {
+                            <span class="sqb-param-na">无需参数</span>
+                        }
+                        <button type="button"
+                                class="sqb-remove-btn"
+                                title="移除此列"
+                                aria-label="移除列 @column.Name"
+                                @onclick="() => RemoveColumn(column)">移除</button>
+                    </div>
+                }
+            </div>
+        }
+    </section>
+
+    <section class="sqb-card">
+        <header class="sqb-card-head">
+            <div>
+                <strong>3. 排序与 SQL 实时预览</strong>
+                <small>预览 SQL 与实际生成数据源的参数占位符完全一致。</small>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(_draft.DialectDisplayName))
+            {
+                <span class="rs-kind-badge">@_draft.DialectDisplayName 方言</span>
+            }
+        </header>
+
+        <div class="sqb-sort-bar">
+            <label class="rs-field sqb-sort-field">
+                <span>排序列</span>
+                <select aria-label="排序列" value="@_draft.OrderBy" @onchange="e => _draft.OrderBy = Convert.ToString(e.Value) ?? string.Empty">
+                    <option value="">不排序</option>
+                    @foreach (SqlQueryColumnDraft column in _draft.Columns.Where(c => !string.IsNullOrWhiteSpace(c.Name)))
+                    {
+                        <option value="@column.Name">@column.Name</option>
+                    }
+                </select>
+            </label>
+            <div class="rs-field">
+                <span>排序方向</span>
+                <div class="sqb-segmented" role="group" aria-label="排序方向">
+                    <button type="button"
+                            class="@(!_draft.Descending ? "active" : null)"
+                            disabled="@string.IsNullOrEmpty(_draft.OrderBy)"
+                            @onclick="() => _draft.Descending = false">升序</button>
+                    <button type="button"
+                            class="@(_draft.Descending ? "active" : null)"
+                            disabled="@string.IsNullOrEmpty(_draft.OrderBy)"
+                            @onclick="() => _draft.Descending = true">降序</button>
+                </div>
+            </div>
+        </div>
+
+        @{ SqlQueryPlan? previewPlan = _draft.Build(out string validationError); }
+        @if (previewPlan is not null)
+        {
+            <div class="sqb-sql-box">
+                <textarea class="sqb-sql-preview" readonly rows="@(Compact ? 3 : 4)" value="@previewPlan.CommandText" aria-label="SQL 预览"></textarea>
+            </div>
+        }
+        else
+        {
+            <div class="db-banner error" role="alert">@validationError</div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(_feedbackMessage))
+        {
+            <div class="db-banner @(_feedbackIsError ? "error" : "ok")" role="status">@_feedbackMessage</div>
+        }
+
+        <div class="sqb-footer-actions">
+            <small class="rs-field-hint">提交后将作为一次撤销记录写入当前报表模板。</small>
+            <button type="button"
+                    class="db-primary-btn"
+                    disabled="@(State.IsBusy || previewPlan is null)"
+                    @onclick="ApplyAsync">生成数据源</button>
+        </div>
+    </section>
+</div>
+
+@code {
+    private const string NewConnectionMode = "__new__";
+
+    private readonly SqlQueryDraft _draft = new();
+    private string _connectionMode = NewConnectionMode;
+    private string _feedbackMessage = string.Empty;
+    private bool _feedbackIsError;
+    private bool _refreshing;
+
+    /// <summary>获取或设置是否采用适用于右侧属性面板的紧凑布局。</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>当成功生成新的 SQL 数据源时触发，并回传新数据源名称。</summary>
+    [Parameter]
+    public EventCallback<string> OnSourceCreated { get; set; }
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        State.Changed += HandleStateChanged;
+        EnsureProviderSynchronized();
+    }
+
+    /// <inheritdoc />
+    public void Dispose() => State.Changed -= HandleStateChanged;
+
+    private void HandleStateChanged()
+    {
+        EnsureProviderSynchronized();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void EnsureProviderSynchronized()
+    {
+        if (_draft.ReuseExistingConnection)
+        {
+            ReportDataConnection? existing = State.Report.DataConnections.FirstOrDefault(c =>
+                string.Equals(c.Name, _connectionMode, StringComparison.OrdinalIgnoreCase));
+            if (existing is null)
+            {
+                _connectionMode = NewConnectionMode;
+                _draft.ReuseExistingConnection = false;
+            }
+            else
+            {
+                ApplyProviderByName(existing.Provider);
+                return;
+            }
+        }
+
+        if (State.HostDatabaseProviders.Count == 0)
+        {
+            if (!_draft.ReuseExistingConnection)
+            {
+                _draft.ProviderName = string.Empty;
+                _draft.ProviderKind = null;
+                _draft.DialectDisplayName = string.Empty;
+            }
+            return;
+        }
+
+        bool stillAvailable = State.HostDatabaseProviders.Any(p =>
+            string.Equals(p.ProviderName, _draft.ProviderName, StringComparison.OrdinalIgnoreCase));
+        if (!stillAvailable)
+            _draft.ApplyProvider(State.HostDatabaseProviders[0]);
+    }
+
+    private async Task RefreshProvidersAsync()
+    {
+        _refreshing = true;
+        _feedbackMessage = string.Empty;
+        try
+        {
+            await State.RefreshHostDatabaseProvidersAsync();
+            EnsureProviderSynchronized();
+        }
+        finally
+        {
+            _refreshing = false;
+        }
+    }
+
+    private List<DriverOption> AvailableDriverOptions()
+    {
+        List<DriverOption> options = State.HostDatabaseProviders
+            .Select(provider => new DriverOption(provider.ProviderName, $"{provider.DisplayName}（{provider.ProviderName}）"))
+            .ToList();
+
+        if (_draft.ReuseExistingConnection && !string.IsNullOrWhiteSpace(_draft.ProviderName)
+            && !options.Any(o => string.Equals(o.ProviderName, _draft.ProviderName, StringComparison.OrdinalIgnoreCase)))
+        {
+            string label = FormatConnectionProvider(_draft.ProviderName);
+            options.Add(new DriverOption(_draft.ProviderName, $"{label}（已有连接 · 宿主未提供）"));
+        }
+
+        return options;
+    }
+
+    private void OnProviderChanged(ChangeEventArgs eventArgs)
+    {
+        string selected = Convert.ToString(eventArgs.Value) ?? string.Empty;
+        ApplyProviderByName(selected);
+        _feedbackMessage = string.Empty;
+    }
+
+    private void ApplyProviderByName(string providerName)
+    {
+        DatabaseProviderInfo? hostProvider = State.HostDatabaseProviders.FirstOrDefault(p =>
+            string.Equals(p.ProviderName, providerName, StringComparison.OrdinalIgnoreCase));
+        if (hostProvider is not null)
+        {
+            _draft.ApplyProvider(hostProvider);
+            return;
+        }
+
+        if (DatabaseProviderCatalog.TryParse(providerName, out DatabaseProviderKind parsed))
+        {
+            DatabaseProviderDescriptor descriptor = DatabaseProviderCatalog.GetDescriptor(parsed);
+            _draft.ApplyProvider(new DatabaseProviderInfo(providerName, descriptor.DisplayName, parsed, descriptor.DefaultPort, descriptor.ConnectionStringExample));
+            return;
+        }
+
+        _draft.ProviderName = providerName;
+        _draft.ProviderKind = null;
+        _draft.DialectDisplayName = providerName;
+    }
+
+    private void OnConnectionModeChanged(ChangeEventArgs eventArgs)
+    {
+        _connectionMode = Convert.ToString(eventArgs.Value) ?? NewConnectionMode;
+        _feedbackMessage = string.Empty;
+        if (_connectionMode == NewConnectionMode)
+        {
+            _draft.ReuseExistingConnection = false;
+            EnsureProviderSynchronized();
+            return;
+        }
+
+        ReportDataConnection? existing = State.Report.DataConnections.FirstOrDefault(c =>
+            string.Equals(c.Name, _connectionMode, StringComparison.OrdinalIgnoreCase));
+        if (existing is null)
+        {
+            _connectionMode = NewConnectionMode;
+            _draft.ReuseExistingConnection = false;
+            return;
+        }
+
+        _draft.ReuseExistingConnection = true;
+        _draft.Connection = existing.Name;
+        ApplyProviderByName(existing.Provider);
+    }
+
+    private void OnLimitChanged(ChangeEventArgs eventArgs)
+    {
+        if (int.TryParse(Convert.ToString(eventArgs.Value), out int parsed))
+            _draft.Limit = parsed;
+    }
+
+    private void AddColumn()
+    {
+        _draft.Columns.Add(new SqlQueryColumnDraft());
+        _feedbackMessage = string.Empty;
+    }
+
+    private void RemoveColumn(SqlQueryColumnDraft column)
+    {
+        _draft.Columns.Remove(column);
+        if (string.Equals(_draft.OrderBy, column.Name, StringComparison.Ordinal))
+            _draft.OrderBy = string.Empty;
+        _feedbackMessage = string.Empty;
+    }
+
+    private static void OnColumnTypeChanged(SqlQueryColumnDraft column, ChangeEventArgs eventArgs)
+    {
+        string value = Convert.ToString(eventArgs.Value) ?? "String";
+        column.Type = string.IsNullOrWhiteSpace(value) ? "String" : value;
+    }
+
+    private static void OnComparisonChanged(SqlQueryColumnDraft column, ChangeEventArgs eventArgs)
+    {
+        string raw = Convert.ToString(eventArgs.Value) ?? string.Empty;
+        if (Enum.TryParse(raw, out GreenplumComparison parsed))
+        {
+            column.Comparison = parsed;
+            if (!column.NeedsParameter) column.Parameter = string.Empty;
+        }
+        else
+        {
+            column.Comparison = null;
+            column.Parameter = string.Empty;
+        }
+    }
+
+    private async Task ApplyAsync()
+    {
+        SqlQueryPlan? plan = _draft.Build(out string error);
+        if (plan is null)
+        {
+            _feedbackIsError = true;
+            _feedbackMessage = error;
+            return;
+        }
+
+        string failure = State.AddSqlQuery(plan);
+        if (failure.Length > 0)
+        {
+            _feedbackIsError = true;
+            _feedbackMessage = failure;
+            return;
+        }
+
+        _feedbackIsError = false;
+        _feedbackMessage = $"已生成数据源“{plan.SourceName}”（{plan.DialectDisplayName}）。";
+        if (OnSourceCreated.HasDelegate)
+            await OnSourceCreated.InvokeAsync(plan.SourceName);
+    }
+
+    private string SchemaPlaceholder() => _draft.ProviderKind switch
+    {
+        DatabaseProviderKind.SqlServer => "默认 dbo",
+        DatabaseProviderKind.PostgreSql => "默认 public",
+        DatabaseProviderKind.Oracle => "可选，如 APP",
+        _ => "可选",
+    };
+
+    private static string FormatComparison(GreenplumComparison? value) => value?.ToString() ?? string.Empty;
+
+    private string FormatConnectionProvider(string providerName)
+    {
+        DatabaseProviderInfo? host = State.HostDatabaseProviders.FirstOrDefault(p =>
+            string.Equals(p.ProviderName, providerName, StringComparison.OrdinalIgnoreCase));
+        if (host is not null) return host.DisplayName;
+        return DatabaseProviderCatalog.TryParse(providerName, out DatabaseProviderKind kind)
+            ? DatabaseProviderCatalog.GetDescriptor(kind).DisplayName
+            : providerName;
+    }
+
+    private sealed record DriverOption(string ProviderName, string Label);
+}

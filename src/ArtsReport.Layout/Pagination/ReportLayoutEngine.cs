@@ -29,16 +29,26 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
         int previousPageNumber = executionContext.CurrentPageNumber;
         int previousAbsolutePageNumber = executionContext.AbsolutePageNumber;
         int previousTotalPages = executionContext.TotalPages;
+        var previousBookmarks = executionContext.BookmarkPages;
+        var previousDialogValues = executionContext.DialogValues;
+        var previousDialogFilter = executionContext.DialogFilter;
         bool previousIsFirstPass = executionContext.IsFirstPass;
         bool previousIsFinalPass = executionContext.IsFinalPass;
         CancellationToken previousCancellationToken = options.RuntimeCancellationToken;
         Func<string, ReportExecutionContext, object?>? previousEvaluator = options.EvaluateExpression;
         var previousSubreportResolver = options.ResolveSubreport;
+        var previousTableContext = options.TableContext;
+        var previousCopyNames = options.CopyNames;
         ReportRelationNavigator relationNavigator = new(executionContext, report.DataRelations);
         executionContext.ResolveRelatedFieldValue = relationNavigator.Resolve;
         try
         {
             options.RuntimeCancellationToken = cancellationToken;
+            options.CopyNames = string.IsNullOrEmpty(report.PrintCopyNames) ? null : report.PrintCopyNames.ReplaceLineEndings("\n").Split('\n');
+            executionContext.BookmarkPages = null;
+            var inputs = report.Dialogs.Count == 0 ? null : new DialogInputScope(report, executionContext, relationNavigator);
+            executionContext.DialogValues = inputs?.Values;
+            executionContext.DialogFilter = inputs is null ? null : inputs.Accepts;
             options.ResolveSubreport ??= report.ResolveSubreport;
             if (previousEvaluator is not null)
             {
@@ -59,6 +69,7 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
                 executionContext.IsFirstPass = true;
                 executionContext.IsFinalPass = false;
                 ReportLayoutDocument firstPassDoc = LayoutDocumentOnce(report, options, cancellationToken, pageLimit);
+                executionContext.BookmarkPages = IndexBookmarks(firstPassDoc);
                 executionContext.TotalPages = firstPassDoc.Pages.Count;
                 executionContext.IsFirstPass = false;
                 executionContext.IsFinalPass = true;
@@ -78,6 +89,7 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
                     int expectedTotalPages = document.Pages.Count;
                     if (executionContext.TotalPages == expectedTotalPages && report.DoublePass && pass == 0) break;
                     executionContext.TotalPages = expectedTotalPages;
+                    if (report.DoublePass) executionContext.BookmarkPages = IndexBookmarks(document);
                     ReportLayoutDocument next = LayoutDocumentOnce(report, options, cancellationToken, pageLimit);
                     document = next;
                     if (next.Pages.Count == expectedTotalPages) break;
@@ -91,14 +103,45 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
         {
             options.RuntimeCancellationToken = previousCancellationToken;
             options.ResolveSubreport = previousSubreportResolver;
+            options.TableContext = previousTableContext;
+            options.CopyNames = previousCopyNames;
             options.EvaluateExpression = previousEvaluator;
             executionContext.ResolveRelatedFieldValue = previousResolver;
             executionContext.CurrentDataSourceName = previousDataSourceName;
             executionContext.CurrentPageNumber = previousPageNumber;
             executionContext.AbsolutePageNumber = previousAbsolutePageNumber;
             executionContext.TotalPages = previousTotalPages;
+            executionContext.BookmarkPages = previousBookmarks;
+            executionContext.DialogValues = previousDialogValues;
+            executionContext.DialogFilter = previousDialogFilter;
             executionContext.IsFirstPass = previousIsFirstPass;
             executionContext.IsFinalPass = previousIsFinalPass;
+        }
+    }
+
+    /// <summary>按绘制顺序记录首个可见目标。物理页编号与输出导航一致，不受分组页码重置影响。</summary>
+    /// <param name="document">上一遍布局完成的文档，带页数限制时只包含已生成的页。</param>
+    /// <returns>可供下一遍目录表达式查询的书签索引。</returns>
+    private static IReadOnlyDictionary<string, int> IndexBookmarks(ReportLayoutDocument document)
+    {
+        Dictionary<string, int> pages = new(StringComparer.Ordinal);
+        foreach (var page in document.Pages)
+        foreach (var band in page.Bands)
+            CollectBookmarks(band.Components, page.PageNumber, pages);
+        return pages;
+    }
+
+    /// <summary>递归处理容器及已展开的子报表，隐藏的祖先同时隐藏其子目标。</summary>
+    /// <param name="items">按原绘制顺序排列的同级对象。</param>
+    /// <param name="page">当前所在的物理页号。</param>
+    /// <param name="pages">本次分页的目标集合，相同书签保留第一次出现的位置。</param>
+    private static void CollectBookmarks(IEnumerable<LayoutComponent> items, int page, Dictionary<string, int> pages)
+    {
+        foreach (var item in items)
+        {
+            if (!item.IsVisible) continue;
+            if (!string.IsNullOrWhiteSpace(item.Bookmark)) pages.TryAdd(item.Bookmark, page);
+            if (item.GetChildren() is { Count: > 0 } children) CollectBookmarks(children, page, pages);
         }
     }
 
@@ -114,10 +157,14 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
             {
                 if (!page.Visible || subreportPages.Contains(page)) continue;
                 cancellationToken.ThrowIfCancellationRequested();
-                if (pageLimit is int limit && document.Pages.Count >= limit) break;
-                int startPageIndex = document.Pages.Count;
-                LayoutPage(PageBandSelection.VisiblePage(page, options), document, options, report.DataRelations, pageLimit, totalTracker, continuation);
-                CollectPageOutlines(page, document, startPageIndex, options);
+                var visible = PageBandSelection.VisiblePage(page, options);
+                bool append = BandPaginationContext.CanAppend(visible, document);
+                if (!append && pageLimit is int limit && document.Pages.Count >= limit) break;
+                int startPageIndex = document.Pages.Count - (append ? 1 : 0);
+                int oldBands = append ? document.Pages[startPageIndex].Bands.Count : 0;
+                options.TableContext = (report, page.Settings.Width - page.Settings.LeftMargin - page.Settings.RightMargin);
+                LayoutPage(visible, document, options, report, pageLimit, totalTracker, continuation);
+                CollectPageOutlines(page, document, startPageIndex, options, oldBands);
             }
             if (continuation is not null && document.Pages.Count == 0)
                 throw new ReportLayoutException("没有可断打的新增明细，请检查数据源和已印记录数。");
@@ -129,8 +176,13 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
         }
     }
 
-    private static void CollectPageOutlines(ReportPage sourcePage, ReportLayoutDocument document, int startPageIndex, ReportLayoutOptions options)
+    private static void CollectPageOutlines(ReportPage sourcePage, ReportLayoutDocument document, int startPageIndex, ReportLayoutOptions options, int oldBands)
     {
+        if (oldBands > 0 && document.Pages[startPageIndex].Bands.Count == oldBands)
+        {
+            startPageIndex++;
+            oldBands = 0;
+        }
         if (startPageIndex >= document.Pages.Count) return;
         LayoutOutlineNode? pageNode = null;
         if (!string.IsNullOrWhiteSpace(sourcePage.OutlineExpression))
@@ -149,12 +201,28 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
         }
 
         IList<LayoutOutlineNode> targetList = pageNode is not null ? pageNode.Children : document.Outlines;
+        var parents = new Dictionary<string, LayoutOutlineNode>(StringComparer.OrdinalIgnoreCase);
+        LayoutOutlineNode? group = null;
         for (int i = startPageIndex; i < document.Pages.Count; i++)
         {
             ReportLayoutPage page = document.Pages[i];
-            foreach (LayoutBand band in page.Bands)
+            foreach (LayoutBand band in page.Bands.Skip(i == startPageIndex ? oldBands : 0))
             {
-                CollectComponentOutlines(band.Components, page.PageNumber, targetList);
+                if (band.Kind == ReportBandKind.GroupFooter) group = null;
+                IList<LayoutOutlineNode> children = targetList;
+                if (!string.IsNullOrWhiteSpace(band.OutlineText))
+                {
+                    var source = sourcePage.Bands.Find(item => item.Name == band.SourceName);
+                    var node = new LayoutOutlineNode { Text = band.OutlineText, PageNumber = page.PageNumber, Top = band.Bounds.Top };
+                    if (source?.ParentBandName is { } parent && parents.TryGetValue(parent, out var owner))
+                        owner.Children.Add(node);
+                    else if (band.Kind == ReportBandKind.Data && group != null) group.Children.Add(node);
+                    else targetList.Add(node);
+                    if (band.Kind == ReportBandKind.GroupHeader) group = node;
+                    parents[band.SourceName] = node;
+                    children = node.Children;
+                }
+                CollectComponentOutlines(band.Components, page.PageNumber, children);
             }
         }
     }
@@ -228,13 +296,16 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
         && (value.Contains("TotalPages", StringComparison.OrdinalIgnoreCase)
             || value.Contains("PageNofM", StringComparison.OrdinalIgnoreCase));
 
-    private void LayoutPage(ReportPage page, ReportLayoutDocument document, ReportLayoutOptions options, IReadOnlyList<ReportDataRelation> relations, int? pageLimit, ReportTotalTracker? totalTracker, ContinuationCursor? continuation = null)
+    private void LayoutPage(ReportPage page, ReportLayoutDocument document, ReportLayoutOptions options, ReportDocument owner, int? pageLimit, ReportTotalTracker? totalTracker, ContinuationCursor? continuation = null,
+        (string Source, ReportDataRow Row)? parentScope = null)
     {
+        if (page.Settings.GetColumnError() is { } error)
+            throw new ReportLayoutException($"页面 {page.Name} 分栏设置无效。{error}");
         foreach (ReportBand band in page.Bands.Where(band => band.Kind is ReportBandKind.PageHeader or ReportBandKind.PageFooter or ReportBandKind.Overlay or ReportBandKind.ColumnHeader or ReportBandKind.ColumnFooter))
             if (band.Components.OfType<TableObject>().Any(table => table.Rows.Any(row => row.PageBreak || row.KeepRows > 1)
                 || (table.HorizontalPagination && table.Columns.Any(column => column.PageBreak || column.KeepColumns > 1))))
                 throw new ReportLayoutException($"{band.Kind}固定区域的Table行列分页尚未实现，请把需要分页的表格移入正文带。");
-        List<BandLayoutPlan> plans = _planner.CreatePlans(page, options.ExecutionContext, relations, continuation);
+        List<BandLayoutPlan> plans = _planner.CreatePlans(page, options.ExecutionContext, owner.DataRelations, continuation, options.EvaluateExpression, parentScope, owner);
         bool resumeHere = continuation is not null && document.Pages.Count == 0;
         if (continuation is not null)
         {
@@ -242,7 +313,7 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
             if (first < 0) return;
             if (resumeHere) plans.RemoveRange(0, first);
         }
-        BandPaginationContext pagination = new(page, document, pageLimit);
+        BandPaginationContext pagination = new(page, document, pageLimit, options.Styles);
         AcrossThenDownLayoutState acrossColumns = new();
         DownThenAcrossLayoutState downColumns = new();
         if (resumeHere)
@@ -257,12 +328,12 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
         PageBandSelection.ApplyRecordBreaks(plans, options);
         if (!resumeHere && page.TitleBeforeHeader)
         {
-            foreach (BandLayoutPlan titlePlan in plans.Where(item => item.Band.Kind == ReportBandKind.ReportTitle))
+            foreach (BandLayoutPlan titlePlan in plans.Where(item => item.IsTitlePlan))
             {
                 LayoutBand(titlePlan, pagination, options, acrossColumns, downColumns, totalTracker);
             }
             pagination.AddHeadersIfNeeded(_componentLayoutFactory, options);
-            foreach (BandLayoutPlan plan in plans.Where(item => item.Band.Kind != ReportBandKind.ReportTitle))
+            foreach (BandLayoutPlan plan in ExpandVirtualDetails(plans.Where(item => !item.IsTitlePlan)))
             {
                 LayoutBand(plan, pagination, options, acrossColumns, downColumns, totalTracker);
             }
@@ -273,13 +344,24 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
             {
                 pagination.AddHeadersIfNeeded(_componentLayoutFactory, options);
             }
-            foreach (BandLayoutPlan plan in plans)
+            foreach (BandLayoutPlan plan in ExpandVirtualDetails(plans))
             {
                 LayoutBand(plan, pagination, options, acrossColumns, downColumns, totalTracker);
             }
         }
 
         pagination.CommitPage(_componentLayoutFactory, options);
+    }
+
+    /// <summary>在每条虚拟记录之后输出嵌套分组，不提前复制每轮明细。</summary>
+    private static IEnumerable<BandLayoutPlan> ExpandVirtualDetails(IEnumerable<BandLayoutPlan> plans)
+    {
+        foreach (var plan in plans)
+        {
+            yield return plan;
+            if (plan.VirtualDetails is { } children)
+                foreach (var child in children) yield return child;
+        }
     }
 
     private void LayoutBand(BandLayoutPlan plan, BandPaginationContext pagination, ReportLayoutOptions options, AcrossThenDownLayoutState acrossColumns, DownThenAcrossLayoutState downColumns, ReportTotalTracker? totalTracker)
@@ -307,6 +389,9 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
         ReportDataRow? previousRow = options.ExecutionContext.CurrentRow;
         IReadOnlyList<ReportDataRow>? previousGroupRows = options.ExecutionContext.CurrentGroupRows;
         string? previousDataSourceName = options.ExecutionContext.CurrentDataSourceName;
+        var previousNumbers = options.ExecutionContext.RowNumbers;
+        var previousHeaderCount = options.ExecutionContext.HeaderCount;
+        options.ExecutionContext.RowNumbers = plan.RowNumbers;
         options.ExecutionContext.CurrentRow = plan.DataRow;
         options.ExecutionContext.CurrentGroupRows = plan.AggregateRows;
         options.ExecutionContext.CurrentDataSourceName = plan.EffectiveDataSourceName;
@@ -316,6 +401,7 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
         }
         try
         {
+            options.ExecutionContext.HeaderCount = plan.HeaderCount;
             int logicalPageNumberBeforeBand = pagination.CurrentPage.LogicalPageNumber;
             bool resetAppliedToCurrentPage = false;
             bool forcePageBreak = plan.ForcePageBreakBefore && pagination.HasBodyContent;
@@ -346,6 +432,7 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
             if (plan.Band.PrintOnBottom && layoutBand.Components.Any(component => component.Content is TableLayoutContent table && HasTableRowDirectives(table)))
                 throw new ReportLayoutException("Table行分页与PrintOnBottom贴底组合尚未实现，请使用普通报表带。");
             if (TryLayoutHorizontalMatrix(plan, layoutBand, pagination, options)) return;
+            if (TryLayoutParallelSubreports(plan, layoutBand, pagination, options)) return;
             if (TryLayoutBottomAnchoredBand(plan, layoutBand, pagination, options))
             {
                 return;
@@ -400,6 +487,8 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
                 totalTracker.NotifyBandPrinted(plan.Band, options.ExecutionContext);
             }
             options.ExecutionContext.CurrentRow = previousRow;
+            options.ExecutionContext.RowNumbers = previousNumbers;
+            options.ExecutionContext.HeaderCount = previousHeaderCount;
             options.ExecutionContext.CurrentGroupRows = previousGroupRows;
             options.ExecutionContext.CurrentDataSourceName = previousDataSourceName;
         }
@@ -437,10 +526,13 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
         }
     }
 
-    /// <summary>把启用 CanBreak 的普通 Band 按安全组件边界拆到当前页剩余区和后续页面。</summary>
+    /// <summary>按安全组件边界拆带。超过整页的可填写表单即使没有设置允许拆分，也不能整体移至空白页并截掉余下问题。</summary>
     private bool TryLayoutBreakableBand(BandLayoutPlan plan, LayoutBand sourceBand, BandPaginationContext pagination, ReportLayoutOptions options)
     {
-        if (!plan.Band.CanBreak || sourceBand.Bounds.Bottom <= pagination.ContentBottom) return false;
+        if (sourceBand.Bounds.Bottom <= pagination.ContentBottom) return false;
+        if (!plan.Band.CanBreak && !(plan.Band.Kind == ReportBandKind.Data
+            && sourceBand.Bounds.Height > pagination.ContentBottom - pagination.ContentTop + .0001
+            && sourceBand.Components.Any(component => component.Editable))) return false;
         double sourceTop = sourceBand.Bounds.Top;
         double totalHeight = sourceBand.Bounds.Height;
         double segmentStart = 0;
@@ -473,6 +565,13 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
             {
                 SourceName = sourceBand.SourceName,
                 Kind = sourceBand.Kind,
+                Background = sourceBand.Background,
+                TextureFill = sourceBand.TextureFill,
+                BorderLines = sourceBand.BorderLines,
+                BorderColor = sourceBand.BorderColor,
+                BorderStyle = sourceBand.BorderStyle,
+                BorderWidth = sourceBand.BorderWidth,
+                OutlineText = firstPart ? sourceBand.OutlineText : null,
                 Bounds = new LayoutRectangle(sourceBand.Bounds.Left, pagination.CursorY, sourceBand.Bounds.Width, segmentHeight),
                 Components = components,
             }, plan);
@@ -503,6 +602,11 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
         => component.Bounds.Width == 0 && component.Bounds.Height > 0
             && component.Content is LineLayoutContent { StartCap.Style: LineCapStyle.None, EndCap.Style: LineCapStyle.None };
 
+    /// <summary>跨页的空白答题区若本页还能容纳一整行，则在题目所在页保留唯一输入框。续页不重复创建同名字段。</summary>
+    private static bool FitsBlankEntry(LayoutComponent component, double available)
+        => component.Editable && component.Content is TextLayoutContent { Text.Length: 0 } text
+            && available >= GetTextLineHeight(component, text) + (text.Padding?.Top ?? 0) + (text.Padding?.Bottom ?? 0);
+
     /// <summary>把候选切点收敛到不可拆组件顶部、文本完整视觉行或富文本安全块边界。</summary>
     private static double FindSafeBandBreak(IReadOnlyList<LayoutComponent> components, double bandTop, double start, double candidateEnd, bool pageHasBody)
     {
@@ -512,6 +616,7 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
             double top = component.Bounds.Top - bandTop;
             double bottom = component.Bounds.Bottom - bandTop;
             if (top >= end || bottom <= end || IsSplittableVerticalLine(component)) continue;
+            if (FitsBlankEntry(component, end - top)) continue;
             if (component.CanBreak && component.Content is TextLayoutContent text)
             {
                 double lineHeight = GetTextLineHeight(component, text);
@@ -562,7 +667,16 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
                 continue;
             }
             if (bottom <= start + .0001 || top >= end - .0001) continue;
-            if (IsSplittableVerticalLine(source))
+            if (FitsBlankEntry(source, end - top))
+            {
+                if (top >= start - .0001)
+                    result.Add(source.CopyAt(source.Bounds with
+                    {
+                        Top = targetTop + top - start,
+                        Height = Math.Min(bottom, end) - top,
+                    }));
+            }
+            else if (IsSplittableVerticalLine(source))
             {
                 double segmentTop = Math.Max(start, top);
                 result.Add(source.CopyAt(source.Bounds with
@@ -619,6 +733,7 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
             WordWrap = false,
             Underline = content.Underline,
             UseLegacyFontMetrics = content.UseLegacyFontMetrics,
+            RightToLeft = content.RightToLeft,
             HorizontalAlignment = content.HorizontalAlignment,
             VerticalAlignment = TextVerticalAlignment.Top,
             Angle = content.Angle,
@@ -824,46 +939,66 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
         state.Reset();
     }
 
-    /// <summary>独立Table/Matrix带共用完整列面板；普通Table选择二维页序，既有Matrix保持先下后右。</summary>
+    /// <summary>独立表格与矩阵共享完整列面板，按准备结果指定的二维顺序分页。</summary>
     private bool TryLayoutHorizontalMatrix(BandLayoutPlan plan, LayoutBand sourceBand, BandPaginationContext pagination, ReportLayoutOptions options)
     {
         LayoutComponent? source = sourceBand.Components.FirstOrDefault(component => component.IsVisible && component.Content is TableLayoutContent { HorizontalPagination: true });
         if (source?.Content is not TableLayoutContent table) return false;
+        if (pagination.UnlimitedWidth && !HasTableColumnBreaks(table)) return false;
         double available = pagination.ContentWidth - Math.Max(0, source.Bounds.Left - pagination.ContentLeft);
         if (source.Bounds.Width <= available + .000001 && !HasTableColumnBreaks(table)) return false;
         // 贴底布局不能绕过横向溢出检查；未实现的组合应明确报错，不能静默裁掉右侧数值。
         if (plan.Band.PrintOnBottom)
             throw new ReportLayoutException("Table/Matrix横向分页与PrintOnBottom贴底组合尚未实现，请使用普通独立报表带。");
-        if (sourceBand.Components.Count != 1)
+        bool leadingMatrixControls = table.IsMatrix && sourceBand.Components.Count > 1 &&
+            plan.Band.Components.OfType<MatrixObject>().Any(matrix => matrix.Name == source.SourceName && matrix.Advanced is not null) &&
+            sourceBand.Components.All(item => item == source || item.Bounds.Bottom <= source.Bounds.Top &&
+                (item.ComponentKind == nameof(TextObject) || IsAdvancedHeadingButton(plan, item)));
+        if (sourceBand.Components.Count != 1 && !leadingMatrixControls && (!table.HasDynamicColumns
+            || table.HorizontalPageOrder != ReportTablePageOrder.AcrossThenDown
+            || sourceBand.Components.Any(item => item != source && (item.ComponentKind != nameof(TextObject)
+                || item.Bounds.Bottom > source.Bounds.Top + .000001))))
             throw new ReportLayoutException("横向分页Table/Matrix必须使用独立报表带，混合组件归属尚未实现。");
         IReadOnlyList<TableLayoutContent> panels = table.IsMatrix
             ? MatrixHorizontalPaginator.Split(table, source.Bounds.Width, available, options.RuntimeCancellationToken)
-            : MatrixHorizontalPaginator.Split(table, source.Bounds.Width, new TablePanelWidths(available, pagination.ContentWidth), options.RuntimeCancellationToken);
-        if (!table.IsMatrix)
-        {
-            if (table.HorizontalPageOrder == ReportTablePageOrder.AcrossThenDown)
-                return LayoutTableAcrossThenDown((plan, sourceBand, source, panels), pagination, options);
-        }
+            : MatrixHorizontalPaginator.Split(table, source.Bounds.Width, new TablePanelWidths(available,
+                table.HorizontalPageOrder == ReportTablePageOrder.Wrapped ? available : pagination.ContentWidth), options.RuntimeCancellationToken);
+        if (table.HorizontalPageOrder == ReportTablePageOrder.AcrossThenDown)
+            return LayoutTableAcrossThenDown((plan, sourceBand, source, panels), pagination, options);
         double offsetTop = source.Bounds.Top - sourceBand.Bounds.Top;
         for (int index = 0; index < panels.Count; index++)
         {
             options.RuntimeCancellationToken.ThrowIfCancellationRequested();
-            if (index > 0) AdvanceTableContainer(plan, pagination, options, null);
             TableLayoutContent panel = panels[index];
             double height = panel.Rows.Sum(row => Math.Max(0, row.Height));
-            double panelLeft = !table.IsMatrix && index > 0 ? pagination.ContentLeft : source.Bounds.Left;
+            bool wrap = table.HorizontalPageOrder == ReportTablePageOrder.Wrapped && (!table.IsMatrix || table.HasDynamicColumns);
+            if (index > 0)
+            {
+                // 只有整个面板能留在当前页时才增加间隔，换页后从新页正文顶部开始。
+                if (wrap && pagination.CursorY + table.WrappedGap + height <= pagination.ContentBottom + .000001)
+                    offsetTop = table.WrappedGap;
+                else
+                {
+                    AdvanceTableContainer(plan, pagination, options, null);
+                    if (wrap) offsetTop = 0;
+                }
+            }
+            double panelLeft = !table.IsMatrix && index > 0 && !wrap ? pagination.ContentLeft : source.Bounds.Left;
             // 面板已具备完整的行列快照，直接绑定，避免为每个面板额外复制原表的全部列。
             LayoutComponent component = source.CopyAt(
                 new LayoutRectangle(panelLeft, pagination.CursorY + offsetTop, panel.ColumnWidths.Sum(), height), panel);
             LayoutBand band = new() { SourceName = sourceBand.SourceName, Kind = sourceBand.Kind,
                 Bounds = sourceBand.Bounds with { Top = pagination.CursorY, Height = offsetTop + height }, Components = [component] };
+            if (leadingMatrixControls && index == 0)
+                band.Components.AddRange(sourceBand.Components.Where(item => item != source)
+                    .Select(item => RelocateComponent(item, sourceBand.Bounds.Top, pagination.CursorY, 0)));
             if (!TryLayoutPagedTable(plan, band, pagination, options))
             {
                 if (panel.SplitRowSpans)
                 {
                     component = CloneTableComponent(component, component.Bounds.Left, component.Bounds.Top,
                         panel.Rows.Select(row => CloneHorizontalTableRow(row, options.RuntimeCancellationToken)).ToList(), height);
-                    band.Components = [component];
+                    band.Components[0] = component;
                 }
                 pagination.AddBand(plan.Band, band, plan);
                 pagination.CursorY += band.Bounds.Height;
@@ -872,6 +1007,15 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
         }
         return true;
     }
+
+    /// <summary>只将同带高级矩阵显式引用的独立单格排序按钮视为附属标题，不将其他表格降为辅助组件。</summary>
+    /// <param name="plan">当前报表带及关联的设计对象。</param>
+    /// <param name="item">待检查的实际组件快照。</param>
+    /// <returns>仅当名称、尺寸结构和引用关系一致时返回真。</returns>
+    private static bool IsAdvancedHeadingButton(BandLayoutPlan plan, LayoutComponent item) =>
+        item.Content is TableLayoutContent { IsMatrix: false, Rows: [{ Cells.Count: 1 }] }
+        && plan.Band.Components.OfType<MatrixObject>().Any(matrix => matrix.Advanced is { AllowSort: true, SortButtonName: { Length: > 0 } name }
+            && name == item.SourceName);
 
     /// <summary>纵向分页单表格及上下方辅助组件；横跨表格行区的组件不做推断性拆分。</summary>
     private bool TryLayoutPagedTable(
@@ -885,7 +1029,7 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
         Action<double>? recordPartBottom = null)
     {
         List<LayoutComponent> tableComponents = sourceBand.Components
-            .Where(component => component.Content is TableLayoutContent)
+            .Where(component => component.Content is TableLayoutContent && !IsAdvancedHeadingButton(plan, component))
             .ToList();
         if (advanceContainer is not null && tableComponents.Any(component => component.Content is TableLayoutContent { HorizontalPagination: true }
             && (component.Bounds.Width > sourceBand.Bounds.Width + .000001 || HasTableColumnBreaks((TableLayoutContent)component.Content!))))
@@ -1185,7 +1329,7 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
                 break;
             }
 
-            LayoutBand repeatedHeader = CreateLayoutBand(header, pagination, options);
+            LayoutBand repeatedHeader = CreateLayoutBand(header, pagination, options, repeated: true);
             ReportComponentLayoutFactory.ApplyAnchorAndDock(header.Components, repeatedHeader.Components, pagination.ContentLeft, repeatedHeader.Bounds.Top,
                 pagination.ContentWidth, header.Height, pagination.ContentWidth, repeatedHeader.Bounds.Height);
             ReportComponentLayoutFactory.ApplyGrowToBottom(repeatedHeader.Components, repeatedHeader.Bounds.Top, repeatedHeader.Bounds.Height);
@@ -1194,7 +1338,7 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
         }
     }
 
-    private LayoutBand CreateLayoutBand(ReportBand band, BandPaginationContext pagination, ReportLayoutOptions options)
+    private LayoutBand CreateLayoutBand(ReportBand band, BandPaginationContext pagination, ReportLayoutOptions options, bool repeated = false)
     {
         LayoutBand layoutBand = new()
         {
@@ -1203,7 +1347,9 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
             Bounds = new LayoutRectangle(pagination.ContentLeft, pagination.CursorY, pagination.ContentWidth, band.Height),
         };
 
-        List<LayoutComponent> components = CreateBandComponents(band, pagination.CursorY, options);
+        List<LayoutComponent> components = CreateBandComponents(band, pagination.CursorY, options, repeated);
+        if (!repeated && !string.IsNullOrWhiteSpace(band.OutlineExpression))
+            layoutBand.OutlineText = ReportComponentLayoutFactory.ResolveText(string.Empty, band.OutlineExpression, options);
         // 模板X属于带内坐标；新物理布局统一加内容区原点，各渲染器和预处理文件不再自行补偿。
         ReportComponentLayoutFactory.TranslateHorizontally(components, pagination.ContentLeft);
         double dynamicHeight = ArrangeBandHeight(band, components, pagination.CursorY);
@@ -1228,22 +1374,37 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
         ReportDataRow? previousRow = options.ExecutionContext.CurrentRow;
         IReadOnlyList<ReportDataRow>? previousGroupRows = options.ExecutionContext.CurrentGroupRows;
         string? previousDataSourceName = options.ExecutionContext.CurrentDataSourceName;
+        var previousHeaderCount = options.ExecutionContext.HeaderCount;
         try
         {
-            double height = 0;
+            double height = 0, columnHeight = 0, rowHeight = 0;
             foreach (BandLayoutPlan item in plans)
             {
                 options.ExecutionContext.CurrentRow = item.DataRow;
+                options.ExecutionContext.HeaderCount = item.HeaderCount;
                 options.ExecutionContext.CurrentGroupRows = item.AggregateRows;
                 options.ExecutionContext.CurrentDataSourceName = item.EffectiveDataSourceName;
                 List<LayoutComponent> components = CreateBandComponents(item.Band, 0, options);
-                height += ArrangeBandHeight(item.Band, components, 0);
+                double measured = ArrangeBandHeight(item.Band, components, 0);
+                // 横向排栏前先累加一栏内主行和子带的高度，再取同一行各栏最大值。末行可以不足整栏。
+                if (item is { ColumnCount: > 1, ColumnLayout: DataBandColumnLayout.AcrossThenDown })
+                {
+                    columnHeight += measured;
+                    if (!item.IsColumnBlockEnd) continue;
+                    rowHeight = Math.Max(rowHeight, columnHeight);
+                    columnHeight = 0;
+                    if (!item.IsColumnRowEnd) continue;
+                }
+                else height += measured;
+                height += rowHeight;
+                rowHeight = 0;
             }
-            return height;
+            return height + Math.Max(rowHeight, columnHeight);
         }
         finally
         {
             options.ExecutionContext.CurrentRow = previousRow;
+            options.ExecutionContext.HeaderCount = previousHeaderCount;
             options.ExecutionContext.CurrentGroupRows = previousGroupRows;
             options.ExecutionContext.CurrentDataSourceName = previousDataSourceName;
         }
@@ -1251,13 +1412,18 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
 
 
     /// <summary>创建指定纵坐标下的 Band 组件集合，供正式布局和预分页测量复用。</summary>
-    private List<LayoutComponent> CreateBandComponents(ReportBand band, double bandTop, ReportLayoutOptions options)
+    private List<LayoutComponent> CreateBandComponents(ReportBand band, double bandTop, ReportLayoutOptions options, bool repeated = false)
     {
         List<LayoutComponent> components = band.Components
             .Select(component => _componentLayoutFactory.Create(component, bandTop, options))
             .ToList();
+        // 在完成可见条件和条件样式后应用续页限制，同时保留模板与布局元素的一一对应关系。
+        if (!repeated)
+            for (int index = 0; index < components.Count; index++)
+                if (band.Components[index].RepeatedBandOnly) components[index].IsVisible = false;
         // 预分页测量和正式布局必须使用同一位移结果，否则 KeepTogether/分栏会低估 Band 高度。
         ReportComponentLayoutFactory.ApplyShiftMode(band.Components, components);
+        MatrixPlacement.FollowPrevious(band.Components, components);
         return components;
     }
 
@@ -1302,8 +1468,18 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
             ReportComponentLayoutFactory.TranslateHorizontally(layoutBand.Components, offset);
         }
 
+        if (plan.HierarchyIndent > 0)
+        {
+            if (plan.HierarchyIndent >= layoutBand.Bounds.Width)
+                throw new ReportLayoutException($"数据带 {plan.Band.Name} 的层级缩进超出当前栏宽，请减小缩进或增加可用宽度。");
+            containerLeft += plan.HierarchyIndent;
+            layoutBand.Bounds = layoutBand.Bounds with { Left = containerLeft, Width = layoutBand.Bounds.Width - plan.HierarchyIndent };
+            ReportComponentLayoutFactory.TranslateHorizontally(layoutBand.Components, plan.HierarchyIndent);
+        }
         ReportComponentLayoutFactory.ApplyAnchorAndDock(plan.Band.Components, layoutBand.Components, containerLeft, layoutBand.Bounds.Top,
             designWidth, plan.Band.Height, layoutBand.Bounds.Width, layoutBand.Bounds.Height);
+        if (plan.HierarchyIndent > 0 && layoutBand.Components.Any(item => item.Bounds.Right > layoutBand.Bounds.Right + 0.001))
+            throw new ReportLayoutException($"数据带 {plan.Band.Name} 的层级缩进使组件超出当前栏宽，请调整缩进或组件宽度。");
         ReportComponentLayoutFactory.ApplyGrowToBottom(layoutBand.Components, layoutBand.Bounds.Top, layoutBand.Bounds.Height);
     }
 
@@ -1313,5 +1489,7 @@ public sealed partial class ReportLayoutEngine : IReportLayoutEngine
         : pagination.ContentWidth / plan.ColumnCount;
 
     /// <summary>计算指定零基栏位在当前页面内容区中的左坐标。</summary>
-    private static double GetColumnLeft(BandLayoutPlan plan, BandPaginationContext pagination, int columnIndex) => pagination.ContentLeft + Math.Max(0, columnIndex) * GetColumnWidth(plan, pagination);
+    private static double GetColumnLeft(BandLayoutPlan plan, BandPaginationContext pagination, int columnIndex) =>
+        pagination.ContentLeft + (plan.ColumnPositions is { Count: > 0 } positions
+            ? positions[columnIndex] : Math.Max(0, columnIndex) * GetColumnWidth(plan, pagination));
 }

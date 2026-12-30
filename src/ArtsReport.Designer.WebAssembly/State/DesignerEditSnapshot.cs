@@ -11,4 +11,5 @@ internal sealed record DesignerEditSnapshot(
     IReadOnlyList<ReportImportDiagnostic> ImportDiagnostics,
     bool RequiresPreviewData,
     bool OpenedFrx,
+    ArtsReport.Compatibility.FastReport.FrxReportTemplateSerializer.EditSource? FrxSource,
     (int Active, int Anchor, int Child)? CellRange);

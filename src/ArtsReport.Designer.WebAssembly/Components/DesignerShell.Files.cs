@@ -1,4 +1,6 @@
 using System.Text;
+using System.Xml;
+using ArtsReport.Compatibility.FastReport;
 using ArtsReport.Export.Word.Import;
 using ArtsReport.Serialization;
 using Microsoft.AspNetCore.Components;
@@ -128,12 +130,33 @@ public partial class DesignerShell
     private async Task NewReportAsync()
     {
         if (!await ConfirmReplaceAsync()) return;
-        State.NewReport();
+        State.NewBlankReport();
         await ResetSaveTargetAsync(local: false);
         _templateFileName = "report.artsreport.json";
         _templateContent = "";
         _showPreviewPanel = false;
         _templateDownloadUrl = null;
+    }
+
+    /// <summary>只合并本次选择的两个文件，不以模板提供的文件名请求浏览器文件权限。</summary>
+    /// <param name="files">用户同时选中的父、子模板，选择顺序任意。</param>
+    /// <returns>展开后的模板及新的建议文件名。</returns>
+    private static async Task<(string Name, string Content)> ReadInheritedPairAsync(IReadOnlyList<IBrowserFile> files)
+    {
+        if (files.Any(item => !item.Name.EndsWith(".frx", StringComparison.OrdinalIgnoreCase) || item.Size > MaximumTemplateBytes)
+            || files.Sum(item => item.Size) > MaximumTemplateBytes)
+            throw new InvalidDataException("同时打开时请选择一对总计不超过 20 MiB 的 FRX 父子模板。");
+        string[] texts = new string[2];
+        for (int i = 0; i < files.Count; i++)
+        {
+            await using var stream = files[i].OpenReadStream(MaximumTemplateBytes);
+            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            texts[i] = await reader.ReadToEndAsync();
+        }
+        using var first = XmlReader.Create(new StringReader(texts[0]), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+        int child = first.MoveToContent() == XmlNodeType.Element && first.Name == "inherited" ? 0 : 1;
+        string content = FrxInheritance.Expand(texts[child], files[1 - child].Name, texts[1 - child]);
+        return (Path.GetFileNameWithoutExtension(files[child].Name) + ".expanded.frx", content);
     }
 
     /// <summary>按实际文件名判断格式并限制读取大小；读取或解析失败不覆盖已有报表。</summary>
@@ -142,6 +165,23 @@ public partial class DesignerShell
         if (_fileOperationBusy) return;
         try
         {
+            if (args.FileCount > 2) throw new InvalidDataException("请选择一个模板，或同时选择一对 FRX 父子模板。");
+            if (args.FileCount == 2)
+            {
+                if (_hostSavingEnabled) throw new InvalidDataException("宿主编辑会话仅接收单个模板，请在独立设计器中先将父子模板另存为独立副本。");
+                if (!await ConfirmReplaceAsync()) return;
+                _fileOperationBusy = true;
+                var pair = await ReadInheritedPairAsync(args.GetMultipleFiles(2));
+                await State.OpenTemplateAsync(pair.Content, pair.Name, _restoreNativeCellPadding);
+                if (State.ErrorMessage is not null) { State.ReportFileStatus(State.ErrorMessage); return; }
+                _templateFileName = pair.Name;
+                _templateContent = pair.Content;
+                State.MarkHostDraftUnsaved();
+                await ResetSaveTargetAsync();
+                _showPreviewPanel = false;
+                State.ReportFileStatus("已合并所选父子模板。请另存为独立副本，后续不再自动跟随父模板。");
+                return;
+            }
             IBrowserFile file = args.File;
             bool word = !_hostSavingEnabled && file.Name.EndsWith(".docx", StringComparison.OrdinalIgnoreCase);
             if (word && file.Size > 16 * 1024 * 1024)
@@ -199,7 +239,7 @@ public partial class DesignerShell
             _showPreviewPanel = false;
             State.ReportFileStatus(status);
         }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or JSException or InvalidDataException or ReportTemplateSerializationException)
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or JSException or InvalidDataException or ReportTemplateSerializationException or XmlException)
         {
             State.ReportFileStatus($"读取模板失败：{exception.Message}");
         }

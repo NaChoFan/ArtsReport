@@ -10,6 +10,7 @@ internal sealed class BandPaginationContext
     private readonly ReportPage _sourcePage;
     private readonly ReportLayoutDocument _document;
     private readonly int? _pageLimit;
+    private readonly Dictionary<string, ReportStyle> _evenStyles = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<ReportDataRow> _pageRows = [];
     private readonly Dictionary<string, ReportDataRow> _lastRowsBySource = new(StringComparer.OrdinalIgnoreCase);
     private readonly DuplicateTextLayoutProcessor _duplicateTextProcessor = new();
@@ -17,6 +18,7 @@ internal sealed class BandPaginationContext
     private double _headerHeightAdjustment;
     private bool _headersWritten;
     private int _logicalPageNumber;
+    private int _completedBands;
 
     /// <summary>
     /// 初始化 <see cref="BandPaginationContext"/> 类的新实例。
@@ -24,17 +26,42 @@ internal sealed class BandPaginationContext
     /// <param name="sourcePage">源报表页面。</param>
     /// <param name="document">布局文档。</param>
     /// <param name="pageLimit">本布局遍的物理页上限；空值不限制。</param>
-    public BandPaginationContext(ReportPage sourcePage, ReportLayoutDocument document, int? pageLimit = null)
+    /// <param name="styles">本次布局的命名样式，用于按实际行号解析数据带的交替填充。</param>
+    public BandPaginationContext(ReportPage sourcePage, ReportLayoutDocument document, int? pageLimit = null, IReadOnlyList<ReportStyle>? styles = null)
     {
         _sourcePage = sourcePage;
         _document = document;
         _pageLimit = pageLimit;
-        _logicalPageNumber = document.Pages.LastOrDefault()?.LogicalPageNumber + 1 ?? 1;
-        CurrentPage = CreatePage(document.Pages.Count + 1, _logicalPageNumber);
-        CursorY = sourcePage.Settings.TopMargin;
-        ContentBottom = sourcePage.Settings.UnlimitedHeight
-            ? double.MaxValue / 4
-            : sourcePage.Settings.Height - sourcePage.Settings.BottomMargin - GetPageFooterHeight(sourcePage) - GetColumnFooterHeight(sourcePage);
+        if (styles is not null && sourcePage.Bands.Any(band => !string.IsNullOrWhiteSpace(band.EvenStyleName)))
+            foreach (ReportStyle style in styles)
+                if (!string.IsNullOrWhiteSpace(style.Name)) _evenStyles.TryAdd(style.Name, style);
+        if (CanAppend(sourcePage, document))
+        {
+            CurrentPage = document.Pages[^1];
+            _completedBands = CurrentPage.Bands.Count;
+            _logicalPageNumber = CurrentPage.LogicalPageNumber;
+            CursorY = Math.Max(sourcePage.Settings.TopMargin, GetBodyBottom());
+        }
+        else
+        {
+            _logicalPageNumber = document.Pages.LastOrDefault()?.LogicalPageNumber + 1 ?? 1;
+            CurrentPage = CreatePage(document.Pages.Count + 1, _logicalPageNumber);
+            CursorY = sourcePage.Settings.TopMargin;
+        }
+        ContentBottom = GetContentBottom(sourcePage, _logicalPageNumber);
+    }
+
+    /// <summary>仅复用未封底、未断打、物理尺寸一致的末页。按新页的固定尾带预留空间，避免压住旧正文。</summary>
+    internal static bool CanAppend(ReportPage source, ReportLayoutDocument document)
+    {
+        var settings = source.Settings;
+        if (!source.PrintOnPreviousPage || settings.UnlimitedHeight || document.Pages.LastOrDefault() is not { } last ||
+            last.ContinuationTop.HasValue || last.Width != settings.Width || last.Height != settings.Height ||
+            source.Watermark?.Enabled == true || source.Bands.Any(b => b.Visible && b.Kind is
+                ReportBandKind.PageHeader or ReportBandKind.ColumnHeader or ReportBandKind.Overlay) ||
+            last.Bands.Any(b => b.Kind is ReportBandKind.PageFooter or ReportBandKind.ColumnFooter)) return false;
+        double bottom = GetContentBottom(source, last.LogicalPageNumber);
+        return last.Bands.All(b => b.Kind == ReportBandKind.Overlay || b.Bounds.Bottom < bottom);
     }
 
     /// <summary>
@@ -59,13 +86,14 @@ internal sealed class BandPaginationContext
     /// <summary>
     /// 获取页面内容区底部坐标。
     /// </summary>
-    public double ContentBottom { get; }
+    public double ContentBottom { get; private set; }
 
     /// <summary>
     /// 获取新页面输出全部 PageHeader 与 ColumnHeader 后的正文起点。
     /// </summary>
     public double ContentTop => _sourcePage.Settings.TopMargin + _headerHeightAdjustment + _sourcePage.Bands
-        .Where(band => band.Visible && band.Kind is ReportBandKind.PageHeader or ReportBandKind.ColumnHeader)
+        .Where(band => band.Visible && (band.Kind == ReportBandKind.ColumnHeader ||
+            band.Kind == ReportBandKind.PageHeader && PageBandSelection.MatchesPage(band, _logicalPageNumber)))
         .Sum(band => band.Height);
 
     /// <summary>
@@ -79,6 +107,9 @@ internal sealed class BandPaginationContext
     /// 获取页面内容区宽度。
     /// </summary>
     public double ContentWidth => GetContentWidth();
+
+    /// <summary>是否按最终的横向内容边界设置本页宽度。</summary>
+    public bool UnlimitedWidth => _sourcePage.Settings.UnlimitedWidth;
 
     /// <summary>
     /// 获取当前页是否已经包含页眉/栏头以外的正文内容，用于避免强制换页产生空白页。
@@ -108,6 +139,17 @@ internal sealed class BandPaginationContext
         if (CurrentPage.ContinuationTop is double start && !HasBodyContent && sourceBand.Kind == ReportBandKind.Data
             && (layoutBand.Bounds.Top < start || layoutBand.Bounds.Bottom > ContentBottom))
             throw new ReportLayoutException("首条新增明细无法在起印位置完整排放，请调整位置或换纸。");
+        // 每个分页片段使用同一条逻辑记录的行号，固定带不参与交替填充。
+        layoutBand.Background = sourceBand.Background;
+        layoutBand.TextureFill = sourceBand.TextureFill;
+        if (sourceBand.Kind == ReportBandKind.Data && plan is not null && plan.RowNumbers.Group > 0 &&
+            plan.RowNumbers.Group % 2 == 0 && sourceBand.EvenStyleName is { Length: > 0 } name &&
+            _evenStyles.TryGetValue(name, out var even) && even.ApplyFill)
+            layoutBand.Background = even.Background;
+        layoutBand.BorderColor = sourceBand.BorderColor;
+        layoutBand.BorderLines = sourceBand.BorderLines;
+        layoutBand.BorderWidth = sourceBand.BorderWidth;
+        layoutBand.BorderStyle = sourceBand.BorderStyle;
         _duplicateTextProcessor.Process(CurrentPage, sourceBand, layoutBand, plan);
         CurrentPage.Bands.Add(layoutBand);
         // 只在真正落页后推进表游标。跨页分片也保留该行，但页级汇总仍由 AddPageDataRow 只计首段。
@@ -142,7 +184,9 @@ internal sealed class BandPaginationContext
         _lastRowsBySource.Clear();
         _pendingColumnRowHeight = 0;
         _logicalPageNumber = resetPageNumber ? 1 : _logicalPageNumber + 1;
+        _completedBands = 0;
         CurrentPage = CreatePage(_document.Pages.Count + 1, _logicalPageNumber);
+        ContentBottom = GetContentBottom(_sourcePage, _logicalPageNumber);
         _headersWritten = false;
         CursorY = _sourcePage.Settings.TopMargin;
         ApplyWatermarkIfNeeded(options);
@@ -161,6 +205,7 @@ internal sealed class BandPaginationContext
     {
         _logicalPageNumber = Math.Max(1, pageNumber);
         CurrentPage.LogicalPageNumber = _logicalPageNumber;
+        ContentBottom = GetContentBottom(_sourcePage, _logicalPageNumber);
         SynchronizePageVariables(options);
     }
 
@@ -169,11 +214,18 @@ internal sealed class BandPaginationContext
     /// </summary>
     public void CommitPage(ReportComponentLayoutFactory componentLayoutFactory, ReportLayoutOptions options)
     {
+        if (UnlimitedWidth)
+        {
+            double right = CurrentPage.Bands.SelectMany(b => b.Components).Where(c => c.IsVisible)
+                .Select(c => c.Bounds.Left + c.Bounds.Width).DefaultIfEmpty(0).Max();
+            if (right > 0)
+                CurrentPage.Width = right + _sourcePage.Settings.RightMargin;
+        }
         if (_sourcePage.Settings.UnlimitedHeight)
         {
-            double footerHeight = GetColumnFooterHeight(_sourcePage) + GetPageFooterHeight(_sourcePage);
+            double footerHeight = GetColumnFooterHeight(_sourcePage) + GetPageFooterHeight(_sourcePage, _logicalPageNumber);
             double requiredHeight = GetBodyBottom() + footerHeight + _sourcePage.Settings.BottomMargin;
-            CurrentPage.Height = Math.Max(_sourcePage.Settings.Height, requiredHeight);
+            CurrentPage.Height = UnlimitedWidth && requiredHeight > 0 ? requiredHeight : Math.Max(_sourcePage.Settings.Height, requiredHeight);
         }
 
         CompleteCurrentPage(componentLayoutFactory, options);
@@ -335,8 +387,8 @@ internal sealed class BandPaginationContext
         // 内联子页的表格由外层在最终几何确定后递归展开，避免同一个子项被放置两次。
         if (options.SubreportDepth > 0) return;
         // 必须在页数上限检查之前完成，否则被截断的最后一页会缺少单元格里的控件。
-        foreach (var band in CurrentPage.Bands)
-            TableCellComponentLayout.Expand(band.Components, options.RuntimeCancellationToken);
+        for (int index = _completedBands; index < CurrentPage.Bands.Count; index++)
+            TableCellComponentLayout.Expand(CurrentPage.Bands[index].Components, options.RuntimeCancellationToken);
     }
 
     /// <summary>在生成尾带前取本页正文下沿。末栏可能短于前栏，整页叠加层不参与占高。</summary>
@@ -355,7 +407,7 @@ internal sealed class BandPaginationContext
         SynchronizePageVariables(options);
         if (!_sourcePage.Bands.Exists(band => band.Kind == ReportBandKind.ColumnFooter)) return;
         double remainingHeight = GetColumnFooterHeight(_sourcePage);
-        double footerBottom = CurrentPage.Height - _sourcePage.Settings.BottomMargin - GetPageFooterHeight(_sourcePage);
+        double footerBottom = CurrentPage.Height - _sourcePage.Settings.BottomMargin - GetPageFooterHeight(_sourcePage, _logicalPageNumber);
         // 分页已经为栏尾预留了空间。正文末尾若有整表汇总，栏尾从汇总原点开始，汇总顺延。
         List<LayoutBand>? summaries = DetachTrailingSummaries();
         double? nextTop = summaries?[0].Bounds.Top;
@@ -376,13 +428,13 @@ internal sealed class BandPaginationContext
                 List<LayoutComponent> components = band.Components.Select(component => componentLayoutFactory.Create(component, top, options)).ToList();
                 ReportComponentLayoutFactory.ApplyShiftMode(band.Components, components);
                 ReportComponentLayoutFactory.TranslateHorizontally(components, ContentLeft);
-                ReportComponentLayoutFactory.ApplyAnchorAndDock(band.Components, components, ContentLeft, top, ContentWidth, band.Height, ContentWidth, band.Height);
+                ReportComponentLayoutFactory.ApplyAnchorAndDock(band.Components, components, ContentLeft, top, ContentWidth, band.Height, FooterWidth, band.Height);
                 ReportComponentLayoutFactory.ApplyGrowToBottom(components, top, band.Height);
                 AddBand(band, new LayoutBand
                 {
                     SourceName = band.Name,
                     Kind = band.Kind,
-                    Bounds = new LayoutRectangle(ContentLeft, top, ContentWidth, band.Height),
+                    Bounds = new LayoutRectangle(ContentLeft, top, FooterWidth, band.Height),
                     Components = components,
                 });
             }
@@ -439,13 +491,13 @@ internal sealed class BandPaginationContext
                 List<LayoutComponent> components = band.Components.Select(component => componentLayoutFactory.Create(component, top, options)).ToList();
                 ReportComponentLayoutFactory.ApplyShiftMode(band.Components, components);
                 ReportComponentLayoutFactory.TranslateHorizontally(components, ContentLeft);
-                ReportComponentLayoutFactory.ApplyAnchorAndDock(band.Components, components, ContentLeft, top, ContentWidth, band.Height, ContentWidth, band.Height);
+                ReportComponentLayoutFactory.ApplyAnchorAndDock(band.Components, components, ContentLeft, top, ContentWidth, band.Height, FooterWidth, band.Height);
                 ReportComponentLayoutFactory.ApplyGrowToBottom(components, top, band.Height);
                 AddBand(band, new LayoutBand
                 {
                     SourceName = band.Name,
                     Kind = band.Kind,
-                    Bounds = new LayoutRectangle(ContentLeft, top, ContentWidth, band.Height),
+                    Bounds = new LayoutRectangle(ContentLeft, top, FooterWidth, band.Height),
                     Components = components,
                 });
             }
@@ -465,14 +517,25 @@ internal sealed class BandPaginationContext
         options.ExecutionContext.CurrentPageNumber = CurrentPage.LogicalPageNumber;
     }
 
+    /// <summary>无限宽页面先按正文确定最终纸宽，页脚和栏尾再按同一实际可印宽度绘制底色及锚定的组件。</summary>
+    private double FooterWidth => UnlimitedWidth
+        ? Math.Max(0, CurrentPage.Width - _sourcePage.Settings.LeftMargin - _sourcePage.Settings.RightMargin)
+        : ContentWidth;
+
     private double GetContentWidth()
     {
         return _sourcePage.Settings.Width - _sourcePage.Settings.LeftMargin - _sourcePage.Settings.RightMargin;
     }
 
-    private static double GetPageFooterHeight(ReportPage page)
+    /// <summary>为当前逻辑页实际可见的页脚预留空间，隐藏的奇偶页页脚不占用正文高度。</summary>
+    private static double GetContentBottom(ReportPage page, int number) => page.Settings.UnlimitedHeight
+        ? double.MaxValue / 4
+        : page.Settings.Height - page.Settings.BottomMargin - GetPageFooterHeight(page, number) - GetColumnFooterHeight(page);
+
+    private static double GetPageFooterHeight(ReportPage page, int number)
     {
-        return page.Bands.Where(band => band.Visible && band.Kind == ReportBandKind.PageFooter).Sum(band => band.Height);
+        return page.Bands.Where(band => band.Visible && band.Kind == ReportBandKind.PageFooter
+            && PageBandSelection.MatchesPage(band, number)).Sum(band => band.Height);
     }
 
     private static double GetColumnFooterHeight(ReportPage page)

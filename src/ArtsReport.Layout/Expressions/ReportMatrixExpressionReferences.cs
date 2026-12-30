@@ -15,6 +15,8 @@ public static class ReportMatrixExpressionReferences
         if (!string.IsNullOrWhiteSpace(matrix.FilterExpression)) result.Add((matrix.FilterExpression, nameof(matrix.FilterExpression)));
         result.AddRange(DimensionExpressions(matrix.RowDimensions, matrix.RowExpression, nameof(matrix.RowDimensions), nameof(matrix.RowExpression)));
         result.AddRange(DimensionExpressions(matrix.ColumnDimensions, matrix.ColumnExpression, nameof(matrix.ColumnDimensions), nameof(matrix.ColumnExpression)));
+        if (matrix.Advanced?.SecondaryExpression is { } secondary && !string.IsNullOrWhiteSpace(secondary))
+            result.Add((secondary, "Advanced/SecondaryExpression"));
         if (matrix.RowMeasures.Count == 0 && UsesValue(matrix) && !string.IsNullOrWhiteSpace(matrix.ValueExpression))
             result.Add((matrix.ValueExpression, nameof(matrix.ValueExpression)));
         for (int index = 0; index < matrix.RowMeasures.Count; index++)

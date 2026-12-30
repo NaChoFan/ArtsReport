@@ -44,6 +44,33 @@ public static class MeasuredTextLineBreaker
         return text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
     }
 
+    /// <summary>识别因宽度不足自动折行的行尾，供各输出端只对段落中间的视觉行做两端对齐。</summary>
+    /// <param name="text">保留原换行符的完整文字。</param>
+    /// <param name="lines">逐行保留原始字符的度量结果，显式换行符不包含在行内。</param>
+    /// <returns>每行是否以自动折行结束。已经剪裁或与原文不符的行快照不做推断。</returns>
+    public static bool[] GetSoftLineBreaks(string text, IReadOnlyList<string> lines)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(lines);
+        bool[] breaks = new bool[lines.Count];
+        int position = 0;
+        for (int index = 0; index < lines.Count; index++)
+        {
+            string line = lines[index];
+            if (!text.AsSpan(position).StartsWith(line, StringComparison.Ordinal)) return new bool[lines.Count];
+            position += line.Length;
+            if (position == text.Length) continue;
+            if (text[position] == '\r')
+            {
+                position++;
+                if (position < text.Length && text[position] == '\n') position++;
+            }
+            else if (text[position] == '\n') position++;
+            else breaks[index] = line.Length > 0 && index + 1 < lines.Count;
+        }
+        return position == text.Length ? breaks : new bool[lines.Count];
+    }
+
     /// <summary>先保留显式换行，再按实际测量宽度折行；关闭折行时仅规范换行。</summary>
     /// <param name="text">原始文字。</param>
     /// <param name="maximumWidth">调用方坐标单位中的可用宽度。</param>
@@ -112,8 +139,8 @@ public static class MeasuredTextLineBreaker
                         && !char.IsWhiteSpace(text[starts[word - 1]])
                         && measure(starts[word - 1], end - starts[word - 1]) <= maximumWidth)
                         word--;
-                    if (char.IsAsciiLetterOrDigit(text[starts[word]]))
-                        while (word > 0 && starts[word] > lineStart && char.IsAsciiLetterOrDigit(text[starts[word - 1]])) word--;
+                    if (IsWordCharacter(text[starts[word]]))
+                        while (word > 0 && starts[word] > lineStart && IsWordCharacter(text[starts[word - 1]])) word--;
                     if (starts[word] > lineStart && word < index)
                     {
                         // 退回词首后重新度量下一行，避免把一个比整行还宽的词塞进新行。
@@ -135,4 +162,10 @@ public static class MeasuredTextLineBreaker
     /// <param name="value">待换行的文字元素首字符。</param>
     /// <returns>是否应避免将此标点移到行首。</returns>
     private static bool IsClosingPunctuation(char value) => "、。，．：；？！）］｝」』】〕〉》”’…:;,.!?)]}".Contains(value);
+
+    /// <summary>拉丁扩展、希腊、西里尔、希伯来和阿拉伯文字按词换行。中日韩文字保留逐字换行。</summary>
+    /// <param name="value">文字元素的首字符。</param>
+    /// <returns>当前字符能否与相邻字母或数字构成一个词。</returns>
+    private static bool IsWordCharacter(char value) => char.IsLetterOrDigit(value)
+        && (value <= '\u06ff' || value is >= '\u1e00' and <= '\u1fff');
 }

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using ArtsReport.Core;
 using ArtsReport.Imaging;
 using ArtsReport.Layout;
@@ -12,7 +13,7 @@ namespace ArtsReport.Rendering;
 /// <summary>
 /// 提供 HTML 报表渲染能力。
 /// </summary>
-public sealed class HtmlReportRenderer : IReportRenderer
+public sealed partial class HtmlReportRenderer : IReportRenderer
 {
     /// <inheritdoc />
     public RenderFormat Format => RenderFormat.Html;
@@ -37,22 +38,33 @@ public sealed class HtmlReportRenderer : IReportRenderer
         builder.AppendLine("<meta charset=\"utf-8\">");
         builder.AppendLine($"<title>{Encode(context.Title)}</title>");
         builder.AppendLine("<style>");
-        builder.AppendLine("body{margin:0;background:#f4f5f7;font-family:Arial,'Microsoft YaHei',sans-serif;color:#1f2328;}");
+        AppendPaperRules(builder, context.LayoutDocument.Pages);
+        builder.AppendLine("body{margin:0;background:#f4f5f7;font-family:Arial,'Microsoft YaHei',sans-serif;color:#000;}");
         builder.AppendLine(".report-page{position:relative;margin:24px auto;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.12);overflow:hidden;}");
-        builder.AppendLine(".report-band{position:absolute;left:0;right:0;border-bottom:1px dashed #d0d7de;}");
+        builder.AppendLine(".report-band{position:absolute;}");
+        builder.AppendLine("@media print{body{background:white;print-color-adjust:exact}.report-page{margin:0;box-shadow:none;break-after:page}.report-page:last-child{break-after:auto}}");
         builder.AppendLine(".report-component{position:absolute;box-sizing:border-box;overflow:hidden;}");
+        // 描边以顶点为中心。外框与 SVG 同时裁切会在边缘恰好落在整数像素时丢掉整条边。
+        builder.AppendLine(".report-component.shape-object,.shape-object>svg{overflow:visible}.shape-object>svg{display:block}");
+        if (context.Purpose == RenderPurpose.Preview && context.FormatOptions is HtmlPreviewInteraction)
+            builder.AppendLine(".report-map{cursor:grab;user-select:none;touch-action:none}.report-map-layer{position:absolute;inset:0;transform-origin:0 0}.report-map .shape-object{pointer-events:none}.report-map .shape-object[data-ar-detail] svg>*{pointer-events:visiblePainted}.report-map[data-panning] *{cursor:grabbing!important}@media print{.report-map-layer{transform:none!important}}");
         builder.AppendLine(".text-object{white-space:pre-wrap;font-size:13px;line-height:1.35;}");
         builder.AppendLine(".picture-object{border:1px solid #d0d7de;background:#f6f8fa;color:#57606a;display:flex;align-items:center;justify-content:center;font-size:12px;}");
-        builder.AppendLine(".table-object table{width:100%;height:100%;border-collapse:collapse;font-size:12px;}");
-        builder.AppendLine(".table-object td{border:1px solid #d0d7de;padding:2px 4px;vertical-align:top;}");
+        builder.AppendLine(".table-object table{width:100%;height:100%;table-layout:fixed;border-collapse:collapse;font-size:12px;}");
+        builder.AppendLine(".table-object td{border:1px solid #d0d7de;padding:1px 2px;vertical-align:top;overflow-wrap:anywhere;overflow:hidden;}");
+        if (context.Purpose == RenderPurpose.Preview)
+            builder.AppendLine("@media screen{td[data-arts-table-command],[data-arts-matrix-detail]{cursor:pointer}td[data-arts-matrix-detail]:is(:hover,:focus-visible){background:var(--matrix-hover,#ffefc4)!important}.chart-object g[data-arts-matrix-detail]:is(:hover,:focus-visible){filter:brightness(1.15)}}");
         builder.AppendLine(".barcode-object{border:1px solid #d0d7de;background:#fff;color:#1f2328;font-size:10px;text-align:center;}");
         builder.AppendLine(".barcode-object svg,.chart-object svg{width:100%;height:100%;display:block;}");
         builder.AppendLine(".chart-object{border:1px solid #d0d7de;background:#fff;color:#0969da;font-size:11px;}");
-        builder.AppendLine(".subreport-object{border:1px dashed #8c959f;background:#fffdf0;color:#57606a;font-size:12px;text-align:center;}");
-        builder.AppendLine(".subreport-message{padding:4px;}");
+        builder.AppendLine(".subreport-message{padding:4px;border:1px dashed #8c959f;background:#fffdf0;color:#57606a;font-size:12px;text-align:center;}");
         builder.AppendLine(".report-watermark{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;overflow:hidden;user-select:none;}");
         builder.AppendLine(".report-watermark-text{white-space:nowrap;font-weight:600;transform-origin:center;}");
         builder.AppendLine(".report-hyperlink{color:inherit;text-decoration:none;display:block;width:100%;height:100%;}");
+        if (context.Purpose == RenderPurpose.Preview && context.LayoutDocument.Outlines.Count > 0)
+            builder.AppendLine(".report-outline{position:fixed;left:6px;top:6px;max-height:85vh;max-width:320px;overflow:auto;z-index:50;background:#fff;border:1px solid #bac6d5;border-radius:4px;padding:6px 10px;font:13px/1.7 system-ui}.report-outline summary{cursor:pointer}.report-outline .report-hyperlink{height:auto;color:#24578a}.report-outline a:hover{text-decoration:underline}.report-outline ul{list-style:none;padding-left:13px;margin:0}@media print{.report-outline{display:none}}");
+        builder.AppendLine(".report-input{box-sizing:border-box;width:100%;height:100%;margin:0;padding:0;border:none;resize:none;overflow:hidden;color:inherit;background:transparent;font:inherit}");
+        builder.AppendLine(".checkbox-object>input.report-input{appearance:none;position:absolute;inset:0;cursor:pointer;z-index:1;outline-offset:-2px}.checkbox-object>input:checked~[data-state=unchecked],.checkbox-object>input:not(:checked)~[data-state=checked]{display:none!important}@media print{.report-input{outline:none}}");
         builder.AppendLine("@media print{.report-component[data-printable=false]{display:none!important;}}");
         builder.AppendLine("@media print{.report-rfid{display:none!important;}}");
         if (context.Format != RenderFormat.Html || context.Purpose == RenderPurpose.Print)
@@ -62,6 +74,12 @@ public sealed class HtmlReportRenderer : IReportRenderer
         builder.AppendLine("<body>");
 
         var interaction = context.Purpose == RenderPurpose.Preview ? context.FormatOptions as HtmlPreviewInteraction : null;
+        if (interaction != null && context.LayoutDocument.Outlines.Count > 0)
+        {
+            builder.Append("<details class=\"report-outline\"><summary>报表大纲</summary><nav aria-label=\"报表大纲\">");
+            AppendOutline(builder, context.LayoutDocument.Outlines, 0);
+            builder.AppendLine("</nav></details>");
+        }
         foreach (ReportLayoutPage page in context.LayoutDocument.ForOutput(context.Purpose, cancellationToken).Pages)
         {
             AppendPage(builder, page, interaction);
@@ -71,6 +89,37 @@ public sealed class HtmlReportRenderer : IReportRenderer
         builder.AppendLine("</html>");
 
         return builder.ToString();
+    }
+
+    /// <summary>纸面内已有模板页边距。声明实际纸型并关闭浏览器额外页边距，混合纸型按物理页指定。</summary>
+    private static void AppendPaperRules(StringBuilder builder, IReadOnlyList<ReportLayoutPage> pages)
+    {
+        var sizes = pages.GroupBy(page => (page.Width, page.Height)).ToArray();
+        for (int index = 0; index < sizes.Length; index++)
+        {
+            var size = sizes[index];
+            if (!double.IsFinite(size.Key.Width) || !double.IsFinite(size.Key.Height) ||
+                size.Key.Width <= 0 || size.Key.Height <= 0) continue;
+            string name = sizes.Length > 1 ? " arPaper" + index : "";
+            builder.AppendLine(FormattableString.Invariant($"@page{name}{{margin:0;size:{size.Key.Width:0.####}mm {size.Key.Height:0.####}mm}}"));
+            if (sizes.Length > 1)
+                foreach (var page in size)
+                    builder.AppendLine($"#page-{page.PageNumber}{{page:{name}}}");
+        }
+    }
+
+    /// <summary>将已准备的大纲绑定到物理页和页内纵坐标。导航位于纸张外侧，不参与打印。</summary>
+    private static void AppendOutline(StringBuilder builder, IReadOnlyList<LayoutOutlineNode> nodes, int depth)
+    {
+        if (nodes.Count == 0 || depth >= 64) return;
+        builder.Append("<ul>");
+        foreach (var node in nodes)
+        {
+            builder.Append($"<li><a class=\"report-hyperlink\" href=\"#page-{node.PageNumber}\" data-outline-y=\"{ToPixel(node.Top)}\">{Encode(node.Text)}</a>");
+            AppendOutline(builder, node.Children, depth + 1);
+            builder.Append("</li>");
+        }
+        builder.Append("</ul>");
     }
 
     /// <summary>按物理页顺序输出纸张、水印和报表带，传递点击后需要恢复的来源页码。</summary>
@@ -169,7 +218,11 @@ public sealed class HtmlReportRenderer : IReportRenderer
         }
         builder.Append(" style=\"");
         AppendBounds(builder, band.Bounds);
+        if (!string.IsNullOrWhiteSpace(band.Background))
+            builder.Append($"background-color:{EncodeColor(band.Background)};");
+        AppendTexture(builder, band.TextureFill);
         builder.AppendLine("\">");
+        WebMarkup.HtmlTableBorderMarkup.AppendBandBorder(builder, band);
 
         foreach (LayoutComponent component in band.Components)
         {
@@ -198,7 +251,7 @@ public sealed class HtmlReportRenderer : IReportRenderer
             "CellularTextObject" => "cellular-text-object",
             "ZipCodeObject" => "zipcode-object",
             "PictureObject" => "picture-object",
-            "TableObject" => "table-object",
+            "TableObject" or "MatrixObject" => "table-object",
             "BarcodeObject" => "barcode-object",
             "ChartObject" => "chart-object",
             "SubreportObject" => "subreport-object",
@@ -215,6 +268,20 @@ public sealed class HtmlReportRenderer : IReportRenderer
             : string.Empty;
         string printAttr = component.Printable ? string.Empty : " data-printable=\"false\"";
         builder.Append($"<div{idAttr}{printAttr}");
+        if (view.Interaction is not null && component.Content is ContainerLayoutContent { IsMap: true })
+        {
+            cssClass += " report-map";
+            builder.Append(" tabindex=\"0\" role=\"region\" aria-label=\"地图\" title=\"拖动平移，滚轮缩放，Home 复位\"");
+        }
+        if (component.Content is TextLayoutContent && component.SourceName is { Length: > 0 } sourceName &&
+            view.Interaction?.TextMessages?.TryGetValue(sourceName, out var prefix) == true)
+            builder.Append($" data-arts-text-message=\"{Encode(prefix)}\" role=\"button\" tabindex=\"0\"");
+        if (component.Content is CheckBoxLayoutContent { DetailKey: { } key } toggle &&
+            view.Interaction?.ToggleDetailCommand?.Invoke(component.SourceName, key) is { Length: > 0 } action)
+        {
+            string label = toggle.IsChecked ? "展开明细" : "收起明细";
+            builder.Append($" data-arts-toggle-detail=\"{Encode(action)}\" role=\"button\" tabindex=\"0\" aria-expanded=\"{(toggle.IsChecked ? "false" : "true")}\" aria-label=\"{label}\" title=\"{label}\"");
+        }
         // 仅授权预览分配点击命令，目标路径、参数名和行值不能用作浏览器提交内容。
         if (component.HyperlinkKind is ReportHyperlinkKind.DetailReport or ReportHyperlinkKind.DetailPage &&
             view.Interaction?.DetailCommand?.Invoke(view.Page, component) is { Length: > 0 } command)
@@ -222,7 +289,12 @@ public sealed class HtmlReportRenderer : IReportRenderer
         builder.Append($" class=\"report-component {cssClass}\" style=\"");
         // 顶层布局是页面绝对坐标，但HTML嵌在带内；只扣带原点一次。容器/子报表孩子本来就是局部坐标，保持缺省0。
         AppendBounds(builder, component.Bounds with { Left = component.Bounds.Left - parent.Left, Top = component.Bounds.Top - parent.Top });
+        if (component.IsMergedDuplicate) builder.Append("z-index:1;");
         AppendConditionalStyle(builder, component);
+        if (component.IsTableCellComponent && component.Content is TextLayoutContent { Text.Length: 0 })
+            builder.Append("pointer-events:none;");
+        if (component.IsTableCellComponent && component.Content is PictureLayoutContent { Tile: true })
+            builder.Append("pointer-events:none;border:0;background:transparent;");
         builder.Append("\">");
         string? href = ResolveSafeHyperlinkHref(component);
         if (href is not null)
@@ -230,7 +302,22 @@ public sealed class HtmlReportRenderer : IReportRenderer
             string target = component.HyperlinkOpenInNewTab ? " target=\"_blank\" rel=\"noopener noreferrer\"" : string.Empty;
             builder.Append($"<a class=\"report-hyperlink\" href=\"{Encode(href)}\"{target}>");
         }
-        AppendComponentContent(builder, component, view);
+        if (view.Interaction != null && component.Editable && component.Content is TextLayoutContent entry)
+            builder.Append($"<textarea class=\"report-input\" aria-label=\"{Encode(component.SourceName)}\">{Encode(entry.Text)}</textarea>");
+        else if (view.Interaction != null && component.Editable && component.Content is CheckBoxLayoutContent mark && mark.DetailKey is null)
+        {
+            builder.Append($"<input type=\"checkbox\" class=\"report-input\" aria-label=\"{Encode(component.SourceName)}\"{(mark.IsChecked ? " checked" : "")}>");
+            // 由原生输入框负责键盘和点击，打印时按当前选中状态显示相同的矢量标记。
+            builder.Append(CheckBoxSymbolSvg.Create(mark));
+            builder.Append(CheckBoxSymbolSvg.Create(new CheckBoxLayoutContent
+            {
+                IsChecked = !mark.IsChecked, Text = mark.Text, CheckedSymbol = mark.CheckedSymbol,
+                UncheckedSymbol = mark.UncheckedSymbol, CheckColor = mark.CheckColor, CheckWidthRatio = mark.CheckWidthRatio,
+            }));
+            if (mark.Text.Length > 0) builder.Append(' ').Append(Encode(mark.Text));
+        }
+        else
+            AppendComponentContent(builder, component, view);
         if (href is not null)
         {
             builder.Append("</a>");
@@ -259,6 +346,20 @@ public sealed class HtmlReportRenderer : IReportRenderer
     {
         if (!string.IsNullOrWhiteSpace(component.Foreground)) builder.Append($"color:{EncodeColor(component.Foreground)};");
         if (!string.IsNullOrWhiteSpace(component.Background)) builder.Append($"background-color:{EncodeColor(component.Background)};");
+        else if (component.Content is ChartLayoutContent { Series: [{ DisplayOptions: not null }] })
+            builder.Append("background-color:transparent;"); // 原生透明图表不能遮住设计器中位于图表下层的独立标题。
+        if (component.GlassBlend is > 0 and <= 1)
+            builder.Append(FormattableString.Invariant($"background-image:linear-gradient(rgba(255,255,255,{component.GlassBlend}) 50%,transparent 50%);"));
+        AppendTexture(builder, component.TextureFill);
+        if (component.TextureFill is not null && component.Content is ShapeLayoutContent shape)
+            builder.Append(shape.Kind switch
+            {
+                ShapeKind.RoundedRectangle => "clip-path:inset(1% round 10%);",
+                ShapeKind.Ellipse => "clip-path:ellipse(49% 49%);",
+                ShapeKind.Triangle => "clip-path:polygon(50% 1%,99% 99%,1% 99%);",
+                ShapeKind.Diamond => "clip-path:polygon(50% 1%,99% 50%,50% 99%,1% 50%);",
+                _ => ""
+            });
         if (component.FontSize is double fontSize) builder.Append($"font-size:{fontSize.ToString(System.Globalization.CultureInfo.InvariantCulture)}pt;");
         if (!string.IsNullOrWhiteSpace(component.FontFamily) && IsSafeFontFamily(component.FontFamily)) builder.Append($"font-family:'{System.Net.WebUtility.HtmlEncode(component.FontFamily)}';");
         if (component.Bold) builder.Append("font-weight:bold;");
@@ -303,7 +404,7 @@ public sealed class HtmlReportRenderer : IReportRenderer
         {
             case TextLayoutContent text:
                 if (text.IsCellular) AppendCellularText(builder, text, component);
-                else AppendTextLayer(builder, text);
+                else AppendTextLayer(builder, text, component.Bounds, component.TextTextureFill);
                 break;
             case ZipCodeLayoutContent zipCode:
                 AppendZipCode(builder, zipCode);
@@ -312,17 +413,26 @@ public sealed class HtmlReportRenderer : IReportRenderer
                 AppendPicture(builder, picture);
                 break;
             case TableLayoutContent table:
-                AppendTable(builder, table, component);
+                AppendTable(builder, table, component, view.Interaction);
                 break;
             case BarcodeLayoutContent barcode:
-                AppendBarcode(builder, barcode, component);
+                if (barcode.Angle % 360 != 0)
+                {
+                    bool sideways = barcode.Angle % 180 is 90 or -90;
+                    var box = component.Bounds;
+                    builder.Append(FormattableString.Invariant($"<div style=\"position:absolute;left:50%;top:50%;width:{(sideways ? box.Height : box.Width):0.####}mm;height:{(sideways ? box.Width : box.Height):0.####}mm;transform:translate(-50%,-50%) rotate({barcode.Angle % 360}deg)\">"));
+                }
+                if (barcode.EncodedImage is { } imageSource)
+                    builder.Append($"<img src=\"{Encode(imageSource)}\" alt=\"{Encode(barcode.Kind + " " + barcode.Value)}\" style=\"display:block;width:100%;height:100%\"/>");
+                else AppendBarcode(builder, barcode, component);
+                if (barcode.Angle % 360 != 0) builder.Append("</div>");
                 break;
             case RfidLayoutContent rfid:
                 builder.Append("<span class=\"report-rfid\" style=\"display:flex;align-items:center;justify-content:center;width:100%;height:100%;box-sizing:border-box;border:1px dashed #39748b;color:#16485d;background:#edf8fc\">")
                     .Append(System.Net.WebUtility.HtmlEncode(rfid.PreviewText)).Append("</span>");
                 break;
             case ChartLayoutContent chart:
-                AppendChart(builder, chart);
+                AppendChart(builder, chart, component, view.Interaction);
                 break;
             case SubreportLayoutContent subreport:
                 AppendSubreport(builder, subreport, view);
@@ -337,7 +447,10 @@ public sealed class HtmlReportRenderer : IReportRenderer
                     ShapeKind.Diamond => "polygon points='50,1 99,50 50,99 1,50'",
                     _ => $"rect x='1' y='1' width='98' height='98' rx='{(shape.Kind == ShapeKind.RoundedRectangle ? 10 : 0)}'",
                 };
-                builder.Append($"<svg width=\"100%\" height=\"100%\" viewBox=\"0 0 100 100\" preserveAspectRatio=\"none\"><{shapeElement} fill=\"{EncodeColor(shape.FillColor ?? "none")}\" stroke=\"{EncodeColor(shape.StrokeColor)}\" stroke-width=\"{ReportUnitConverter.PointsToPixels(Math.Max(.1, shape.StrokeWidth)).ToString(CultureInfo.InvariantCulture)}\" vector-effect=\"non-scaling-stroke\"/></svg>");
+                var (definition, paint) = shape.FillPattern is { } pattern
+                    ? ShapeSvgFill.Create(pattern, shape.FillColor, component.Bounds.Width, component.Bounds.Height, builder.Length)
+                    : ("", shape.FillColor ?? "none");
+                builder.Append($"<svg width=\"100%\" height=\"100%\" viewBox=\"0 0 100 100\" preserveAspectRatio=\"none\">{definition}<{shapeElement} fill=\"{EncodeColor(paint)}\" stroke=\"{EncodeColor(shape.StrokeColor)}\" stroke-width=\"{ReportUnitConverter.PointsToPixels(Math.Max(.1, shape.StrokeWidth)).ToString(CultureInfo.InvariantCulture)}\" vector-effect=\"non-scaling-stroke\"/></svg>");
                 break;
             case LineLayoutContent line:
                 // 使用实际像素位移判断方向。零宽或零高的组件仍需要非空 SVG 视口显示笔画及线帽。
@@ -347,14 +460,8 @@ public sealed class HtmlReportRenderer : IReportRenderer
                 builder.Append("</svg>");
                 break;
             case CheckBoxLayoutContent checkBox:
-                builder.Append("<span class=\"checkbox-symbol\" style=\"color:");
-                builder.Append(EncodeColor(checkBox.CheckColor));
-                builder.Append(";font-weight:");
-                builder.Append(Math.Round(300 + (Math.Clamp(checkBox.CheckWidthRatio, .2, 2) * 300)).ToString(CultureInfo.InvariantCulture));
-                builder.Append("\">");
-                builder.Append(Encode(CheckBoxSymbolFormatter.GetSymbol(checkBox)));
-                builder.Append("</span> ");
-                builder.Append(Encode(checkBox.Text));
+                builder.Append(CheckBoxSymbolSvg.Create(checkBox));
+                if (checkBox.Text.Length > 0) builder.Append(' ').Append(Encode(checkBox.Text));
                 break;
             case RichTextLayoutContent richText:
                 if (richText.IsRtf && richText.ConvertRichText) AppendRtfRuns(builder, richText);
@@ -362,29 +469,86 @@ public sealed class HtmlReportRenderer : IReportRenderer
                 else builder.Append(richText.IsHtml ? SanitizeBasicHtml(richText.Content) : Encode(richText.Content));
                 break;
             case ContainerLayoutContent container:
+                bool zoomable = container.IsMap && view.Interaction is not null;
+                if (zoomable) builder.Append("<div class=\"report-map-layer\">");
                 foreach (LayoutComponent child in container.Components) AppendComponent(builder, child, view);
+                if (zoomable) builder.Append("</div>");
                 break;
         }
     }
 
     /// <summary>普通文字使用独立全尺寸视口旋转，两轴对齐作用于整个行块；外层继续固定裁剪、底色和框。</summary>
-    private static void AppendTextLayer(StringBuilder builder, TextLayoutContent text)
+    private static void AppendTextLayer(StringBuilder builder, TextLayoutContent text, LayoutRectangle bounds, ReportTextureFill? foreground)
     {
         string vertical = text.VerticalAlignment switch { TextVerticalAlignment.Center => "center", TextVerticalAlignment.Bottom => "flex-end", _ => "flex-start" };
-        string horizontal = text.HorizontalAlignment switch { TextHorizontalAlignment.Center => "center", TextHorizontalAlignment.Right => "right", _ => "left" };
-        builder.Append($"<div class=\"report-text-viewport\" style=\"position:absolute;inset:0;display:flex;flex-direction:column;justify-content:{vertical};");
+        string horizontal = text.HorizontalAlignment switch { TextHorizontalAlignment.Center => "center", TextHorizontalAlignment.Right => "right", TextHorizontalAlignment.Justify => "justify", _ => "left" };
+        // 直角旋转先按互换后的长宽折行并对齐，再绕固定框中心旋转，否则窄长标签会按短边折行后被裁掉。
+        // 直排标签按字体自然行距放置多行，内层显式行距仍优先，避免继承普通组件的宽松行距后末行越界。
+        string viewport = Math.Abs(text.Angle % 180) == 90
+            ? FormattableString.Invariant($"left:50%;top:50%;width:{bounds.Height:0.######}mm;height:{bounds.Width:0.######}mm;margin-left:{-bounds.Height / 2:0.######}mm;margin-top:{-bounds.Width / 2:0.######}mm;line-height:normal;")
+            : "inset:0;";
+        builder.Append($"<div class=\"report-text-viewport\" style=\"position:absolute;{viewport}display:flex;flex-direction:column;justify-content:{vertical};");
+        if (foreground is not null)
+        {
+            AppendTexture(builder, foreground);
+            builder.Append("background-clip:text;-webkit-background-clip:text;color:transparent;-webkit-text-fill-color:transparent;");
+        }
         if (text.Padding is ReportPadding padding)
             builder.Append(FormattableString.Invariant($"box-sizing:border-box;padding:{padding.Top:0.###}mm {padding.Right:0.###}mm {padding.Bottom:0.###}mm {padding.Left:0.###}mm;"));
         if (text.Angle != 0) builder.Append($"transform:rotate({text.Angle.ToString(CultureInfo.InvariantCulture)}deg);transform-origin:center;");
         // 行块不能被flex压缩，否则多行居中/靠底会错误改变自然高度；裁剪由固定组件承担。
-        bool wrap = text.WordWrap && text.MeasuredLines is null;
-        builder.Append($"\"><div class=\"report-text-lines\" style=\"width:100%;flex-shrink:0;text-align:{horizontal};white-space:{(wrap ? "pre-wrap" : "pre")};");
+        bool wrap = text.WordWrap && (text.MeasuredLines is null || text.FormattedHtml is not null);
+        // 原生文本的 Left/Right 表示阅读方向上的首端/末端。居中和两端对齐只切换段落方向。
+        if (text.RightToLeft) horizontal = horizontal switch { "left" => "right", "right" => "left", _ => horizontal };
+        string direction = text.RightToLeft ? " dir=\"rtl\"" : string.Empty;
+        builder.Append($"\"><div class=\"report-text-lines\"{direction} style=\"width:100%;flex-shrink:0;text-align:{horizontal};white-space:{(wrap ? "pre-wrap" : "pre")};");
+        if (text.RightToLeft) builder.Append("direction:rtl;unicode-bidi:isolate;");
         AppendTextLineHeight(builder, text);
         if (text.Underline && !text.IsCellular) builder.Append("text-decoration:underline;text-decoration-skip-ink:none;");
         if (text.Trimming is TextTrimming.EllipsisCharacter or TextTrimming.EllipsisWord) builder.Append("overflow:hidden;text-overflow:ellipsis;");
         else if (text.Trimming is TextTrimming.Character or TextTrimming.Word) builder.Append("overflow:hidden;");
-        string display = text.MeasuredLines is { } lines ? string.Join("\n", lines) : text.Text;
-        builder.Append($"\">{Encode(display)}</div></div>");
+        builder.Append("\">");
+        if (text.FormattedHtml is not null)
+            builder.Append(SanitizeBasicHtml(text.FormattedHtml));
+        else if (text is { HorizontalAlignment: TextHorizontalAlignment.Justify, WordWrap: true, MeasuredLines: { Count: > 1 } measured })
+        {
+            // 宿主已计算好折行位置。浏览器会把每个换行当成段尾，只有自动折行的行需要强制分散词间距。
+            bool[] softBreaks = MeasuredTextLineBreaker.GetSoftLineBreaks(text.Text, measured);
+            for (int index = 0; index < measured.Count; index++)
+            {
+                if (index != 0) builder.Append('\n');
+                if (softBreaks[index]) builder.Append("<span style=\"display:inline-block;width:100%;white-space:nowrap;text-align-last:justify;\">");
+                builder.Append(Encode(measured[index]));
+                if (softBreaks[index]) builder.Append("</span>");
+            }
+        }
+        else builder.Append(Encode(text.MeasuredLines is { } lines ? string.Join("\n", lines) : text.Text));
+        builder.Append("</div></div>");
+    }
+
+    /// <summary>生成仅含内部位图的 CSS 纹理。镜像单元由固定 SVG 指令和经过校验的图片生成，不拼接外部链接或原始标记。</summary>
+    /// <param name="builder">正在写入的带或对象样式。</param>
+    /// <param name="texture">空时保留原画刷。</param>
+    private static void AppendTexture(StringBuilder builder, ReportTextureFill? texture)
+    {
+        if (texture is null) return;
+        var (source, width, height) = texture.ResolveBitmap();
+        bool flipX = texture.WrapMode is TextureWrapMode.TileFlipX or TextureWrapMode.TileFlipXY;
+        bool flipY = texture.WrapMode is TextureWrapMode.TileFlipY or TextureWrapMode.TileFlipXY;
+        if (flipX || flipY)
+        {
+            int w = flipX ? 2 * width : width, h = flipY ? 2 * height : height;
+            var svg = new StringBuilder($"<svg xmlns='http://www.w3.org/2000/svg' width='{w}' height='{h}'>");
+            svg.Append($"<image id='tile' href='{source}' width='{width}' height='{height}' preserveAspectRatio='none'/>");
+            if (flipX) svg.Append($"<use href='#tile' transform='translate({w} 0) scale(-1 1)'/>");
+            if (flipY) svg.Append($"<use href='#tile' transform='translate(0 {h}) scale(1 -1)'/>");
+            if (flipX && flipY) svg.Append($"<use href='#tile' transform='translate({w} {h}) scale(-1 -1)'/>");
+            source = "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(svg.Append("</svg>").ToString()));
+            width = w;
+            height = h;
+        }
+        string repeat = texture.WrapMode == TextureWrapMode.Clamp ? "no-repeat" : "repeat";
+        builder.Append(FormattableString.Invariant($"background-image:url(&quot;{source}&quot;);background-size:{width}px {height}px;background-repeat:{repeat};background-position:{texture.ImageOffsetX}px {texture.ImageOffsetY}px;print-color-adjust:exact;-webkit-print-color-adjust:exact;"));
     }
 
     private static void AppendTextLineHeight(StringBuilder builder, TextLayoutContent text)
@@ -460,21 +624,68 @@ public sealed class HtmlReportRenderer : IReportRenderer
         builder.Append("</svg>");
     }
 
-    /// <summary>按布局层给出的确定矩形输出逐字符格阵，不在 HTML 端重新计算容量。</summary>
     /// <summary>按共享逐字符几何输出独立全框，字体沿用组件，边框色和像素线宽显式保留。</summary>
     private static void AppendCellularText(StringBuilder builder, TextLayoutContent content, LayoutComponent component)
     {
         string width = GetCssBorderWidth(component.BorderWidth);
         string color = EncodeColor(component.BorderColor);
+        string line = CellularBorderStyle(content.CellBorderStyle);
+        bool vector = line is "dotted" or "dashed";
+        string border = vector ? "none" : $"{width}px {line} {color}";
+        bool shareX = content.Cells.Any(c => c.Bounds.Left > 0 && Math.Abs(c.Bounds.Left - c.Bounds.Width) < .00001);
+        bool shareY = content.Cells.Any(c => c.Bounds.Top > 0 && Math.Abs(c.Bounds.Top - c.Bounds.Height) < .00001);
         builder.Append("<div class=\"cellular-grid\" style=\"position:relative;width:100%;height:100%\">");
         foreach (CellularTextLayoutCell cell in content.Cells)
         {
-            builder.Append($"<span class=\"cellular-cell\" style=\"position:absolute;box-sizing:border-box;border:{width}px solid {color};display:flex;align-items:center;justify-content:center;");
+            builder.Append($"<span class=\"cellular-cell\" style=\"position:absolute;box-sizing:border-box;border:{border};display:flex;align-items:center;justify-content:center;");
+            if (shareX && cell.Bounds.Left > 0) builder.Append("border-left:0;");
+            if (shareY && cell.Bounds.Top > 0) builder.Append("border-top:0;");
             AppendBounds(builder, cell.Bounds);
             builder.Append("\">").Append(Encode(cell.Text)).Append("</span>");
         }
+        if (vector) AppendCellularBorderPaths(builder, component, content, shareX, shareY);
         builder.Append("</div>");
     }
+
+    /// <summary>浏览器打印会把细 CSS 点线合并成实线。以矢量路径固定点划节奏，无格距时每条相邻边只画一次。</summary>
+    private static void AppendCellularBorderPaths(StringBuilder builder, LayoutComponent component, TextLayoutContent text, bool shareX, bool shareY)
+    {
+        double width = ReportBorderWidthConverter.NormalizePixels(component.BorderWidth);
+        double w = LayoutUnitConverter.MillimetersToPixels(component.Bounds.Width);
+        double h = LayoutUnitConverter.MillimetersToPixels(component.Bounds.Height);
+        if (w <= 0 || h <= 0) return;
+        string dash = string.Join(" ", LineDashPattern.FromStyle(text.CellBorderStyle).Select(v => FormatSvgNumber(v * width)));
+        string color = ShapeSvgFill.Color(component.BorderColor, "#000000");
+        builder.Append($"<svg class=\"cellular-borders\" aria-hidden=\"true\" style=\"position:absolute;inset:0;width:100%;height:100%;pointer-events:none\" viewBox=\"0 0 {FormatSvgNumber(w)} {FormatSvgNumber(h)}\" preserveAspectRatio=\"none\" fill=\"none\" stroke=\"{color}\" stroke-width=\"{FormatSvgNumber(width)}\" stroke-dasharray=\"{dash}\"><path d=\"");
+        foreach (var cell in text.Cells)
+        {
+            LayoutRectangle b = cell.Bounds;
+            string left = Edge(b.Left, w), top = Edge(b.Top, h), right = Edge(b.Right, w), bottom = Edge(b.Bottom, h);
+            // 线宽 1 像素时，垂直于边线的坐标落在半像素中心。点线沿线方向要从像素边界
+            // 起笔，否则首点在相邻两像素各占一半，所有 1:1 的黑白间隔都会变成灰实线。
+            bool snapDots = text.CellBorderStyle == ReportBorderStyle.Dot && Math.Abs(width - 1) < .001;
+            string startX = snapDots ? FormatSvgNumber(Math.Round(LayoutUnitConverter.MillimetersToPixels(b.Left))) : left;
+            string startY = snapDots ? FormatSvgNumber(Math.Round(LayoutUnitConverter.MillimetersToPixels(b.Top))) : top;
+            if (!shareX || b.Left == 0) builder.Append($"M{left} {startY}V{bottom}");
+            if (!shareY || b.Top == 0) builder.Append($"M{startX} {top}H{right}");
+            builder.Append($"M{right} {startY}V{bottom}M{startX} {bottom}H{right}");
+        }
+        builder.Append("\"/></svg>");
+
+        string Edge(double mm, double length) => FormatSvgNumber(Math.Clamp(LayoutUnitConverter.MillimetersToPixels(mm),
+            Math.Min(width / 2, length / 2), Math.Max(length / 2, length - width / 2)));
+    }
+
+    /// <summary>为设计画布和打印页选择字格边线样式，点划线的打印路径走 SVG。</summary>
+    /// <param name="style">组件声明的字格线型。</param>
+    /// <returns>合法的 CSS 边线类型。</returns>
+    internal static string CellularBorderStyle(ReportBorderStyle style) => style switch
+    {
+        ReportBorderStyle.Dot => "dotted",
+        ReportBorderStyle.Dash or ReportBorderStyle.DashDot or ReportBorderStyle.DashDotDot => "dashed",
+        ReportBorderStyle.Double => "double",
+        _ => "solid",
+    };
 
     /// <summary>把共享 RTF Run 写成仅含确定样式的安全 span，不执行原始 RTF 或任意 CSS。</summary>
     private static void AppendRtfRuns(StringBuilder builder, RichTextLayoutContent content)
@@ -482,12 +693,23 @@ public sealed class HtmlReportRenderer : IReportRenderer
         if (content.MeasuredLines is { } lines)
         {
             // 视觉行已经在布局确定；固定其毫米行框，不能再次由浏览器的normal行距/自动折行改变分页高度。
-            foreach (var line in lines)
+            for (int index = 0; index < lines.Count; index++)
             {
+                var line = lines[index];
                 string height = line.Height.ToString("0.########", CultureInfo.InvariantCulture);
                 builder.Append("<span class=\"rtf-measured-line\" style=\"display:block;white-space:pre;overflow:hidden;height:")
-                    .Append(height).Append("mm;line-height:").Append(height).Append("mm\">");
-                AppendRtfRunContent(builder, line.Runs.Select(run => run.Text.Contains('\t')
+                    .Append(height).Append("mm;line-height:").Append(height).Append("mm");
+                var alignment = line.Runs.FirstOrDefault()?.ParagraphAlignment;
+                if (alignment.HasValue) builder.Append(";tab-size:12.7mm");
+                bool continues = index + 1 < lines.Count && lines[index + 1].ParagraphIndex == line.ParagraphIndex;
+                builder.Append(alignment switch
+                {
+                    TextHorizontalAlignment.Center => ";text-align:center",
+                    TextHorizontalAlignment.Right => ";text-align:right",
+                    TextHorizontalAlignment.Justify when continues => ";text-align:justify;text-align-last:justify",
+                    _ => string.Empty
+                }).Append("\">");
+                AppendRtfRunContent(builder, line.Runs.Select(run => run.ParagraphAlignment is null && run.Text.Contains('\t')
                     ? run.WithText(run.Text.Replace("\t", "    ", StringComparison.Ordinal)) : run));
                 builder.Append("</span>");
             }
@@ -634,12 +856,30 @@ public sealed class HtmlReportRenderer : IReportRenderer
         builder.Append("</svg>");
     }
 
-    private static void AppendChart(StringBuilder builder, ChartLayoutContent chart)
+    private static void AppendChart(StringBuilder builder, ChartLayoutContent chart, LayoutComponent component, HtmlPreviewInteraction? interaction)
     {
         IReadOnlyList<ChartLayoutSeries> series = GetEffectiveChartSeries(chart);
-        builder.Append("<svg viewBox=\"0 0 100 60\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"");
+        if (series.Count != 0 && series[0].StaticStyle is not null)
+        {
+            AppendStaticChart(builder, chart, series);
+            return;
+        }
+        bool circular = chart.Kind is ChartKind.Pie or ChartKind.Doughnut;
+        var detailCommand = circular && component.HyperlinkKind == ReportHyperlinkKind.DetailPage &&
+            string.IsNullOrEmpty(component.HyperlinkValue) ? interaction?.ChartDetailCommand : null;
+        if (detailCommand is null && BoundSeriesPlot.Create(chart, component.Bounds.Width, component.Bounds.Height) is { } plot)
+        {
+            AppendBoundPlot(builder, chart, component, plot);
+            return;
+        }
+        bool exploded = chart.Kind == ChartKind.Doughnut && series.Count > 0 && series[0].ExplodeLargestSlice;
+        builder.Append(exploded ? "<svg viewBox=\"0 0 120 60\" role=\"" : "<svg viewBox=\"0 0 100 60\" preserveAspectRatio=\"none\" role=\"");
+        builder.Append(detailCommand is null ? "img" : "group");
+        builder.Append("\" aria-label=\"");
         builder.Append(Encode(chart.Title));
-        builder.Append("\"><rect width=\"100\" height=\"60\" fill=\"#fff\"/><text x=\"4\" y=\"8\" font-size=\"5\" fill=\"#1f2328\">");
+        builder.Append(exploded
+            ? "\"><text x=\"60\" y=\"5\" text-anchor=\"middle\" font-family=\"Segoe UI\" font-size=\"2.9\" font-weight=\"bold\" fill=\"#000\">"
+            : "\"><rect width=\"100\" height=\"60\" fill=\"#fff\"/><text x=\"4\" y=\"8\" font-size=\"5\" fill=\"#1f2328\">");
         builder.Append(Encode(chart.Title));
         builder.Append("</text>");
         if (series.Count == 0)
@@ -650,8 +890,13 @@ public sealed class HtmlReportRenderer : IReportRenderer
             return;
         }
 
-        if (chart.Kind == ChartKind.Pie) AppendPieChart(builder, series[0].Points);
-        else if (chart.Kind == ChartKind.Doughnut) AppendDoughnutChart(builder, series[0].Points);
+        if (exploded) AppendExplodedRing(builder, series[0].Points, component, detailCommand);
+        else if (circular)
+        {
+            AppendPieChart(builder, series[0].Points, component, detailCommand);
+            // 中心遮罩保留在所有分类按钮之外，环内空白区域不能触发下钻。
+            if (chart.Kind == ChartKind.Doughnut) builder.Append("<circle cx=\"50\" cy=\"34\" r=\"9\" fill=\"#fff\"/>");
+        }
         else if (chart.Kind == ChartKind.Radar) AppendRadarChart(builder, series);
         else if (chart.Kind == ChartKind.StackedBar) AppendStackedBarChart(builder, series);
         else if (chart.Kind == ChartKind.HorizontalBar) AppendHorizontalBarChart(builder, series);
@@ -784,12 +1029,6 @@ public sealed class HtmlReportRenderer : IReportRenderer
         }
     }
 
-    private static void AppendDoughnutChart(StringBuilder builder, IReadOnlyList<ChartLayoutPoint> points)
-    {
-        AppendPieChart(builder, points);
-        builder.Append("<circle cx=\"50\" cy=\"34\" r=\"9\" fill=\"#fff\"/>");
-    }
-
     private static void AppendRadarChart(StringBuilder builder, IReadOnlyList<ChartLayoutSeries> series)
     {
         int axes = Math.Max(3, series.Max(item => item.Points.Count));
@@ -848,7 +1087,9 @@ public sealed class HtmlReportRenderer : IReportRenderer
         string[] colors = ["#0969da", "#2da44e", "#bf8700", "#cf222e", "#8250df", "#1b7c83"];
         return string.IsNullOrWhiteSpace(series.Color) ? colors[index % colors.Length] : series.Color;
     }
-    private static void AppendPieChart(StringBuilder builder, IReadOnlyList<ChartLayoutPoint> points)
+    /// <summary>环图和饼图共用已分组的扇区及其分类值，明细命令只由当前预览会话签发。</summary>
+    private static void AppendPieChart(StringBuilder builder, IReadOnlyList<ChartLayoutPoint> points,
+        LayoutComponent component, Func<LayoutComponent, string, string?>? detailCommand)
     {
         double total = points.Sum(point => Math.Abs(point.Value));
 
@@ -866,7 +1107,60 @@ public sealed class HtmlReportRenderer : IReportRenderer
             double startAngle = cumulative / total * 360;
             cumulative += Math.Abs(points[index].Value);
             double endAngle = cumulative / total * 360;
-            AppendPieSlice(builder, 50, 34, 17, startAngle, endAngle, colors[index % colors.Length]);
+            var point = points[index];
+            if (endAngle <= startAngle) continue;
+            string? token = detailCommand?.Invoke(component, point.Category);
+            string label = Encode($"{point.Category} {point.Value:N2}");
+            if (!string.IsNullOrEmpty(token))
+                builder.Append($"<g data-arts-matrix-detail=\"{Encode(token)}\" role=\"button\" tabindex=\"0\" aria-label=\"{label}\"><title>{label}</title>");
+            // 起点与终点完全重合时 SVG 圆弧为空，筛选后仅剩一个分类也应当可见且可点击。
+            if (endAngle - startAngle >= 360)
+                builder.Append($"<circle cx=\"50\" cy=\"34\" r=\"17\" fill=\"{colors[index % colors.Length]}\"/>");
+            else AppendPieSlice(builder, 50, 34, 17, startAngle, endAngle, colors[index % colors.Length]);
+            if (!string.IsNullOrEmpty(token)) builder.Append("</g>");
+        }
+    }
+
+    /// <summary>使用独立的内外圆弧分离最大环片，标注与点击位置随扇区一起移动。</summary>
+    private static void AppendExplodedRing(StringBuilder builder, IReadOnlyList<ChartLayoutPoint> points,
+        LayoutComponent component, Func<LayoutComponent, string, string?>? detailCommand)
+    {
+        double total = points.Sum(p => Math.Abs(p.Value));
+        if (points.Count(p => p.Value != 0) < 2)
+        {
+            builder.Append("<g transform=\"translate(10 0)\">");
+            AppendPieChart(builder, points, component, detailCommand);
+            builder.Append("<circle cx=\"50\" cy=\"34\" r=\"9\" fill=\"#fff\"/></g>");
+            return;
+        }
+        string[] colors = ["#438ee8", "#ffb43d", "#e43c00", "#076793", "#659433", "#9748ad"];
+        int largest = Enumerable.Range(0, points.Count).MaxBy(i => Math.Abs(points[i].Value));
+        double angle = 90;
+        static string Position((double X, double Y) p) => FormatSvgNumber(p.X) + " " + FormatSvgNumber(p.Y);
+        // 按分类键排列环片，独立于业务记录的输入顺序。
+        int paletteIndex = 0;
+        foreach (int index in Enumerable.Range(0, points.Count).OrderBy(i => points[i].Category, StringComparer.Ordinal))
+        {
+            var point = points[index];
+            if (point.Value == 0) continue;
+            double end = angle + Math.Abs(point.Value) / total * 360;
+            double mid = (angle + end) / 2;
+            var (x, y) = PointOnCircle(60, 33, index == largest ? 3.5 : 0, mid);
+            string At(double radius, double a) => Position(PointOnCircle(x, y, radius, a));
+            int large = end - angle > 180 ? 1 : 0;
+            string label = Encode($"{point.Category} {point.Value:N2}");
+            string? token = detailCommand?.Invoke(component, point.Category);
+            if (!string.IsNullOrEmpty(token))
+                builder.Append($"<g data-arts-matrix-detail=\"{Encode(token)}\" role=\"button\" tabindex=\"0\" aria-label=\"{label}\"><title>{label}</title>");
+            string color = colors[paletteIndex++ % colors.Length];
+            builder.Append($"<path d=\"M {At(19, angle)} A 19 19 0 {large} 1 {At(19, end)} L {At(7.6, end)} A 7.6 7.6 0 {large} 0 {At(7.6, angle)} Z\" fill=\"{color}\"/>");
+            var tip = PointOnCircle(x, y, 23, mid);
+            int direction = tip.X < x ? -1 : 1;
+            string anchor = direction < 0 ? "end" : "start";
+            builder.Append($"<polyline points=\"{At(19, mid)} {Position(tip)} {Position((tip.X + 4 * direction, tip.Y))}\" stroke=\"silver\" stroke-width=\".15\" fill=\"none\"/>");
+            builder.Append($"<text x=\"{FormatSvgNumber(tip.X + 4.5 * direction)}\" y=\"{FormatSvgNumber(tip.Y + .7)}\" text-anchor=\"{anchor}\" font-family=\"Segoe UI\" font-size=\"2.2\" fill=\"#000\">{Encode(point.Category)}: {Encode(point.Value.ToString("G", CultureInfo.CurrentCulture))}</text>");
+            if (!string.IsNullOrEmpty(token)) builder.Append("</g>");
+            angle = end;
         }
     }
 
@@ -941,9 +1235,11 @@ public sealed class HtmlReportRenderer : IReportRenderer
 
     /// <summary>保留旧实线原生表格；非实线用冻结原生格网及独立共享SVG笔画。</summary>
     /// <param name="builder">当前HTML缓冲区。</param><param name="table">已准备表格。</param><param name="component">表格坐标与基础外观。</param>
-    private static void AppendTable(StringBuilder builder, TableLayoutContent table, LayoutComponent component)
+    /// <param name="interaction">当前预览会话提供的表格交互，普通文件输出时为空。</param>
+    private static void AppendTable(StringBuilder builder, TableLayoutContent table, LayoutComponent component, HtmlPreviewInteraction? interaction)
     {
         bool vectorBorders = WebMarkup.HtmlTableBorderMarkup.Required(table, component);
+        bool matrix = component.ComponentKind == nameof(MatrixObject);
         IReadOnlyList<TableBorderStroke>? strokes = vectorBorders ? WebMarkup.HtmlTableBorderMarkup.Create(table, component) : null;
         double height = vectorBorders ? WebMarkup.HtmlTableBorderMarkup.Height(table) : 0;
         if (vectorBorders) builder.AppendLine(FormattableString.Invariant($"<table style=\"table-layout:fixed;border-collapse:separate;border-spacing:0;height:{LayoutUnitConverter.MillimetersToPixels(height):R}px;\">"));
@@ -974,12 +1270,16 @@ public sealed class HtmlReportRenderer : IReportRenderer
             foreach (TableLayoutCell cell in row.Cells)
             {
                 builder.Append("<td");
+                if (interaction is not null && cell.PreviewTableCommand is { Length: > 0 } tableCommand)
+                    builder.Append($" data-arts-table-command=\"{Encode(tableCommand)}\" role=\"button\" tabindex=\"0\"");
+                else if (cell.MatrixDetailPayload is { Length: > 0 } payload && interaction?.MatrixDetailCommand?.Invoke(payload) is { Length: > 0 } detail)
+                    builder.Append($" data-arts-matrix-detail=\"{Encode(detail)}\" role=\"button\" tabindex=\"0\" title=\"查看明细\"");
                 AppendSpan(builder, "colspan", cell.ColumnSpan);
                 AppendSpan(builder, "rowspan", cell.RowSpan);
                 AppendTableCellStyle(builder, cell, component, vectorBorders);
                 builder.Append('>');
-                if (vectorBorders) WebMarkup.HtmlTableBorderMarkup.AppendText(builder, cell);
-                else builder.Append(Encode(cell.Text));
+                if (vectorBorders || matrix) WebMarkup.HtmlTableBorderMarkup.AppendText(builder, cell, matrix);
+                else builder.Append(Encode(WebMarkup.HtmlTableBorderMarkup.GetDisplayText(cell)));
                 builder.AppendLine("</td>");
             }
 
@@ -996,7 +1296,16 @@ public sealed class HtmlReportRenderer : IReportRenderer
     private static void AppendTableCellStyle(StringBuilder builder, TableLayoutCell cell, LayoutComponent component, bool vectorBorders)
     {
         builder.Append(" style=\"");
-        builder.Append(cell.WordWrap ? "white-space:pre-wrap;" : "white-space:pre;overflow-wrap:normal;");
+        builder.Append(cell.WordWrap && cell.MeasuredLines is null ? "white-space:pre-wrap;" : "white-space:pre;overflow-wrap:normal;");
+        if (cell.MeasuredLines is not null)
+            builder.Append(FormattableString.Invariant($"line-height:{cell.MeasuredLineHeight:0.###}mm;"));
+        if (cell.MatrixHoverBackground is { } hover)
+        {
+            if (MatrixGlassFill.TryRead(hover, out var color, out var blend))
+                builder.Append("--matrix-hover:").Append(MatrixGlassFill.Create(color, blend)).Append(';');
+            else if (hover.Length == 7 && hover[0] == '#' && hover.Skip(1).All(Uri.IsHexDigit))
+                builder.Append("--matrix-hover:").Append(hover).Append(';');
+        }
         if (cell.Padding is { } padding)
         {
             var copy = ReportPaddingGeometry.Copy(padding)!;
@@ -1009,10 +1318,17 @@ public sealed class HtmlReportRenderer : IReportRenderer
         if (cell.Bold is not null) builder.Append(cell.Bold.Value ? "font-weight:bold;" : "font-weight:normal;");
         if (cell.Italic is not null) builder.Append(cell.Italic.Value ? "font-style:italic;" : "font-style:normal;");
         if (cell.HorizontalAlignment != TextHorizontalAlignment.Left) builder.Append($"text-align:{cell.HorizontalAlignment.ToString().ToLowerInvariant()};");
-        if (cell.VerticalAlignment != TextVerticalAlignment.Top) builder.Append($"vertical-align:{cell.VerticalAlignment.ToString().ToLowerInvariant()};");
+        if (cell.VerticalAlignment != TextVerticalAlignment.Top)
+            builder.Append(cell.VerticalAlignment == TextVerticalAlignment.Center ? "vertical-align:middle;" : "vertical-align:bottom;");
         // 每个格子都显式消费继承边框，不能依赖全局灰色1px CSS掩盖模板样式。
         if (vectorBorders) builder.Append("position:relative;padding:0;border:none;");
-        else AppendTableCellBorders(builder, cell, component);
+        else
+        {
+            // 浏览器按内容计算的表格行高只是最小值。矩阵已经在布局阶段分页，
+            // 必须让格内文字脱离行高计算，避免英文姓名换行后将后续行和合计挤出可打印区域。
+            if (component.ComponentKind == nameof(MatrixObject)) builder.Append("position:relative;padding:0;");
+            AppendTableCellBorders(builder, cell, component);
+        }
         builder.Append('\"');
     }
     /// <summary>把单元格独立四边框写为 CSS；显式未选择的边使用 none 覆盖表格默认边框。</summary>
@@ -1076,15 +1392,27 @@ public sealed class HtmlReportRenderer : IReportRenderer
 
     private static string SanitizeBasicHtml(string value)
     {
-        // 仅保留不带属性的基础排版标签，避免模板内容注入脚本、事件或外部资源。
-        string clean = System.Text.RegularExpressions.Regex.Replace(value, @"<(script|style)[^>]*>[\s\S]*?</\1>", string.Empty, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        return System.Text.RegularExpressions.Regex.Replace(clean, @"</?([a-z0-9]+)[^>]*>", match =>
+        // 重新构造白名单标记，未匹配的片段一律按正文编码，原有属性不能直接进入输出。
+        const RegexOptions options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+        string clean = Regex.Replace(value, @"<(script|style)[^>]*>[\s\S]*?</\1>", string.Empty, options);
+        StringBuilder output = new();
+        int start = 0;
+        foreach (Match match in Regex.Matches(clean, @"<(/?)([a-z0-9]+)\b[^<>]*>", options))
         {
-            string name = match.Groups[1].Value.ToLowerInvariant();
-            if (name is not ("b" or "strong" or "i" or "em" or "u" or "br" or "p" or "div" or "ul" or "ol" or "li")) return string.Empty;
-            bool closing = match.Value.StartsWith("</", StringComparison.Ordinal);
-            return name == "br" ? "<br>" : closing ? $"</{name}>" : $"<{name}>";
-        }, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            output.Append(Encode(WebUtility.HtmlDecode(clean[start..match.Index])));
+            start = match.Index + match.Length;
+            string name = match.Groups[2].Value.ToLowerInvariant();
+            bool closing = match.Groups[1].Length != 0;
+            if (name == "font")
+            {
+                // 只允许单个颜色名或六位、三位十六进制色值，忽略字体、地址与事件。
+                Match color = Regex.Match(match.Value, """^<font\s+color\s*=\s*["']?([a-z]{1,24}|#[0-9a-f]{3}(?:[0-9a-f]{3})?)["']?\s*>$""", options);
+                output.Append(closing ? "</span>" : color.Success ? $"<span style=\"color:{color.Groups[1].Value}\">" : "<span>");
+            }
+            else if (name is "b" or "strong" or "i" or "em" or "u" or "br" or "p" or "div" or "ul" or "ol" or "li")
+                output.Append(name == "br" ? "<br>" : closing ? $"</{name}>" : $"<{name}>");
+        }
+        return output.Append(Encode(WebUtility.HtmlDecode(clean[start..]))).ToString();
     }
     /// <summary>网页颜色边界转换与标记转义，避免误改文字中的十六进制字面量。</summary>
     private static string EncodeColor(string? value) => Encode(WebMarkup.ReportWebColor.ToCss(value));

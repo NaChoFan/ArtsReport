@@ -13,6 +13,8 @@ public sealed class ShapeLayoutContent
     public string StrokeColor { get; set; } = "#000000";
     /// <summary>获取或设置填充颜色。</summary>
     public string? FillColor { get; set; }
+    /// <summary>获取或设置轮廓内部的渐变或斜线画刷快照。</summary>
+    public ShapeFillPattern? FillPattern { get; set; }
     /// <summary>获取或设置边框宽度。</summary>
     public double StrokeWidth { get; set; } = 1;
 }

@@ -58,7 +58,7 @@ internal static class TableCellComponentLayout
                 case SubreportLayoutContent subreport:
                     Expand(subreport.ExpandedComponents, token);
                     break;
-                case TableLayoutContent { IsMatrix: false } table
+                case TableLayoutContent table
                     when table.Rows.Any(row => row.Cells.Any(cell => cell.Components.Count != 0)):
                     siblings.InsertRange(index + 1, Position(owner, table, token));
                     break;

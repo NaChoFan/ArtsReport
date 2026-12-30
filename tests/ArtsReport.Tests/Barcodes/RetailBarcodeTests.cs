@@ -11,6 +11,38 @@ namespace ArtsReport.Tests.Barcodes;
 /// <summary>验证商品码、包装码与附加码的模块、校验、三种模板往返和最终条码快照。</summary>
 public sealed class RetailBarcodeTests
 {
+    /// <summary>核对宿主自动校验位、扩展样张和明确空值的区别。不会覆写录入的正文。</summary>
+    /// <param name="definition">只读的条码定义片段。</param>
+    /// <param name="expected">原版可读号码，空串表示必须保留空值诊断。</param>
+    /// <returns>读取样张并核对模块和标注的任务。</returns>
+    [Theory]
+    [InlineData("Barcode='EAN13' Angle='90'", "0000123456784")]
+    [InlineData("Barcode='EAN13' Text='1234567890123'", "1234567890128")]
+    [InlineData("Barcode='EAN8'", "12345670")]
+    [InlineData("Barcode='UPC-E0' Text='1234567'", "01234565")]
+    [InlineData("Barcode='ITF-14'", "00000123456784")]
+    [InlineData("Barcode='Supplement 2'", "12")]
+    [InlineData("Barcode='Pharmacode'", "12345678")]
+    [InlineData("Barcode='Pharmacode' Text=''", "")]
+    public async Task WebDefaultsPreserveTheDistinctionBetweenNoTextAndExplicitEmptyText(string definition, string expected)
+    {
+        string source = $"""
+            <Report><ReportPage Name="Paper"><ReportTitleBand Name="Header" Height="140">
+            <BarcodeObject Name="Symbol" Width="120" Height="110" {definition}/>
+            </ReportTitleBand></ReportPage></Report>
+            """;
+        using MemoryStream stream = new(Encoding.UTF8.GetBytes(source));
+        var report = await new FrxReportTemplateSerializer().ReadAsync(stream, new() { RestoreNativeWebDefaults = true });
+        var code = Assert.IsType<BarcodeObject>(report.Pages[0].Bands[0].Components[0]);
+        string before = code.Value;
+        var content = ReportPrimitiveContentFactory.CreateBarcode(code, before);
+        Assert.Equal(expected, content.Value);
+        Assert.Equal(before, code.Value);
+        Assert.Equal(definition.Contains("Angle=", StringComparison.Ordinal) ? 90 : 0, content.Angle);
+        Assert.Equal(expected.Length == 0, content.Modules.Count == 0);
+        Assert.Equal(expected.Length == 0, content.DiagnosticMessage is not null);
+    }
+
     /// <summary>比对 UPC-E 的独立 ZXing 模块、两类附加码的奇偶与分隔符，以及药品包装码的读取方向。</summary>
     /// <param name="kind">模板选定的编码类型。</param>
     /// <param name="value">完整或省略校验位的输入。</param>

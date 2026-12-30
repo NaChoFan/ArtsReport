@@ -64,6 +64,9 @@ public sealed partial class FrxReportTemplateSerializer
 
         // 收拢重复原型后使用与单指标完全相同的行列语义和布局检查。每个指标的数字格式独立保存。
         var compact = new XElement(source);
+        ResolveAdvancedRoleDefaults(compact);
+        var headingSize = ReadMatrixSize(compact.Elements("TableColumn").ElementAt(1), true);
+        bool perMeasure = ReadAdvancedMeasureStyles(compact, headers, measures, options.RestoreNativeCellPadding);
         foreach (var group in compact.Element("Rows")!.Elements()) group.RemoveNodes();
         compact.Elements("TableColumn").ElementAt(1).Remove();
         int position = 0;
@@ -79,18 +82,27 @@ public sealed partial class FrxReportTemplateSerializer
                 cell.Attributes().Where(a => a.Name == "Format" || a.Name.LocalName.StartsWith("Format.", StringComparison.Ordinal)).Remove();
         }
 
-        if (columns[0].Attribute("Width")?.Value != columns[1].Attribute("Width")?.Value ||
+        if (!perMeasure && (columns[0].Attribute("Width")?.Value != columns[1].Attribute("Width")?.Value ||
             rows.Skip(headers).Select(row => GetString(row, "Height")).Distinct().Count() > 1 ||
             rows.Skip(headers).SelectMany(row => row.Elements("TableCell")).Any(cell => cell.HasElements ||
                 cell.Attributes().Any(a => a.Name.LocalName is not ("Name" or "AllowExpressions" or "Text" or "RowSpan" or "Format") &&
-                    !a.Name.LocalName.StartsWith("Format.", StringComparison.Ordinal))))
+                    !a.Name.LocalName.StartsWith("Format.", StringComparison.Ordinal)))))
             ReportUnsupported(source, options, "FRX_ADVMATRIX_METRIC_APPEARANCE",
                 "指标行共用第一项的行高及通用样式，指标标题列沿用行标题宽度，各指标专属装饰和交互不能完整恢复。");
 
         var projected = new ReportLoadOptions { RestoreNativeCellPadding = options.RestoreNativeCellPadding };
+        AttachMatrixProjectionContext(source, compact);
         var matrix = MapAdvancedMatrix(compact, projected);
         foreach (var issue in projected.Diagnostics) ReportUnsupported(source, options, issue.Code, issue.Message);
-        if (matrix is not null) matrix.RowMeasures = measures;
+        if (matrix is not null)
+        {
+            matrix.RowMeasures = measures;
+            if (perMeasure)
+            {
+                matrix.MeasureHeaderSize = headingSize;
+                matrix.MeasureHeaderText = GetString(rows[0].Elements("TableCell").ElementAt(1), "Text") ?? "";
+            }
+        }
         return matrix;
     }
 
@@ -105,6 +117,9 @@ public sealed partial class FrxReportTemplateSerializer
             var item = new XElement("Measure", new XAttribute("Title", measure.Title),
                 new XAttribute("Function", measure.AggregateKind), OptionalAttribute("Expression", ToFrxExpression(measure.ValueExpression)));
             WriteNumberFormat(item, measure.NumberFormat);
+            if (measure.DetailColumn is { } detail) item.Add(WriteMatrixSize("DetailColumn", detail));
+            if (measure.TotalColumn is { } total) item.Add(WriteMatrixSize("TotalColumn", total));
+            if (measure.Appearance is { } appearance) item.Add(CreateMatrixAppearanceElement(appearance));
             root.Add(item);
         }
         return root;
@@ -129,6 +144,9 @@ public sealed partial class FrxReportTemplateSerializer
             measures.Add(new MatrixMeasureDefinition
             {
                 Title = GetString(item, "Title") ?? "", AggregateKind = kind,
+                Appearance = item.Element("ArtsReport.MatrixAppearance") is null ? null : ReadMatrixAppearance(item, [], [], false),
+                DetailColumn = item.Element("DetailColumn") is { } detail ? ReadMatrixSize(detail, false) : null,
+                TotalColumn = item.Element("TotalColumn") is { } total ? ReadMatrixSize(total, false) : null,
                 ValueExpression = NormalizeLocalExpression(item, GetString(item, "Expression")), NumberFormat = ReadNumberFormat(item),
             });
         }

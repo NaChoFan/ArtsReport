@@ -5,6 +5,9 @@ namespace ArtsReport.Core;
 /// </summary>
 public sealed class MatrixObject : ReportComponent
 {
+    /// <summary>获取或设置高级矩阵特有的并列分组、阶梯标题、交互、折行与图形显示。空值沿用标准交叉表。</summary>
+    public MatrixAdvancedOptions? Advanced { get; set; }
+
     /// <summary>获取或设置运行时按最终单元格文字自动调整全部行列尺寸；默认false保留旧模板几何。列宽受现有角色Min/Max限制，分页不重新测量。</summary>
     public bool AutoSize { get; set; }
 
@@ -48,8 +51,29 @@ public sealed class MatrixObject : ReportComponent
     /// <summary>获取或设置单元格聚合方式。</summary>
     public MatrixAggregateKind AggregateKind { get; set; } = MatrixAggregateKind.Sum;
 
-    /// <summary>获取或设置按行排列的指标。为空沿用单指标属性，非空时按集合顺序输出，第一项用于按合计排序。</summary>
+    /// <summary>获取或设置指标。为空沿用单指标属性，非空时按集合顺序输出，第一项用于按合计排序。</summary>
     public List<MatrixMeasureDefinition> RowMeasures { get; set; } = [];
+
+    /// <summary>获取或设置是否在每个数据列下横排各项指标，并在重复表头中显示各自的名称。默认每组指标纵向排列。</summary>
+    public bool MeasuresSideBySide { get; set; }
+
+    /// <summary>获取或设置纵排指标标题列的表头文字。仅配置了多指标且按行显示时使用。</summary>
+    public string MeasureHeaderText { get; set; } = "指标";
+
+    /// <summary>获取或设置纵排指标名称列的毫米尺寸。为空时继承相邻行标题的列宽和自动调整策略。</summary>
+    public MatrixColumnSize? MeasureHeaderSize { get; set; }
+
+    /// <summary>获取或设置横跨数值区的静态矩阵标题。空值或空白文字不占用额外的重复表头行。</summary>
+    public string? Title { get; set; }
+
+    /// <summary>获取或设置两层行维度是否在同一标题列中先显示父组合计，再逐行显示子项。依赖行小计，默认关闭。</summary>
+    public bool SteppedRows { get; set; }
+
+    /// <summary>获取或设置阶梯行子标题是否将 1 到 12 的月份数字显示为当前区域的月份名称。分组和排序仍使用原始值。</summary>
+    public bool ShowChildMonthNames { get; set; }
+
+    /// <summary>获取或设置单层列维度的附加比较列。使用每行实际聚合结果计算，含总计行，不重复读取明细。</summary>
+    public List<MatrixColumnComparison> ColumnComparisons { get; set; } = [];
 
     /// <summary>获取或设置聚合值的.NET数值显示格式，如0.00、N2或0.0%；为空时沿用0.##，不改变原始聚合值。</summary>
     public string? ValueFormat { get; set; }
@@ -103,4 +127,25 @@ public sealed class MatrixObject : ReportComponent
 
     /// <summary>获取按聚合值依次应用的条件单元格样式规则。</summary>
     public List<MatrixCellStyleRule> CellStyleRules { get; set; } = [];
+
+    /// <summary>获取或设置是否只显示数值区和列标题。隐藏时仍按实际行维度分组，供并列矩阵共用同一份行标题。</summary>
+    public bool HideRowHeaders { get; set; }
+
+    /// <summary>获取或设置同带前一个矩阵展开后是否保持原设计水平间距。只作用于顶层同高度矩阵。</summary>
+    public bool FollowPreviousMatrix { get; set; }
+
+    /// <summary>获取明细交叉格内按聚合值逐级显示的矩形标记，以最后一个满足门槛的标记决定全部可见标记的颜色。</summary>
+    public List<MatrixIndicatorMark> Indicators { get; set; } = [];
+
+    /// <summary>获取或设置单层行标题的明细链接。传入当前行分组原值。</summary>
+    public ReportHyperlink? RowHeaderLink { get; set; }
+
+    /// <summary>获取或设置单层列标题的明细链接。传入当前列分组原值。</summary>
+    public ReportHyperlink? ColumnHeaderLink { get; set; }
+
+    /// <summary>获取或设置单层交叉格的明细链接。按列、行顺序传给目标参数的两个子参数。</summary>
+    public ReportHyperlink? DetailCellLink { get; set; }
+
+    /// <summary>获取或设置带明细链接的矩阵单元格在预览悬停时使用的实色或玻璃高光，不改变打印颜色。</summary>
+    public string? HoverBackground { get; set; }
 }

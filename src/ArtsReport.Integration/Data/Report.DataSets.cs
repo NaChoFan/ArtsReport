@@ -7,21 +7,27 @@ public partial class Report
 {
     // 每个模板源只保留一个当前ADO表所有者；覆盖时失效，避免同一源永久同时属于新旧两张表。
     // 同一宿主表仍可显式绑定多个域；单独关系注册只有在当前文档恰好一个匹配时才允许。
-    private readonly Dictionary<ReportDataSource, DataTable> _registeredTables = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<ReportDataSource, (DataTable Table, string Name, string Reference)> _registeredTables =
+        new(ReferenceEqualityComparer.Instance);
 
     /// <summary>旧桌面宿主在取行时按字段类型转换数据库空值，普通产品入口仍保留 null。</summary>
     internal bool ConvertDataSetNulls { get; set; }
 
-    /// <summary>使用默认Data注册域注册数据集；新表默认禁用，已有表启用状态保持。</summary>
+    /// <summary>使用默认 Data 域注册数据集。新表默认禁用，启用的整表可供设计器 F5 预览。</summary>
     public void RegisterData(DataSet data) => RegisterData(data, "Data", false);
 
-    /// <summary>使用默认Data注册域注册数据集，true显式启用本次注册的全部表。</summary>
+    /// <summary>使用默认 Data 域注册数据集，true 启用本次注册的全部表，供设计器拖放和 F5 预览。</summary>
     public void RegisterData(DataSet data, bool enableAllTables) => RegisterData(data, "Data", enableAllTables);
 
-    /// <summary>以稳定注册域注册数据集，表ReferenceName为域名.表名，不按显示别名猜测其他注册域。</summary>
+    /// <summary>以指定域注册数据集，按“域名.表名”绑定。启用的整表可供设计器 F5 预览。</summary>
     public void RegisterData(DataSet data, string name) => RegisterData(data, name, false);
 
     /// <summary>先验证整组表与关系再提交；新增字段字典不含行数据，已有禁用状态仅在enableAllTables=true时改变。</summary>
+    /// <param name="data">宿主持有的数据集，在打开设计器时读取当前未删除行。</param>
+    /// <param name="name">表和关系的注册域。</param>
+    /// <param name="enableAllTables">是否启用本次注册的全部表，便于在空白模板上直接拖放字段。</param>
+    /// <remarks>全部启用源都有已注册整表时，桌面设计器默认使用启用列的临时快照。可用
+    /// <see cref="ClearDesignerPreviewData"/> 关闭本次自动传入，或通过 <see cref="SetDesignerPreviewDataAsync"/> 提供脱敏样本。</remarks>
     public void RegisterData(DataSet data, string name, bool enableAllTables)
     {
         ThrowIfDisposed(); ArgumentNullException.ThrowIfNull(data); ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -85,17 +91,21 @@ public partial class Report
     {
         ApplyTableSchema(table, source, reference);
         RegisterData(source.Name, table.Rows.Cast<DataRow>().Where(row => row.RowState != DataRowState.Deleted),
-            row => ProjectColumns(table.Columns, column =>
-            {
-                object value = row[column];
-                if (value is not DBNull || !ConvertDataSetNulls) return value;
-                // 空列常由宿主推断为 object，优先使用 FRX 的明确类型，避免改写宿主行。
-                string? type = source.Fields.FirstOrDefault(field =>
-                    string.Equals(field.Name, column.ColumnName, StringComparison.OrdinalIgnoreCase))?.DataType;
-                return ReportColumnValueConverter.Convert(null, type, true)
-                    ?? ReportColumnValueConverter.Convert(null, column.DataType.FullName, true) ?? DBNull.Value;
-            }));
-        _registeredTables[source] = table;
+            row => ProjectColumns(table.Columns, column => ReadTableValue(source, row, column)));
+        _registeredTables[source] = (table, source.Name, reference);
+        unchecked { _designerPreviewVersion++; }
+    }
+
+    /// <summary>业务准备和设计器快照共用旧桌面宿主的空值规则，不改写宿主行。</summary>
+    private object ReadTableValue(ReportDataSource source, DataRow row, DataColumn column)
+    {
+        object value = row[column];
+        if (value is not DBNull || !ConvertDataSetNulls) return value;
+        // 空列常由宿主推断为 object，优先使用 FRX 的明确类型。
+        string? type = source.Fields.FirstOrDefault(field =>
+            string.Equals(field.Name, column.ColumnName, StringComparison.OrdinalIgnoreCase))?.DataType;
+        return ReportColumnValueConverter.Convert(null, type, true)
+            ?? ReportColumnValueConverter.Convert(null, column.DataType.FullName, true) ?? DBNull.Value;
     }
 
     private void ApplyTableSchema(DataTable table, ReportDataSource source, string reference)
@@ -109,7 +119,7 @@ public partial class Report
 
     private ReportDataSource FindRegisteredTable(DataTable table)
     {
-        ReportDataSource[] matches = _registeredTables.Where(pair => ReferenceEquals(pair.Value, table) && Document.DataSources.Contains(pair.Key))
+        ReportDataSource[] matches = _registeredTables.Where(pair => ReferenceEquals(pair.Value.Table, table) && Document.DataSources.Contains(pair.Key))
             .Select(pair => pair.Key).ToArray();
         return matches.Length == 1 ? matches[0] : throw new ArgumentException("关系父子表须先在当前文档中唯一注册。");
     }
@@ -124,8 +134,11 @@ public partial class Report
     /// <summary>仅撤销ADO所有者，不触发图退役；图整组提交用它避免把自己刚写入的新图再次退役。</summary>
     private void RemoveTableIdentity(string sourceName)
     {
-        foreach (ReportDataSource source in _registeredTables.Keys.Where(item => string.Equals(item.Name, sourceName, StringComparison.OrdinalIgnoreCase)).ToArray())
-            _registeredTables.Remove(source);
+        foreach (var pair in _registeredTables.Where(item => string.Equals(item.Value.Name, sourceName, StringComparison.OrdinalIgnoreCase)).ToArray())
+        {
+            _registeredTables.Remove(pair.Key);
+            unchecked { _designerPreviewVersion++; }
+        }
     }
 
     private static ReportDataRelation BuildRelation(DataRelation relation, string name, ReportDataSource parent, ReportDataSource child)

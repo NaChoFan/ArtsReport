@@ -207,11 +207,15 @@ public sealed partial class DesignerState
             yield return (fragments[index].Expression, $"Content/表达式{index + 1}/字符{fragments[index].Index + 1}");
     }
 
-    /// <summary>编辑后撤下过期表达式诊断及单元格引用；结构问题仍按原有显式校验行为保留。</summary>
-    private void InvalidateExpressionIssues()
+    /// <summary>撤下失效的表达式、重叠位置和单元格引用。替换模板时一并清除旧对象定位。</summary>
+    /// <param name="documentChanged">新建、加载和历史还原均会替换对象实例，即使标识相同也不复用旧问题。</param>
+    private void InvalidateValidationIssues(bool documentChanged = false)
     {
-        if (_expressionIssueTargets.Count == 0 && _bandExpressionIssueTargets.Count == 0) return;
-        ValidationIssues = ValidationIssues.Where(issue => !_expressionIssueTargets.ContainsKey(issue) && !_bandExpressionIssueTargets.ContainsKey(issue)).ToArray();
+        if (documentChanged) ValidationIssues = [];
+        else if (_expressionIssueTargets.Count != 0 || _bandExpressionIssueTargets.Count != 0 ||
+            ValidationIssues.Any(issue => issue.Code == "FIELD_TEXT_OVERLAP"))
+            ValidationIssues = ValidationIssues.Where(issue => issue.Code != "FIELD_TEXT_OVERLAP" &&
+                !_expressionIssueTargets.ContainsKey(issue) && !_bandExpressionIssueTargets.ContainsKey(issue)).ToArray();
         _expressionIssueTargets.Clear();
         _bandExpressionIssueTargets.Clear();
     }

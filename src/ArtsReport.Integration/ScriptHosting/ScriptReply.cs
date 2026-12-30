@@ -6,6 +6,9 @@ internal sealed class ScriptReply
     /// <summary>应答使用的协议版本。</summary>
     public int Version { get; init; }
 
+    /// <summary>只在完整清理旧报表后回传父进程本次指定的随机值，防止旧回执被误判为重置成功。</summary>
+    public string? ResetToken { get; init; }
+
     /// <summary>脚本、表达式或方法的返回值。</summary>
     public ScriptValue? Result { get; init; }
 

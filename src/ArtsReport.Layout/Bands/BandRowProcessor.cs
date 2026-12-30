@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using ArtsReport.Core;
 
 namespace ArtsReport.Layout;
@@ -11,28 +12,70 @@ internal static class BandRowProcessor
     private static readonly string[] ComparisonOperators = [">=", "<=", "!=", "==", ">", "<"];
 
     /// <summary>按报表带配置返回处理后的行，不修改原始数据表。</summary>
-    public static IEnumerable<ReportDataRow> Process(ReportBand band, IEnumerable<ReportDataRow> rows, ReportExecutionContext context)
+    /// <param name="band">指定筛选、排序、层级和行数的当前数据带。</param>
+    /// <param name="rows">当前带的所有候选记录。</param>
+    /// <param name="context">本次打印或预览的参数和关联数据。</param>
+    /// <param name="indents">仅层级列表生成每行在栏内的偏移。</param>
+    /// <param name="groups">本数据带对应的分组头，按由外至内的顺序排列。</param>
+    /// <param name="evaluate">复用分组切换使用的受限分组表达式求值器。</param>
+    /// <param name="rankByCount">首排序键是否已通过双遍组计数声明核验。</param>
+    /// <returns>经过筛选、排序和层级遍历，再按最大记录数截取的可见数据行。</returns>
+    public static List<ReportDataRow> Process(ReportBand band, IEnumerable<ReportDataRow> rows, ReportExecutionContext context,
+        out Dictionary<ReportDataRow, double>? indents, IReadOnlyList<ReportBand>? groups = null,
+        Func<string, ReportExecutionContext, object?>? evaluate = null, bool rankByCount = false)
     {
+        if (context.DialogFilter is { } filter) rows = rows.Where(row => filter(band, row));
         IEnumerable<ReportDataRow> result = string.IsNullOrWhiteSpace(band.FilterExpression)
             ? rows
             : rows.Where(row => Matches(row, band.FilterExpression, context, band.DataSourceName));
         List<ReportSortDefinition> sorts = GetEffectiveSorts(band);
+        var comparer = context.BandTextComparison is { } compare
+            ? new ReportValueComparer(textComparison: compare) : ReportValueComparer.Instance;
         IOrderedEnumerable<ReportDataRow>? ordered = null;
+        if (rankByCount && groups is [var group] && evaluate is not null)
+        {
+            // 只统计实际参与分组的行。计数相等时继续使用原有的次级排序键。
+            var ranked = result.Select(row => (Row: row, Key: BandLayoutPlanner.GetGroupValue(
+                row, group.GroupExpression, context, band.DataSourceName, evaluate)?.ToString() ?? "")).ToList();
+            var counts = ranked.ToLookup(item => item.Key, StringComparer.Ordinal);
+            var ranks = new Dictionary<ReportDataRow, int>();
+            foreach (var item in ranked) ranks[item.Row] = counts[item.Key].Count();
+            result = ranked.Select(item => item.Row);
+            AppendOrder(sorts[0].Direction, row => ranks[row]);
+            sorts.RemoveAt(0);
+        }
+        if (groups is not null)
+        {
+            // 组键先于数据带的排序键。未开启组排序的旧模板继续按输入或数据带已有顺序切组。
+            foreach (var header in groups)
+            {
+                if (header.GroupSortOrder == ReportSortDirection.None || string.IsNullOrWhiteSpace(header.GroupExpression)) continue;
+                AppendOrder(header.GroupSortOrder, row =>
+                    BandLayoutPlanner.GetGroupValue(row, header.GroupExpression, context, band.DataSourceName, evaluate));
+            }
+        }
         foreach (ReportSortDefinition sort in sorts)
         {
             string field = NormalizeField(sort.Expression, band.DataSourceName);
-            Func<ReportDataRow, object?> keySelector = row => ResolveField(row, field, context, band.DataSourceName);
+            AppendOrder(sort.Direction, row => ResolveField(row, field, context, band.DataSourceName));
+        }
+
+        void AppendOrder(ReportSortDirection direction, Func<ReportDataRow, object?> keySelector)
+        {
             ordered = ordered is null
-                ? sort.Direction == ReportSortDirection.Descending
-                    ? result.OrderByDescending(keySelector, ReportValueComparer.Instance)
-                    : result.OrderBy(keySelector, ReportValueComparer.Instance)
-                : sort.Direction == ReportSortDirection.Descending
-                    ? ordered.ThenByDescending(keySelector, ReportValueComparer.Instance)
-                    : ordered.ThenBy(keySelector, ReportValueComparer.Instance);
+                ? direction == ReportSortDirection.Descending
+                    ? result.OrderByDescending(keySelector, comparer)
+                    : result.OrderBy(keySelector, comparer)
+                : direction == ReportSortDirection.Descending
+                    ? ordered.ThenByDescending(keySelector, comparer)
+                    : ordered.ThenBy(keySelector, comparer);
         }
 
         IEnumerable<ReportDataRow> processed = ordered ?? result;
-        return band.MaxRows > 0 ? processed.Take(band.MaxRows) : processed;
+        if (!string.IsNullOrWhiteSpace(band.IdColumn) || !string.IsNullOrWhiteSpace(band.ParentIdColumn))
+            return BandHierarchy.Order(band, processed, out indents);
+        indents = null;
+        return (band.MaxRows > 0 ? processed.Take(band.MaxRows) : processed).ToList();
     }
 
     internal static List<ReportSortDefinition> GetEffectiveSorts(ReportBand band)
@@ -56,6 +99,10 @@ internal static class BandRowProcessor
         {
             object? left = ParseOperand(row, value, context, dataSourceName);
             object? right = ParseOperand(row, rightValue!, context, dataSourceName);
+            if (right is DateTime && left is string leftText && DateTime.TryParse(leftText, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var leftDate))
+                left = leftDate;
+            if (left is DateTime && right is string rightText && DateTime.TryParse(rightText, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var rightDate))
+                right = rightDate;
             int comparison = ReportValueComparer.Instance.Compare(left, right);
             return operation switch
             {
@@ -65,7 +112,8 @@ internal static class BandRowProcessor
             };
         }
         if (bool.TryParse(value, out bool boolean)) return boolean;
-        object? fieldValue = ResolveField(row, NormalizeField(value, dataSourceName), context, dataSourceName);
+        object? fieldValue = TryReadParameter(value, context, out var parameter) ? parameter :
+            ResolveField(row, NormalizeField(value, dataSourceName), context, dataSourceName);
         return fieldValue is bool fieldBoolean ? fieldBoolean : true;
     }
 
@@ -99,8 +147,11 @@ internal static class BandRowProcessor
         }
         else if (operation is not null)
         {
-            if (!TryParseLiteral(left, out _)) yield return NormalizeField(left, dataSourceName);
-            if (!TryParseLiteral(right!, out _)) yield return NormalizeField(right!, dataSourceName);
+            foreach (var operand in new[] { left, right! })
+            {
+                foreach (var part in StringParts(operand) ?? [operand])
+                    if (!TryParseLiteral(part, out _)) yield return NormalizeField(part, dataSourceName);
+            }
         }
         else if (!bool.TryParse(left, out _)) yield return NormalizeField(left, dataSourceName);
     }
@@ -149,7 +200,43 @@ internal static class BandRowProcessor
 
     private static object? ParseOperand(ReportDataRow row, string text, ReportExecutionContext context, string? dataSourceName)
     {
+        if (StringParts(text) is { } parts)
+            return string.Concat(parts.Select(part => Convert.ToString(ParseScalar(row, part, context, dataSourceName), CultureInfo.CurrentCulture)));
+        return ParseScalar(row, text, context, dataSourceName);
+    }
+
+    /// <summary>识别由字段、参数和双引号常量组成的完整字符串连接。首对操作数必须含字符串，避免把数字相加误当成拼接。</summary>
+    /// <param name="text">比较运算符一侧的完整表达式。</param>
+    /// <returns>仅含受限标量的列表。普通单值及未知语法继续走原有解析分支。</returns>
+    private static string[]? StringParts(string text)
+    {
+        if (!text.Contains('+') || !text.Contains('"')) return null;
+        const string atom = """(?:\[[^\[\]\r\n]+\]|"[^"\\\r\n]*")""";
+        const string pattern = @"\A\s*" + atom + @"(?:\s*\+\s*" + atom + @")+\s*\z";
+        const RegexOptions flags = RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
+        if (!Regex.IsMatch(text, pattern, flags)) return null;
+        var parts = Regex.Matches(text, atom, flags).Select(match => match.Value).ToArray();
+        return parts[0][0] == '"' || parts[1][0] == '"' ? parts : null;
+    }
+
+    /// <summary>按已有优先级读取参数、界面输入、常量或本行关联字段。不会将来自参数的字符串再次作为表达式解析。</summary>
+    private static object? ParseScalar(ReportDataRow row, string text, ReportExecutionContext context, string? dataSourceName)
+    {
+        if (TryReadParameter(text, context, out var parameter)) return parameter;
+        if (context.DialogValues?.TryGetValue(text.Trim().Trim('[', ']'), out var input) == true) return input;
         return TryParseLiteral(text, out object? literal) ? literal : ResolveField(row, NormalizeField(text, dataSourceName), context, dataSourceName);
+    }
+
+    /// <summary>显式参数从本次参数包读取，不能命中同名业务列。物理列可使用 Fields 前缀。</summary>
+    private static bool TryReadParameter(string text, ReportExecutionContext context, out object? value)
+    {
+        value = null;
+        var path = text.Trim();
+        if (!path.StartsWith("[Parameters.", StringComparison.OrdinalIgnoreCase) || !path.EndsWith(']')) return false;
+        var key = path["[Parameters.".Length..^1];
+        if (!context.Parameters.TryGet(key, out value))
+            throw new ReportLayoutException($"筛选参数 {key} 未提供。");
+        return true;
     }
 
     /// <summary>运行及引用发现共用标量判定，裸条件与比较操作数的规则有意不同。</summary>

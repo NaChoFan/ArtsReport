@@ -1,0 +1,52 @@
+@using Microsoft.AspNetCore.Components.Forms
+@using ArtsReport.Serialization
+@using ArtsReport.Data
+@using ArtsReport.Core
+@inject DesignerState State
+
+<label>授权本次预览使用的文件<InputFile accept=".frx,.xml,.json" OnChange="SelectAsync" /></label>
+<small>为指向“@Target”的链接选择明细模板。默认沿用主表记录，明细另有数据表时可单独选择数据。重新打开后需再次选择。</small>
+@if (State.HasDetailTemplate(Target))
+{
+    <label>明细预览数据（可选）<InputFile accept=".json" OnChange="SelectDataAsync" /></label>
+}
+@if (_status is not null) { <small role="status">@_status</small> }
+
+@code {
+    /// <summary>获取或设置明细目标的逻辑名称，不能根据该值访问本地文件。</summary>
+    [Parameter, EditorRequired] public string Target { get; set; } = "";
+
+    private string? _status;
+
+    /// <summary>明细数据仅在本次预览会话生效，不向主表字典写入数据源。</summary>
+    /// <param name="args">用户明确选择的 JSON 记录。</param>
+    /// <returns>完成数据预检并刷新提示的任务。</returns>
+    private async Task SelectDataAsync(InputFileChangeEventArgs args)
+    {
+        try
+        {
+            await using var input = args.File.OpenReadStream(1024 * 1024);
+            await State.RegisterDetailDataAsync(Target, input);
+            _status = $"已登记明细记录 {args.File.Name}。";
+        }
+        catch (Exception error) when (error is IOException or ReportDataSourceException or InvalidOperationException)
+        {
+            _status = $"明细记录无法载入，{error.Message}";
+        }
+    }
+
+    /// <summary>将用户选择的明细文件绑定到当前目标，切换格式不必修改原有链接。</summary>
+    private async Task SelectAsync(InputFileChangeEventArgs args)
+    {
+        try
+        {
+            await using var stream = args.File.OpenReadStream(8 * 1024 * 1024);
+            await State.RegisterMatrixDetailFileAsync(args.File.Name, stream, Target);
+            _status = $"已登记 {args.File.Name}。";
+        }
+        catch (Exception error) when (error is IOException or ReportTemplateSerializationException or NotSupportedException or ArgumentException)
+        {
+            _status = $"明细文件无法载入，{error.Message}";
+        }
+    }
+}

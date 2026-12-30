@@ -45,7 +45,8 @@ public static class RichTextVisualLineBuilder
                 throw new ReportLayoutException("富文本候选行度量必须包含非负有限宽度和正有限高度。");
             metrics.Add((start, length), value); return value;
         }
-        var ranges = MeasuredTextLineBreaker.WrapLineRanges(text, width, (start, length) => Measure(start, length).Width);
+        var ranges = MeasuredTextLineBreaker.WrapLineRanges(text, width, (start, length) => Measure(start, length).Width,
+            keepWords: runs.Any(run => run.ParagraphAlignment is not null));
         return ranges.Select(range =>
         {
             var (start, length) = range.GetOffsetAndLength(text.Length); var size = Measure(start, length);

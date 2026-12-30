@@ -3,7 +3,7 @@ using System.Globalization;
 namespace ArtsReport.Layout;
 
 /// <summary>集中比较数据带和交叉表排序值；数据带保留数字文本转换，维度排序保留原始类型。</summary>
-internal sealed class ReportValueComparer(bool typedDimensions = false) : IComparer<object?>
+internal sealed class ReportValueComparer(bool typedDimensions = false, Comparison<string>? textComparison = null) : IComparer<object?>
 {
     /// <summary>数据带既有比较策略，数字文本按数字比较。</summary>
     public static ReportValueComparer Instance { get; } = new();
@@ -34,6 +34,7 @@ internal sealed class ReportValueComparer(bool typedDimensions = false) : ICompa
         else if (TryDecimal(x, out decimal left) && TryDecimal(y, out decimal right)) return left.CompareTo(right);
         if (x is DateTime leftDate && y is DateTime rightDate) return leftDate.CompareTo(rightDate);
         if (x is bool leftBool && y is bool rightBool) return leftBool.CompareTo(rightBool);
+        if (textComparison is not null && x is string a && y is string b) return textComparison(a, b);
         return (typedDimensions ? StringComparer.CurrentCulture : StringComparer.CurrentCultureIgnoreCase)
             .Compare(Convert.ToString(x, CultureInfo.CurrentCulture), Convert.ToString(y, CultureInfo.CurrentCulture));
     }

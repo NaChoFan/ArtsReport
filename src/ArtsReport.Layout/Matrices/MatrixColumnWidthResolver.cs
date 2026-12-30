@@ -29,7 +29,7 @@ internal static class MatrixColumnWidthResolver
     }
 
     /// <summary>逐列限制只在手工尺寸路径生效；零最大值表示不限，不把非法上下限静默交换。</summary>
-    private static double Resolve(MatrixColumnSize? size, double fallback, double minimum)
+    internal static double Resolve(MatrixColumnSize? size, double fallback, double minimum)
     {
         size ??= new();
         if (new[] { size.Width, size.MinWidth, size.MaxWidth }.Any(value => !double.IsFinite(value) || value < 0))

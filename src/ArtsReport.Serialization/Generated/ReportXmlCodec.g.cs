@@ -6,7 +6,7 @@ namespace ArtsReport.Serialization;
 /// <summary>固定模型的静态XML读写表，运行时不反射业务或模型成员。</summary>
 internal static class ReportXmlCodec
 {
-    internal const string SchemaFingerprint = "8F073C4E3635C9EA82CD1BD856CF061B7CFBF6E1D22CF3B76E289DDEF99D2BBF";
+    internal const string SchemaFingerprint = "A4161EE6A5FE06B689350B30AB98AF3D1AF298B13E742B4B7A42625BA6490DA7";
     private static string W_BarcodeKind(global::ArtsReport.Core.BarcodeKind value) => value switch {
         global::ArtsReport.Core.BarcodeKind.Code128 => "Code128",
         global::ArtsReport.Core.BarcodeKind.Code39 => "Code39",
@@ -34,6 +34,19 @@ internal static class ReportXmlCodec
         global::ArtsReport.Core.BarcodeKind.Gs1DataBarStackedOmnidirectional => "Gs1DataBarStackedOmnidirectional",
         global::ArtsReport.Core.BarcodeKind.Gs1DataBarLimited => "Gs1DataBarLimited",
         global::ArtsReport.Core.BarcodeKind.Gs1DataBarTruncated => "Gs1DataBarTruncated",
+        global::ArtsReport.Core.BarcodeKind.Industrial2Of5 => "Industrial2Of5",
+        global::ArtsReport.Core.BarcodeKind.Matrix2Of5 => "Matrix2Of5",
+        global::ArtsReport.Core.BarcodeKind.DeutscheIdentcode => "DeutscheIdentcode",
+        global::ArtsReport.Core.BarcodeKind.DeutscheLeitcode => "DeutscheLeitcode",
+        global::ArtsReport.Core.BarcodeKind.Msi => "Msi",
+        global::ArtsReport.Core.BarcodeKind.Plessey => "Plessey",
+        global::ArtsReport.Core.BarcodeKind.PostNet => "PostNet",
+        global::ArtsReport.Core.BarcodeKind.UspsIntelligentMail => "UspsIntelligentMail",
+        global::ArtsReport.Core.BarcodeKind.JapanPost => "JapanPost",
+        global::ArtsReport.Core.BarcodeKind.MaxiCode => "MaxiCode",
+        global::ArtsReport.Core.BarcodeKind.Aztec => "Aztec",
+        global::ArtsReport.Core.BarcodeKind.Code39Extended => "Code39Extended",
+        global::ArtsReport.Core.BarcodeKind.Code93Extended => "Code93Extended",
         _ => throw new System.InvalidOperationException("XML枚举值无效。") };
     private static global::ArtsReport.Core.BarcodeKind R_BarcodeKind(XElement e) => e.Value.Trim() switch {
         "Code128" => global::ArtsReport.Core.BarcodeKind.Code128,
@@ -62,6 +75,19 @@ internal static class ReportXmlCodec
         "Gs1DataBarStackedOmnidirectional" => global::ArtsReport.Core.BarcodeKind.Gs1DataBarStackedOmnidirectional,
         "Gs1DataBarLimited" => global::ArtsReport.Core.BarcodeKind.Gs1DataBarLimited,
         "Gs1DataBarTruncated" => global::ArtsReport.Core.BarcodeKind.Gs1DataBarTruncated,
+        "Industrial2Of5" => global::ArtsReport.Core.BarcodeKind.Industrial2Of5,
+        "Matrix2Of5" => global::ArtsReport.Core.BarcodeKind.Matrix2Of5,
+        "DeutscheIdentcode" => global::ArtsReport.Core.BarcodeKind.DeutscheIdentcode,
+        "DeutscheLeitcode" => global::ArtsReport.Core.BarcodeKind.DeutscheLeitcode,
+        "Msi" => global::ArtsReport.Core.BarcodeKind.Msi,
+        "Plessey" => global::ArtsReport.Core.BarcodeKind.Plessey,
+        "PostNet" => global::ArtsReport.Core.BarcodeKind.PostNet,
+        "UspsIntelligentMail" => global::ArtsReport.Core.BarcodeKind.UspsIntelligentMail,
+        "JapanPost" => global::ArtsReport.Core.BarcodeKind.JapanPost,
+        "MaxiCode" => global::ArtsReport.Core.BarcodeKind.MaxiCode,
+        "Aztec" => global::ArtsReport.Core.BarcodeKind.Aztec,
+        "Code39Extended" => global::ArtsReport.Core.BarcodeKind.Code39Extended,
+        "Code93Extended" => global::ArtsReport.Core.BarcodeKind.Code93Extended,
         _ => throw new System.InvalidOperationException("XML枚举文本无效。") };
     internal static XElement W_BarcodeObject(global::ArtsReport.Core.BarcodeObject value, string name, System.Collections.Generic.HashSet<object> ancestors = null)
     {
@@ -71,6 +97,8 @@ internal static class ReportXmlCodec
         if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
         try {
         var e = new XElement(name);
+        if (value.TextureFill is not null) e.Add(W_ReportTextureFill(value.TextureFill, "TextureFill", ancestors));
+        if (value.TextTextureFill is not null) e.Add(W_ReportTextureFill(value.TextTextureFill, "TextTextureFill", ancestors));
         if (value.Id is not null) e.Add(XmlCodecPrimitives.StringElement("Id", value.Id));
         if (value.Name is not null) e.Add(XmlCodecPrimitives.StringElement("Name", value.Name));
         e.Add(new XElement("Left", XmlCodecPrimitives.Format(value.Left)));
@@ -78,6 +106,7 @@ internal static class ReportXmlCodec
         e.Add(new XElement("Width", XmlCodecPrimitives.Format(value.Width)));
         e.Add(new XElement("Height", XmlCodecPrimitives.Format(value.Height)));
         e.Add(new XElement("IsVisible", XmlCodecPrimitives.Format(value.IsVisible)));
+        e.Add(new XElement("RepeatedBandOnly", XmlCodecPrimitives.Format(value.RepeatedBandOnly)));
         if (value.VisibleExpression is not null) e.Add(XmlCodecPrimitives.StringElement("VisibleExpression", value.VisibleExpression));
         e.Add(new XElement("IsLocked", XmlCodecPrimitives.Format(value.IsLocked)));
         e.Add(new XElement("CanGrow", XmlCodecPrimitives.Format(value.CanGrow)));
@@ -92,6 +121,7 @@ internal static class ReportXmlCodec
         e.Add((value.FontSize.HasValue ? new XElement("FontSize", XmlCodecPrimitives.Format(value.FontSize.Value)) : XmlCodecPrimitives.Nil("FontSize")));
         if (value.Foreground is not null) e.Add(XmlCodecPrimitives.StringElement("Foreground", value.Foreground));
         if (value.Background is not null) e.Add(XmlCodecPrimitives.StringElement("Background", value.Background));
+        e.Add(new XElement("GlassBlend", XmlCodecPrimitives.Format(value.GlassBlend)));
         e.Add((value.Bold.HasValue ? new XElement("Bold", XmlCodecPrimitives.Format(value.Bold.Value)) : XmlCodecPrimitives.Nil("Bold")));
         e.Add((value.Italic.HasValue ? new XElement("Italic", XmlCodecPrimitives.Format(value.Italic.Value)) : XmlCodecPrimitives.Nil("Italic")));
         e.Add(new XElement("BorderLines", W_ReportBorderLines(value.BorderLines)));
@@ -110,6 +140,9 @@ internal static class ReportXmlCodec
         if (value.PrintableExpression is not null) e.Add(XmlCodecPrimitives.StringElement("PrintableExpression", value.PrintableExpression));
         e.Add(new XElement("Exportable", XmlCodecPrimitives.Format(value.Exportable)));
         if (value.ExportableExpression is not null) e.Add(XmlCodecPrimitives.StringElement("ExportableExpression", value.ExportableExpression));
+        e.Add(new XElement("Angle", XmlCodecPrimitives.Format(value.Angle)));
+        e.Add(new XElement("RecalculateCheckDigit", XmlCodecPrimitives.Format(value.RecalculateCheckDigit)));
+        e.Add(new XElement("ExtendedPharmacode", XmlCodecPrimitives.Format(value.ExtendedPharmacode)));
         if (value.Value is not null) e.Add(XmlCodecPrimitives.StringElement("Value", value.Value));
         if (value.Expression is not null) e.Add(XmlCodecPrimitives.StringElement("Expression", value.Expression));
         e.Add(new XElement("Kind", W_BarcodeKind(value.Kind)));
@@ -133,6 +166,16 @@ internal static class ReportXmlCodec
         string xsiType = XmlCodecPrimitives.TypeName(e);
         if (xsiType.Length != 0 && xsiType != "BarcodeObject") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
         var value = new global::ArtsReport.Core.BarcodeObject();
+        if (e.Element("TextureFill") is { } p_TextureFill) {
+            try {
+            value.TextureFill = R_ReportTextureFill(p_TextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextureFill, "TextureFill", error); }
+        }
+        if (e.Element("TextTextureFill") is { } p_TextTextureFill) {
+            try {
+            value.TextTextureFill = R_ReportTextureFill(p_TextTextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextTextureFill, "TextTextureFill", error); }
+        }
         if (e.Element("Id") is { } p_Id) {
             try {
             value.Id = p_Id.Value;
@@ -167,6 +210,11 @@ internal static class ReportXmlCodec
             try {
             value.IsVisible = XmlCodecPrimitives.ReadBoolean(p_IsVisible.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_IsVisible, "IsVisible", error); }
+        }
+        if (e.Element("RepeatedBandOnly") is { } p_RepeatedBandOnly) {
+            try {
+            value.RepeatedBandOnly = XmlCodecPrimitives.ReadBoolean(p_RepeatedBandOnly.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RepeatedBandOnly, "RepeatedBandOnly", error); }
         }
         if (e.Element("VisibleExpression") is { } p_VisibleExpression) {
             try {
@@ -237,6 +285,11 @@ internal static class ReportXmlCodec
             try {
             value.Background = p_Background.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Background, "Background", error); }
+        }
+        if (e.Element("GlassBlend") is { } p_GlassBlend) {
+            try {
+            value.GlassBlend = XmlCodecPrimitives.ReadDouble(p_GlassBlend.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_GlassBlend, "GlassBlend", error); }
         }
         if (e.Element("Bold") is { } p_Bold) {
             try {
@@ -315,6 +368,21 @@ internal static class ReportXmlCodec
             try {
             value.ExportableExpression = p_ExportableExpression.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_ExportableExpression, "ExportableExpression", error); }
+        }
+        if (e.Element("Angle") is { } p_Angle) {
+            try {
+            value.Angle = XmlCodecPrimitives.ReadInt32(p_Angle.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Angle, "Angle", error); }
+        }
+        if (e.Element("RecalculateCheckDigit") is { } p_RecalculateCheckDigit) {
+            try {
+            value.RecalculateCheckDigit = XmlCodecPrimitives.ReadBoolean(p_RecalculateCheckDigit.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RecalculateCheckDigit, "RecalculateCheckDigit", error); }
+        }
+        if (e.Element("ExtendedPharmacode") is { } p_ExtendedPharmacode) {
+            try {
+            value.ExtendedPharmacode = XmlCodecPrimitives.ReadBoolean(p_ExtendedPharmacode.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_ExtendedPharmacode, "ExtendedPharmacode", error); }
         }
         if (e.Element("Value") is { } p_Value) {
             try {
@@ -396,6 +464,8 @@ internal static class ReportXmlCodec
         if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
         try {
         var e = new XElement(name);
+        if (value.TextureFill is not null) e.Add(W_ReportTextureFill(value.TextureFill, "TextureFill", ancestors));
+        if (value.TextTextureFill is not null) e.Add(W_ReportTextureFill(value.TextTextureFill, "TextTextureFill", ancestors));
         if (value.Id is not null) e.Add(XmlCodecPrimitives.StringElement("Id", value.Id));
         if (value.Name is not null) e.Add(XmlCodecPrimitives.StringElement("Name", value.Name));
         e.Add(new XElement("Left", XmlCodecPrimitives.Format(value.Left)));
@@ -403,6 +473,7 @@ internal static class ReportXmlCodec
         e.Add(new XElement("Width", XmlCodecPrimitives.Format(value.Width)));
         e.Add(new XElement("Height", XmlCodecPrimitives.Format(value.Height)));
         e.Add(new XElement("IsVisible", XmlCodecPrimitives.Format(value.IsVisible)));
+        e.Add(new XElement("RepeatedBandOnly", XmlCodecPrimitives.Format(value.RepeatedBandOnly)));
         if (value.VisibleExpression is not null) e.Add(XmlCodecPrimitives.StringElement("VisibleExpression", value.VisibleExpression));
         e.Add(new XElement("IsLocked", XmlCodecPrimitives.Format(value.IsLocked)));
         e.Add(new XElement("CanGrow", XmlCodecPrimitives.Format(value.CanGrow)));
@@ -417,6 +488,7 @@ internal static class ReportXmlCodec
         e.Add((value.FontSize.HasValue ? new XElement("FontSize", XmlCodecPrimitives.Format(value.FontSize.Value)) : XmlCodecPrimitives.Nil("FontSize")));
         if (value.Foreground is not null) e.Add(XmlCodecPrimitives.StringElement("Foreground", value.Foreground));
         if (value.Background is not null) e.Add(XmlCodecPrimitives.StringElement("Background", value.Background));
+        e.Add(new XElement("GlassBlend", XmlCodecPrimitives.Format(value.GlassBlend)));
         e.Add((value.Bold.HasValue ? new XElement("Bold", XmlCodecPrimitives.Format(value.Bold.Value)) : XmlCodecPrimitives.Nil("Bold")));
         e.Add((value.Italic.HasValue ? new XElement("Italic", XmlCodecPrimitives.Format(value.Italic.Value)) : XmlCodecPrimitives.Nil("Italic")));
         e.Add(new XElement("BorderLines", W_ReportBorderLines(value.BorderLines)));
@@ -436,6 +508,9 @@ internal static class ReportXmlCodec
         e.Add(new XElement("Exportable", XmlCodecPrimitives.Format(value.Exportable)));
         if (value.ExportableExpression is not null) e.Add(XmlCodecPrimitives.StringElement("ExportableExpression", value.ExportableExpression));
         if (value.Text is not null) e.Add(XmlCodecPrimitives.StringElement("Text", value.Text));
+        e.Add(new XElement("HtmlTags", XmlCodecPrimitives.Format(value.HtmlTags)));
+        e.Add(new XElement("Editable", XmlCodecPrimitives.Format(value.Editable)));
+        e.Add(new XElement("RowStepX", XmlCodecPrimitives.Format(value.RowStepX)));
         if (value.Expression is not null) e.Add(XmlCodecPrimitives.StringElement("Expression", value.Expression));
         if (value.FormatString is not null) e.Add(XmlCodecPrimitives.StringElement("FormatString", value.FormatString));
         if (value.NumberFormat is not null) e.Add(W_ReportNumberFormat(value.NumberFormat, "NumberFormat", ancestors));
@@ -462,6 +537,7 @@ internal static class ReportXmlCodec
         e.Add(new XElement("LineHeight", XmlCodecPrimitives.Format(value.LineHeight)));
         e.Add(new XElement("FixedLineHeight", XmlCodecPrimitives.Format(value.FixedLineHeight)));
         e.Add(new XElement("Duplicates", W_TextDuplicateMode(value.Duplicates)));
+        e.Add(new XElement("CellBorderStyle", W_ReportBorderStyle(value.CellBorderStyle)));
         e.Add(new XElement("CellWidth", XmlCodecPrimitives.Format(value.CellWidth)));
         e.Add(new XElement("CellHeight", XmlCodecPrimitives.Format(value.CellHeight)));
         e.Add(new XElement("HorizontalSpacing", XmlCodecPrimitives.Format(value.HorizontalSpacing)));
@@ -475,6 +551,16 @@ internal static class ReportXmlCodec
         string xsiType = XmlCodecPrimitives.TypeName(e);
         if (xsiType.Length != 0 && xsiType != "CellularTextObject") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
         var value = new global::ArtsReport.Core.CellularTextObject();
+        if (e.Element("TextureFill") is { } p_TextureFill) {
+            try {
+            value.TextureFill = R_ReportTextureFill(p_TextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextureFill, "TextureFill", error); }
+        }
+        if (e.Element("TextTextureFill") is { } p_TextTextureFill) {
+            try {
+            value.TextTextureFill = R_ReportTextureFill(p_TextTextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextTextureFill, "TextTextureFill", error); }
+        }
         if (e.Element("Id") is { } p_Id) {
             try {
             value.Id = p_Id.Value;
@@ -509,6 +595,11 @@ internal static class ReportXmlCodec
             try {
             value.IsVisible = XmlCodecPrimitives.ReadBoolean(p_IsVisible.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_IsVisible, "IsVisible", error); }
+        }
+        if (e.Element("RepeatedBandOnly") is { } p_RepeatedBandOnly) {
+            try {
+            value.RepeatedBandOnly = XmlCodecPrimitives.ReadBoolean(p_RepeatedBandOnly.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RepeatedBandOnly, "RepeatedBandOnly", error); }
         }
         if (e.Element("VisibleExpression") is { } p_VisibleExpression) {
             try {
@@ -579,6 +670,11 @@ internal static class ReportXmlCodec
             try {
             value.Background = p_Background.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Background, "Background", error); }
+        }
+        if (e.Element("GlassBlend") is { } p_GlassBlend) {
+            try {
+            value.GlassBlend = XmlCodecPrimitives.ReadDouble(p_GlassBlend.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_GlassBlend, "GlassBlend", error); }
         }
         if (e.Element("Bold") is { } p_Bold) {
             try {
@@ -662,6 +758,21 @@ internal static class ReportXmlCodec
             try {
             value.Text = p_Text.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Text, "Text", error); }
+        }
+        if (e.Element("HtmlTags") is { } p_HtmlTags) {
+            try {
+            value.HtmlTags = XmlCodecPrimitives.ReadBoolean(p_HtmlTags.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_HtmlTags, "HtmlTags", error); }
+        }
+        if (e.Element("Editable") is { } p_Editable) {
+            try {
+            value.Editable = XmlCodecPrimitives.ReadBoolean(p_Editable.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Editable, "Editable", error); }
+        }
+        if (e.Element("RowStepX") is { } p_RowStepX) {
+            try {
+            value.RowStepX = XmlCodecPrimitives.ReadDouble(p_RowStepX.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RowStepX, "RowStepX", error); }
         }
         if (e.Element("Expression") is { } p_Expression) {
             try {
@@ -787,6 +898,11 @@ internal static class ReportXmlCodec
             value.Duplicates = R_TextDuplicateMode(p_Duplicates);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Duplicates, "Duplicates", error); }
         }
+        if (e.Element("CellBorderStyle") is { } p_CellBorderStyle) {
+            try {
+            value.CellBorderStyle = R_ReportBorderStyle(p_CellBorderStyle);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_CellBorderStyle, "CellBorderStyle", error); }
+        }
         if (e.Element("CellWidth") is { } p_CellWidth) {
             try {
             value.CellWidth = XmlCodecPrimitives.ReadDouble(p_CellWidth.Value);
@@ -851,6 +967,8 @@ internal static class ReportXmlCodec
         if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
         try {
         var e = new XElement(name);
+        if (value.TextureFill is not null) e.Add(W_ReportTextureFill(value.TextureFill, "TextureFill", ancestors));
+        if (value.TextTextureFill is not null) e.Add(W_ReportTextureFill(value.TextTextureFill, "TextTextureFill", ancestors));
         if (value.Id is not null) e.Add(XmlCodecPrimitives.StringElement("Id", value.Id));
         if (value.Name is not null) e.Add(XmlCodecPrimitives.StringElement("Name", value.Name));
         e.Add(new XElement("Left", XmlCodecPrimitives.Format(value.Left)));
@@ -858,6 +976,7 @@ internal static class ReportXmlCodec
         e.Add(new XElement("Width", XmlCodecPrimitives.Format(value.Width)));
         e.Add(new XElement("Height", XmlCodecPrimitives.Format(value.Height)));
         e.Add(new XElement("IsVisible", XmlCodecPrimitives.Format(value.IsVisible)));
+        e.Add(new XElement("RepeatedBandOnly", XmlCodecPrimitives.Format(value.RepeatedBandOnly)));
         if (value.VisibleExpression is not null) e.Add(XmlCodecPrimitives.StringElement("VisibleExpression", value.VisibleExpression));
         e.Add(new XElement("IsLocked", XmlCodecPrimitives.Format(value.IsLocked)));
         e.Add(new XElement("CanGrow", XmlCodecPrimitives.Format(value.CanGrow)));
@@ -872,6 +991,7 @@ internal static class ReportXmlCodec
         e.Add((value.FontSize.HasValue ? new XElement("FontSize", XmlCodecPrimitives.Format(value.FontSize.Value)) : XmlCodecPrimitives.Nil("FontSize")));
         if (value.Foreground is not null) e.Add(XmlCodecPrimitives.StringElement("Foreground", value.Foreground));
         if (value.Background is not null) e.Add(XmlCodecPrimitives.StringElement("Background", value.Background));
+        e.Add(new XElement("GlassBlend", XmlCodecPrimitives.Format(value.GlassBlend)));
         e.Add((value.Bold.HasValue ? new XElement("Bold", XmlCodecPrimitives.Format(value.Bold.Value)) : XmlCodecPrimitives.Nil("Bold")));
         e.Add((value.Italic.HasValue ? new XElement("Italic", XmlCodecPrimitives.Format(value.Italic.Value)) : XmlCodecPrimitives.Nil("Italic")));
         e.Add(new XElement("BorderLines", W_ReportBorderLines(value.BorderLines)));
@@ -893,6 +1013,7 @@ internal static class ReportXmlCodec
         if (value.Title is not null) e.Add(XmlCodecPrimitives.StringElement("Title", value.Title));
         e.Add(new XElement("Kind", W_ChartKind(value.Kind)));
         if (value.DataSourceName is not null) e.Add(XmlCodecPrimitives.StringElement("DataSourceName", value.DataSourceName));
+        if (value.FilterExpression is not null) e.Add(XmlCodecPrimitives.StringElement("FilterExpression", value.FilterExpression));
         if (value.CategoryExpression is not null) e.Add(XmlCodecPrimitives.StringElement("CategoryExpression", value.CategoryExpression));
         if (value.ValueExpression is not null) e.Add(XmlCodecPrimitives.StringElement("ValueExpression", value.ValueExpression));
         if (value.Series is not null) { var a = new XElement("Series"); foreach (var item in value.Series) {
@@ -918,6 +1039,16 @@ internal static class ReportXmlCodec
         string xsiType = XmlCodecPrimitives.TypeName(e);
         if (xsiType.Length != 0 && xsiType != "ChartObject") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
         var value = new global::ArtsReport.Core.ChartObject();
+        if (e.Element("TextureFill") is { } p_TextureFill) {
+            try {
+            value.TextureFill = R_ReportTextureFill(p_TextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextureFill, "TextureFill", error); }
+        }
+        if (e.Element("TextTextureFill") is { } p_TextTextureFill) {
+            try {
+            value.TextTextureFill = R_ReportTextureFill(p_TextTextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextTextureFill, "TextTextureFill", error); }
+        }
         if (e.Element("Id") is { } p_Id) {
             try {
             value.Id = p_Id.Value;
@@ -952,6 +1083,11 @@ internal static class ReportXmlCodec
             try {
             value.IsVisible = XmlCodecPrimitives.ReadBoolean(p_IsVisible.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_IsVisible, "IsVisible", error); }
+        }
+        if (e.Element("RepeatedBandOnly") is { } p_RepeatedBandOnly) {
+            try {
+            value.RepeatedBandOnly = XmlCodecPrimitives.ReadBoolean(p_RepeatedBandOnly.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RepeatedBandOnly, "RepeatedBandOnly", error); }
         }
         if (e.Element("VisibleExpression") is { } p_VisibleExpression) {
             try {
@@ -1022,6 +1158,11 @@ internal static class ReportXmlCodec
             try {
             value.Background = p_Background.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Background, "Background", error); }
+        }
+        if (e.Element("GlassBlend") is { } p_GlassBlend) {
+            try {
+            value.GlassBlend = XmlCodecPrimitives.ReadDouble(p_GlassBlend.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_GlassBlend, "GlassBlend", error); }
         }
         if (e.Element("Bold") is { } p_Bold) {
             try {
@@ -1115,6 +1256,11 @@ internal static class ReportXmlCodec
             try {
             value.DataSourceName = p_DataSourceName.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_DataSourceName, "DataSourceName", error); }
+        }
+        if (e.Element("FilterExpression") is { } p_FilterExpression) {
+            try {
+            value.FilterExpression = p_FilterExpression.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_FilterExpression, "FilterExpression", error); }
         }
         if (e.Element("CategoryExpression") is { } p_CategoryExpression) {
             try {
@@ -1318,6 +1464,8 @@ internal static class ReportXmlCodec
         if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
         try {
         var e = new XElement(name);
+        if (value.TextureFill is not null) e.Add(W_ReportTextureFill(value.TextureFill, "TextureFill", ancestors));
+        if (value.TextTextureFill is not null) e.Add(W_ReportTextureFill(value.TextTextureFill, "TextTextureFill", ancestors));
         if (value.Id is not null) e.Add(XmlCodecPrimitives.StringElement("Id", value.Id));
         if (value.Name is not null) e.Add(XmlCodecPrimitives.StringElement("Name", value.Name));
         e.Add(new XElement("Left", XmlCodecPrimitives.Format(value.Left)));
@@ -1325,6 +1473,7 @@ internal static class ReportXmlCodec
         e.Add(new XElement("Width", XmlCodecPrimitives.Format(value.Width)));
         e.Add(new XElement("Height", XmlCodecPrimitives.Format(value.Height)));
         e.Add(new XElement("IsVisible", XmlCodecPrimitives.Format(value.IsVisible)));
+        e.Add(new XElement("RepeatedBandOnly", XmlCodecPrimitives.Format(value.RepeatedBandOnly)));
         if (value.VisibleExpression is not null) e.Add(XmlCodecPrimitives.StringElement("VisibleExpression", value.VisibleExpression));
         e.Add(new XElement("IsLocked", XmlCodecPrimitives.Format(value.IsLocked)));
         e.Add(new XElement("CanGrow", XmlCodecPrimitives.Format(value.CanGrow)));
@@ -1339,6 +1488,7 @@ internal static class ReportXmlCodec
         e.Add((value.FontSize.HasValue ? new XElement("FontSize", XmlCodecPrimitives.Format(value.FontSize.Value)) : XmlCodecPrimitives.Nil("FontSize")));
         if (value.Foreground is not null) e.Add(XmlCodecPrimitives.StringElement("Foreground", value.Foreground));
         if (value.Background is not null) e.Add(XmlCodecPrimitives.StringElement("Background", value.Background));
+        e.Add(new XElement("GlassBlend", XmlCodecPrimitives.Format(value.GlassBlend)));
         e.Add((value.Bold.HasValue ? new XElement("Bold", XmlCodecPrimitives.Format(value.Bold.Value)) : XmlCodecPrimitives.Nil("Bold")));
         e.Add((value.Italic.HasValue ? new XElement("Italic", XmlCodecPrimitives.Format(value.Italic.Value)) : XmlCodecPrimitives.Nil("Italic")));
         e.Add(new XElement("BorderLines", W_ReportBorderLines(value.BorderLines)));
@@ -1366,6 +1516,8 @@ internal static class ReportXmlCodec
         e.Add(new XElement("CheckWidthRatio", XmlCodecPrimitives.Format(value.CheckWidthRatio)));
         e.Add(new XElement("HideIfUnchecked", XmlCodecPrimitives.Format(value.HideIfUnchecked)));
         e.Add(new XElement("Editable", XmlCodecPrimitives.Format(value.Editable)));
+        if (value.DetailBandName is not null) e.Add(XmlCodecPrimitives.StringElement("DetailBandName", value.DetailBandName));
+        if (value.DetailKeyField is not null) e.Add(XmlCodecPrimitives.StringElement("DetailKeyField", value.DetailKeyField));
         return e;
         } finally { ancestors.Remove(value); }
     }
@@ -1375,6 +1527,16 @@ internal static class ReportXmlCodec
         string xsiType = XmlCodecPrimitives.TypeName(e);
         if (xsiType.Length != 0 && xsiType != "CheckBoxObject") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
         var value = new global::ArtsReport.Core.CheckBoxObject();
+        if (e.Element("TextureFill") is { } p_TextureFill) {
+            try {
+            value.TextureFill = R_ReportTextureFill(p_TextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextureFill, "TextureFill", error); }
+        }
+        if (e.Element("TextTextureFill") is { } p_TextTextureFill) {
+            try {
+            value.TextTextureFill = R_ReportTextureFill(p_TextTextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextTextureFill, "TextTextureFill", error); }
+        }
         if (e.Element("Id") is { } p_Id) {
             try {
             value.Id = p_Id.Value;
@@ -1409,6 +1571,11 @@ internal static class ReportXmlCodec
             try {
             value.IsVisible = XmlCodecPrimitives.ReadBoolean(p_IsVisible.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_IsVisible, "IsVisible", error); }
+        }
+        if (e.Element("RepeatedBandOnly") is { } p_RepeatedBandOnly) {
+            try {
+            value.RepeatedBandOnly = XmlCodecPrimitives.ReadBoolean(p_RepeatedBandOnly.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RepeatedBandOnly, "RepeatedBandOnly", error); }
         }
         if (e.Element("VisibleExpression") is { } p_VisibleExpression) {
             try {
@@ -1479,6 +1646,11 @@ internal static class ReportXmlCodec
             try {
             value.Background = p_Background.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Background, "Background", error); }
+        }
+        if (e.Element("GlassBlend") is { } p_GlassBlend) {
+            try {
+            value.GlassBlend = XmlCodecPrimitives.ReadDouble(p_GlassBlend.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_GlassBlend, "GlassBlend", error); }
         }
         if (e.Element("Bold") is { } p_Bold) {
             try {
@@ -1603,6 +1775,16 @@ internal static class ReportXmlCodec
             value.Editable = XmlCodecPrimitives.ReadBoolean(p_Editable.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Editable, "Editable", error); }
         }
+        if (e.Element("DetailBandName") is { } p_DetailBandName) {
+            try {
+            value.DetailBandName = p_DetailBandName.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_DetailBandName, "DetailBandName", error); }
+        }
+        if (e.Element("DetailKeyField") is { } p_DetailKeyField) {
+            try {
+            value.DetailKeyField = p_DetailKeyField.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_DetailKeyField, "DetailKeyField", error); }
+        }
         return value;
     }
     private static string W_CheckBoxUncheckedSymbol(global::ArtsReport.Core.CheckBoxUncheckedSymbol value) => value switch {
@@ -1627,6 +1809,8 @@ internal static class ReportXmlCodec
         if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
         try {
         var e = new XElement(name);
+        if (value.TextureFill is not null) e.Add(W_ReportTextureFill(value.TextureFill, "TextureFill", ancestors));
+        if (value.TextTextureFill is not null) e.Add(W_ReportTextureFill(value.TextTextureFill, "TextTextureFill", ancestors));
         if (value.Id is not null) e.Add(XmlCodecPrimitives.StringElement("Id", value.Id));
         if (value.Name is not null) e.Add(XmlCodecPrimitives.StringElement("Name", value.Name));
         e.Add(new XElement("Left", XmlCodecPrimitives.Format(value.Left)));
@@ -1634,6 +1818,7 @@ internal static class ReportXmlCodec
         e.Add(new XElement("Width", XmlCodecPrimitives.Format(value.Width)));
         e.Add(new XElement("Height", XmlCodecPrimitives.Format(value.Height)));
         e.Add(new XElement("IsVisible", XmlCodecPrimitives.Format(value.IsVisible)));
+        e.Add(new XElement("RepeatedBandOnly", XmlCodecPrimitives.Format(value.RepeatedBandOnly)));
         if (value.VisibleExpression is not null) e.Add(XmlCodecPrimitives.StringElement("VisibleExpression", value.VisibleExpression));
         e.Add(new XElement("IsLocked", XmlCodecPrimitives.Format(value.IsLocked)));
         e.Add(new XElement("CanGrow", XmlCodecPrimitives.Format(value.CanGrow)));
@@ -1648,6 +1833,7 @@ internal static class ReportXmlCodec
         e.Add((value.FontSize.HasValue ? new XElement("FontSize", XmlCodecPrimitives.Format(value.FontSize.Value)) : XmlCodecPrimitives.Nil("FontSize")));
         if (value.Foreground is not null) e.Add(XmlCodecPrimitives.StringElement("Foreground", value.Foreground));
         if (value.Background is not null) e.Add(XmlCodecPrimitives.StringElement("Background", value.Background));
+        e.Add(new XElement("GlassBlend", XmlCodecPrimitives.Format(value.GlassBlend)));
         e.Add((value.Bold.HasValue ? new XElement("Bold", XmlCodecPrimitives.Format(value.Bold.Value)) : XmlCodecPrimitives.Nil("Bold")));
         e.Add((value.Italic.HasValue ? new XElement("Italic", XmlCodecPrimitives.Format(value.Italic.Value)) : XmlCodecPrimitives.Nil("Italic")));
         e.Add(new XElement("BorderLines", W_ReportBorderLines(value.BorderLines)));
@@ -1697,6 +1883,16 @@ internal static class ReportXmlCodec
         string xsiType = XmlCodecPrimitives.TypeName(e);
         if (xsiType.Length != 0 && xsiType != "ContainerObject") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
         var value = new global::ArtsReport.Core.ContainerObject();
+        if (e.Element("TextureFill") is { } p_TextureFill) {
+            try {
+            value.TextureFill = R_ReportTextureFill(p_TextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextureFill, "TextureFill", error); }
+        }
+        if (e.Element("TextTextureFill") is { } p_TextTextureFill) {
+            try {
+            value.TextTextureFill = R_ReportTextureFill(p_TextTextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextTextureFill, "TextTextureFill", error); }
+        }
         if (e.Element("Id") is { } p_Id) {
             try {
             value.Id = p_Id.Value;
@@ -1731,6 +1927,11 @@ internal static class ReportXmlCodec
             try {
             value.IsVisible = XmlCodecPrimitives.ReadBoolean(p_IsVisible.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_IsVisible, "IsVisible", error); }
+        }
+        if (e.Element("RepeatedBandOnly") is { } p_RepeatedBandOnly) {
+            try {
+            value.RepeatedBandOnly = XmlCodecPrimitives.ReadBoolean(p_RepeatedBandOnly.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RepeatedBandOnly, "RepeatedBandOnly", error); }
         }
         if (e.Element("VisibleExpression") is { } p_VisibleExpression) {
             try {
@@ -1801,6 +2002,11 @@ internal static class ReportXmlCodec
             try {
             value.Background = p_Background.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Background, "Background", error); }
+        }
+        if (e.Element("GlassBlend") is { } p_GlassBlend) {
+            try {
+            value.GlassBlend = XmlCodecPrimitives.ReadDouble(p_GlassBlend.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_GlassBlend, "GlassBlend", error); }
         }
         if (e.Element("Bold") is { } p_Bold) {
             try {
@@ -1991,6 +2197,8 @@ internal static class ReportXmlCodec
         if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
         try {
         var e = new XElement(name);
+        if (value.TextureFill is not null) e.Add(W_ReportTextureFill(value.TextureFill, "TextureFill", ancestors));
+        if (value.TextTextureFill is not null) e.Add(W_ReportTextureFill(value.TextTextureFill, "TextTextureFill", ancestors));
         if (value.Id is not null) e.Add(XmlCodecPrimitives.StringElement("Id", value.Id));
         if (value.Name is not null) e.Add(XmlCodecPrimitives.StringElement("Name", value.Name));
         e.Add(new XElement("Left", XmlCodecPrimitives.Format(value.Left)));
@@ -1998,6 +2206,7 @@ internal static class ReportXmlCodec
         e.Add(new XElement("Width", XmlCodecPrimitives.Format(value.Width)));
         e.Add(new XElement("Height", XmlCodecPrimitives.Format(value.Height)));
         e.Add(new XElement("IsVisible", XmlCodecPrimitives.Format(value.IsVisible)));
+        e.Add(new XElement("RepeatedBandOnly", XmlCodecPrimitives.Format(value.RepeatedBandOnly)));
         if (value.VisibleExpression is not null) e.Add(XmlCodecPrimitives.StringElement("VisibleExpression", value.VisibleExpression));
         e.Add(new XElement("IsLocked", XmlCodecPrimitives.Format(value.IsLocked)));
         e.Add(new XElement("CanGrow", XmlCodecPrimitives.Format(value.CanGrow)));
@@ -2012,6 +2221,7 @@ internal static class ReportXmlCodec
         e.Add((value.FontSize.HasValue ? new XElement("FontSize", XmlCodecPrimitives.Format(value.FontSize.Value)) : XmlCodecPrimitives.Nil("FontSize")));
         if (value.Foreground is not null) e.Add(XmlCodecPrimitives.StringElement("Foreground", value.Foreground));
         if (value.Background is not null) e.Add(XmlCodecPrimitives.StringElement("Background", value.Background));
+        e.Add(new XElement("GlassBlend", XmlCodecPrimitives.Format(value.GlassBlend)));
         e.Add((value.Bold.HasValue ? new XElement("Bold", XmlCodecPrimitives.Format(value.Bold.Value)) : XmlCodecPrimitives.Nil("Bold")));
         e.Add((value.Italic.HasValue ? new XElement("Italic", XmlCodecPrimitives.Format(value.Italic.Value)) : XmlCodecPrimitives.Nil("Italic")));
         e.Add(new XElement("BorderLines", W_ReportBorderLines(value.BorderLines)));
@@ -2039,6 +2249,16 @@ internal static class ReportXmlCodec
         string xsiType = XmlCodecPrimitives.TypeName(e);
         if (xsiType.Length != 0 && xsiType != "DigitalSignatureObject") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
         var value = new global::ArtsReport.Core.DigitalSignatureObject();
+        if (e.Element("TextureFill") is { } p_TextureFill) {
+            try {
+            value.TextureFill = R_ReportTextureFill(p_TextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextureFill, "TextureFill", error); }
+        }
+        if (e.Element("TextTextureFill") is { } p_TextTextureFill) {
+            try {
+            value.TextTextureFill = R_ReportTextureFill(p_TextTextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextTextureFill, "TextTextureFill", error); }
+        }
         if (e.Element("Id") is { } p_Id) {
             try {
             value.Id = p_Id.Value;
@@ -2073,6 +2293,11 @@ internal static class ReportXmlCodec
             try {
             value.IsVisible = XmlCodecPrimitives.ReadBoolean(p_IsVisible.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_IsVisible, "IsVisible", error); }
+        }
+        if (e.Element("RepeatedBandOnly") is { } p_RepeatedBandOnly) {
+            try {
+            value.RepeatedBandOnly = XmlCodecPrimitives.ReadBoolean(p_RepeatedBandOnly.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RepeatedBandOnly, "RepeatedBandOnly", error); }
         }
         if (e.Element("VisibleExpression") is { } p_VisibleExpression) {
             try {
@@ -2143,6 +2368,11 @@ internal static class ReportXmlCodec
             try {
             value.Background = p_Background.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Background, "Background", error); }
+        }
+        if (e.Element("GlassBlend") is { } p_GlassBlend) {
+            try {
+            value.GlassBlend = XmlCodecPrimitives.ReadDouble(p_GlassBlend.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_GlassBlend, "GlassBlend", error); }
         }
         if (e.Element("Bold") is { } p_Bold) {
             try {
@@ -2228,11 +2458,13 @@ internal static class ReportXmlCodec
         global::ArtsReport.Core.GaugeKind.Radial => "Radial",
         global::ArtsReport.Core.GaugeKind.Linear => "Linear",
         global::ArtsReport.Core.GaugeKind.Simple => "Simple",
+        global::ArtsReport.Core.GaugeKind.Progress => "Progress",
         _ => throw new System.InvalidOperationException("XML枚举值无效。") };
     private static global::ArtsReport.Core.GaugeKind R_GaugeKind(XElement e) => e.Value.Trim() switch {
         "Radial" => global::ArtsReport.Core.GaugeKind.Radial,
         "Linear" => global::ArtsReport.Core.GaugeKind.Linear,
         "Simple" => global::ArtsReport.Core.GaugeKind.Simple,
+        "Progress" => global::ArtsReport.Core.GaugeKind.Progress,
         _ => throw new System.InvalidOperationException("XML枚举文本无效。") };
     internal static XElement W_GaugeObject(global::ArtsReport.Core.GaugeObject value, string name, System.Collections.Generic.HashSet<object> ancestors = null)
     {
@@ -2242,6 +2474,8 @@ internal static class ReportXmlCodec
         if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
         try {
         var e = new XElement(name);
+        if (value.TextureFill is not null) e.Add(W_ReportTextureFill(value.TextureFill, "TextureFill", ancestors));
+        if (value.TextTextureFill is not null) e.Add(W_ReportTextureFill(value.TextTextureFill, "TextTextureFill", ancestors));
         if (value.Id is not null) e.Add(XmlCodecPrimitives.StringElement("Id", value.Id));
         if (value.Name is not null) e.Add(XmlCodecPrimitives.StringElement("Name", value.Name));
         e.Add(new XElement("Left", XmlCodecPrimitives.Format(value.Left)));
@@ -2249,6 +2483,7 @@ internal static class ReportXmlCodec
         e.Add(new XElement("Width", XmlCodecPrimitives.Format(value.Width)));
         e.Add(new XElement("Height", XmlCodecPrimitives.Format(value.Height)));
         e.Add(new XElement("IsVisible", XmlCodecPrimitives.Format(value.IsVisible)));
+        e.Add(new XElement("RepeatedBandOnly", XmlCodecPrimitives.Format(value.RepeatedBandOnly)));
         if (value.VisibleExpression is not null) e.Add(XmlCodecPrimitives.StringElement("VisibleExpression", value.VisibleExpression));
         e.Add(new XElement("IsLocked", XmlCodecPrimitives.Format(value.IsLocked)));
         e.Add(new XElement("CanGrow", XmlCodecPrimitives.Format(value.CanGrow)));
@@ -2263,6 +2498,7 @@ internal static class ReportXmlCodec
         e.Add((value.FontSize.HasValue ? new XElement("FontSize", XmlCodecPrimitives.Format(value.FontSize.Value)) : XmlCodecPrimitives.Nil("FontSize")));
         if (value.Foreground is not null) e.Add(XmlCodecPrimitives.StringElement("Foreground", value.Foreground));
         if (value.Background is not null) e.Add(XmlCodecPrimitives.StringElement("Background", value.Background));
+        e.Add(new XElement("GlassBlend", XmlCodecPrimitives.Format(value.GlassBlend)));
         e.Add((value.Bold.HasValue ? new XElement("Bold", XmlCodecPrimitives.Format(value.Bold.Value)) : XmlCodecPrimitives.Nil("Bold")));
         e.Add((value.Italic.HasValue ? new XElement("Italic", XmlCodecPrimitives.Format(value.Italic.Value)) : XmlCodecPrimitives.Nil("Italic")));
         e.Add(new XElement("BorderLines", W_ReportBorderLines(value.BorderLines)));
@@ -2287,6 +2523,24 @@ internal static class ReportXmlCodec
         e.Add(new XElement("Value", XmlCodecPrimitives.Format(value.Value)));
         if (value.Expression is not null) e.Add(XmlCodecPrimitives.StringElement("Expression", value.Expression));
         if (value.AccentColor is not null) e.Add(XmlCodecPrimitives.StringElement("AccentColor", value.AccentColor));
+        e.Add(new XElement("DetailedScale", XmlCodecPrimitives.Format(value.DetailedScale)));
+        e.Add(new XElement("MajorDivisions", XmlCodecPrimitives.Format(value.MajorDivisions)));
+        e.Add(new XElement("MinorDivisions", XmlCodecPrimitives.Format(value.MinorDivisions)));
+        if (value.MajorTickColor is not null) e.Add(XmlCodecPrimitives.StringElement("MajorTickColor", value.MajorTickColor));
+        if (value.MinorTickColor is not null) e.Add(XmlCodecPrimitives.StringElement("MinorTickColor", value.MinorTickColor));
+        e.Add(new XElement("MajorTickWidth", XmlCodecPrimitives.Format(value.MajorTickWidth)));
+        e.Add(new XElement("MinorTickWidth", XmlCodecPrimitives.Format(value.MinorTickWidth)));
+        e.Add(new XElement("MajorTickLength", XmlCodecPrimitives.Format(value.MajorTickLength)));
+        e.Add(new XElement("MinorTickLength", XmlCodecPrimitives.Format(value.MinorTickLength)));
+        e.Add(new XElement("SweepAngle", XmlCodecPrimitives.Format(value.SweepAngle)));
+        e.Add(new XElement("Rotation", XmlCodecPrimitives.Format(value.Rotation)));
+        e.Add(new XElement("SmallPointer", XmlCodecPrimitives.Format(value.SmallPointer)));
+        e.Add(new XElement("PointerWidth", XmlCodecPrimitives.Format(value.PointerWidth)));
+        e.Add(new XElement("PointerHeight", XmlCodecPrimitives.Format(value.PointerHeight)));
+        if (value.PointerBorderColor is not null) e.Add(XmlCodecPrimitives.StringElement("PointerBorderColor", value.PointerBorderColor));
+        if (value.LabelText is not null) e.Add(XmlCodecPrimitives.StringElement("LabelText", value.LabelText));
+        if (value.LabelFontFamily is not null) e.Add(XmlCodecPrimitives.StringElement("LabelFontFamily", value.LabelFontFamily));
+        e.Add(new XElement("LabelFontSize", XmlCodecPrimitives.Format(value.LabelFontSize)));
         return e;
         } finally { ancestors.Remove(value); }
     }
@@ -2296,6 +2550,16 @@ internal static class ReportXmlCodec
         string xsiType = XmlCodecPrimitives.TypeName(e);
         if (xsiType.Length != 0 && xsiType != "GaugeObject") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
         var value = new global::ArtsReport.Core.GaugeObject();
+        if (e.Element("TextureFill") is { } p_TextureFill) {
+            try {
+            value.TextureFill = R_ReportTextureFill(p_TextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextureFill, "TextureFill", error); }
+        }
+        if (e.Element("TextTextureFill") is { } p_TextTextureFill) {
+            try {
+            value.TextTextureFill = R_ReportTextureFill(p_TextTextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextTextureFill, "TextTextureFill", error); }
+        }
         if (e.Element("Id") is { } p_Id) {
             try {
             value.Id = p_Id.Value;
@@ -2330,6 +2594,11 @@ internal static class ReportXmlCodec
             try {
             value.IsVisible = XmlCodecPrimitives.ReadBoolean(p_IsVisible.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_IsVisible, "IsVisible", error); }
+        }
+        if (e.Element("RepeatedBandOnly") is { } p_RepeatedBandOnly) {
+            try {
+            value.RepeatedBandOnly = XmlCodecPrimitives.ReadBoolean(p_RepeatedBandOnly.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RepeatedBandOnly, "RepeatedBandOnly", error); }
         }
         if (e.Element("VisibleExpression") is { } p_VisibleExpression) {
             try {
@@ -2400,6 +2669,11 @@ internal static class ReportXmlCodec
             try {
             value.Background = p_Background.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Background, "Background", error); }
+        }
+        if (e.Element("GlassBlend") is { } p_GlassBlend) {
+            try {
+            value.GlassBlend = XmlCodecPrimitives.ReadDouble(p_GlassBlend.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_GlassBlend, "GlassBlend", error); }
         }
         if (e.Element("Bold") is { } p_Bold) {
             try {
@@ -2509,6 +2783,96 @@ internal static class ReportXmlCodec
             value.AccentColor = p_AccentColor.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_AccentColor, "AccentColor", error); }
         }
+        if (e.Element("DetailedScale") is { } p_DetailedScale) {
+            try {
+            value.DetailedScale = XmlCodecPrimitives.ReadBoolean(p_DetailedScale.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_DetailedScale, "DetailedScale", error); }
+        }
+        if (e.Element("MajorDivisions") is { } p_MajorDivisions) {
+            try {
+            value.MajorDivisions = XmlCodecPrimitives.ReadInt32(p_MajorDivisions.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_MajorDivisions, "MajorDivisions", error); }
+        }
+        if (e.Element("MinorDivisions") is { } p_MinorDivisions) {
+            try {
+            value.MinorDivisions = XmlCodecPrimitives.ReadInt32(p_MinorDivisions.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_MinorDivisions, "MinorDivisions", error); }
+        }
+        if (e.Element("MajorTickColor") is { } p_MajorTickColor) {
+            try {
+            value.MajorTickColor = p_MajorTickColor.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_MajorTickColor, "MajorTickColor", error); }
+        }
+        if (e.Element("MinorTickColor") is { } p_MinorTickColor) {
+            try {
+            value.MinorTickColor = p_MinorTickColor.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_MinorTickColor, "MinorTickColor", error); }
+        }
+        if (e.Element("MajorTickWidth") is { } p_MajorTickWidth) {
+            try {
+            value.MajorTickWidth = XmlCodecPrimitives.ReadDouble(p_MajorTickWidth.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_MajorTickWidth, "MajorTickWidth", error); }
+        }
+        if (e.Element("MinorTickWidth") is { } p_MinorTickWidth) {
+            try {
+            value.MinorTickWidth = XmlCodecPrimitives.ReadDouble(p_MinorTickWidth.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_MinorTickWidth, "MinorTickWidth", error); }
+        }
+        if (e.Element("MajorTickLength") is { } p_MajorTickLength) {
+            try {
+            value.MajorTickLength = XmlCodecPrimitives.ReadDouble(p_MajorTickLength.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_MajorTickLength, "MajorTickLength", error); }
+        }
+        if (e.Element("MinorTickLength") is { } p_MinorTickLength) {
+            try {
+            value.MinorTickLength = XmlCodecPrimitives.ReadDouble(p_MinorTickLength.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_MinorTickLength, "MinorTickLength", error); }
+        }
+        if (e.Element("SweepAngle") is { } p_SweepAngle) {
+            try {
+            value.SweepAngle = XmlCodecPrimitives.ReadDouble(p_SweepAngle.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_SweepAngle, "SweepAngle", error); }
+        }
+        if (e.Element("Rotation") is { } p_Rotation) {
+            try {
+            value.Rotation = XmlCodecPrimitives.ReadDouble(p_Rotation.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Rotation, "Rotation", error); }
+        }
+        if (e.Element("SmallPointer") is { } p_SmallPointer) {
+            try {
+            value.SmallPointer = XmlCodecPrimitives.ReadBoolean(p_SmallPointer.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_SmallPointer, "SmallPointer", error); }
+        }
+        if (e.Element("PointerWidth") is { } p_PointerWidth) {
+            try {
+            value.PointerWidth = XmlCodecPrimitives.ReadDouble(p_PointerWidth.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_PointerWidth, "PointerWidth", error); }
+        }
+        if (e.Element("PointerHeight") is { } p_PointerHeight) {
+            try {
+            value.PointerHeight = XmlCodecPrimitives.ReadDouble(p_PointerHeight.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_PointerHeight, "PointerHeight", error); }
+        }
+        if (e.Element("PointerBorderColor") is { } p_PointerBorderColor) {
+            try {
+            value.PointerBorderColor = p_PointerBorderColor.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_PointerBorderColor, "PointerBorderColor", error); }
+        }
+        if (e.Element("LabelText") is { } p_LabelText) {
+            try {
+            value.LabelText = p_LabelText.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_LabelText, "LabelText", error); }
+        }
+        if (e.Element("LabelFontFamily") is { } p_LabelFontFamily) {
+            try {
+            value.LabelFontFamily = p_LabelFontFamily.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_LabelFontFamily, "LabelFontFamily", error); }
+        }
+        if (e.Element("LabelFontSize") is { } p_LabelFontSize) {
+            try {
+            value.LabelFontSize = XmlCodecPrimitives.ReadDouble(p_LabelFontSize.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_LabelFontSize, "LabelFontSize", error); }
+        }
         return value;
     }
     internal static XElement W_LineCapSettings(global::ArtsReport.Core.LineCapSettings value, string name, System.Collections.Generic.HashSet<object> ancestors = null)
@@ -2570,6 +2934,8 @@ internal static class ReportXmlCodec
         if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
         try {
         var e = new XElement(name);
+        if (value.TextureFill is not null) e.Add(W_ReportTextureFill(value.TextureFill, "TextureFill", ancestors));
+        if (value.TextTextureFill is not null) e.Add(W_ReportTextureFill(value.TextTextureFill, "TextTextureFill", ancestors));
         if (value.Id is not null) e.Add(XmlCodecPrimitives.StringElement("Id", value.Id));
         if (value.Name is not null) e.Add(XmlCodecPrimitives.StringElement("Name", value.Name));
         e.Add(new XElement("Left", XmlCodecPrimitives.Format(value.Left)));
@@ -2577,6 +2943,7 @@ internal static class ReportXmlCodec
         e.Add(new XElement("Width", XmlCodecPrimitives.Format(value.Width)));
         e.Add(new XElement("Height", XmlCodecPrimitives.Format(value.Height)));
         e.Add(new XElement("IsVisible", XmlCodecPrimitives.Format(value.IsVisible)));
+        e.Add(new XElement("RepeatedBandOnly", XmlCodecPrimitives.Format(value.RepeatedBandOnly)));
         if (value.VisibleExpression is not null) e.Add(XmlCodecPrimitives.StringElement("VisibleExpression", value.VisibleExpression));
         e.Add(new XElement("IsLocked", XmlCodecPrimitives.Format(value.IsLocked)));
         e.Add(new XElement("CanGrow", XmlCodecPrimitives.Format(value.CanGrow)));
@@ -2591,6 +2958,7 @@ internal static class ReportXmlCodec
         e.Add((value.FontSize.HasValue ? new XElement("FontSize", XmlCodecPrimitives.Format(value.FontSize.Value)) : XmlCodecPrimitives.Nil("FontSize")));
         if (value.Foreground is not null) e.Add(XmlCodecPrimitives.StringElement("Foreground", value.Foreground));
         if (value.Background is not null) e.Add(XmlCodecPrimitives.StringElement("Background", value.Background));
+        e.Add(new XElement("GlassBlend", XmlCodecPrimitives.Format(value.GlassBlend)));
         e.Add((value.Bold.HasValue ? new XElement("Bold", XmlCodecPrimitives.Format(value.Bold.Value)) : XmlCodecPrimitives.Nil("Bold")));
         e.Add((value.Italic.HasValue ? new XElement("Italic", XmlCodecPrimitives.Format(value.Italic.Value)) : XmlCodecPrimitives.Nil("Italic")));
         e.Add(new XElement("BorderLines", W_ReportBorderLines(value.BorderLines)));
@@ -2627,6 +2995,16 @@ internal static class ReportXmlCodec
         string xsiType = XmlCodecPrimitives.TypeName(e);
         if (xsiType.Length != 0 && xsiType != "LineObject") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
         var value = new global::ArtsReport.Core.LineObject();
+        if (e.Element("TextureFill") is { } p_TextureFill) {
+            try {
+            value.TextureFill = R_ReportTextureFill(p_TextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextureFill, "TextureFill", error); }
+        }
+        if (e.Element("TextTextureFill") is { } p_TextTextureFill) {
+            try {
+            value.TextTextureFill = R_ReportTextureFill(p_TextTextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextTextureFill, "TextTextureFill", error); }
+        }
         if (e.Element("Id") is { } p_Id) {
             try {
             value.Id = p_Id.Value;
@@ -2661,6 +3039,11 @@ internal static class ReportXmlCodec
             try {
             value.IsVisible = XmlCodecPrimitives.ReadBoolean(p_IsVisible.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_IsVisible, "IsVisible", error); }
+        }
+        if (e.Element("RepeatedBandOnly") is { } p_RepeatedBandOnly) {
+            try {
+            value.RepeatedBandOnly = XmlCodecPrimitives.ReadBoolean(p_RepeatedBandOnly.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RepeatedBandOnly, "RepeatedBandOnly", error); }
         }
         if (e.Element("VisibleExpression") is { } p_VisibleExpression) {
             try {
@@ -2731,6 +3114,11 @@ internal static class ReportXmlCodec
             try {
             value.Background = p_Background.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Background, "Background", error); }
+        }
+        if (e.Element("GlassBlend") is { } p_GlassBlend) {
+            try {
+            value.GlassBlend = XmlCodecPrimitives.ReadDouble(p_GlassBlend.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_GlassBlend, "GlassBlend", error); }
         }
         if (e.Element("Bold") is { } p_Bold) {
             try {
@@ -2859,6 +3247,8 @@ internal static class ReportXmlCodec
         if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
         try {
         var e = new XElement(name);
+        if (value.TextureFill is not null) e.Add(W_ReportTextureFill(value.TextureFill, "TextureFill", ancestors));
+        if (value.TextTextureFill is not null) e.Add(W_ReportTextureFill(value.TextTextureFill, "TextTextureFill", ancestors));
         if (value.Id is not null) e.Add(XmlCodecPrimitives.StringElement("Id", value.Id));
         if (value.Name is not null) e.Add(XmlCodecPrimitives.StringElement("Name", value.Name));
         e.Add(new XElement("Left", XmlCodecPrimitives.Format(value.Left)));
@@ -2866,6 +3256,7 @@ internal static class ReportXmlCodec
         e.Add(new XElement("Width", XmlCodecPrimitives.Format(value.Width)));
         e.Add(new XElement("Height", XmlCodecPrimitives.Format(value.Height)));
         e.Add(new XElement("IsVisible", XmlCodecPrimitives.Format(value.IsVisible)));
+        e.Add(new XElement("RepeatedBandOnly", XmlCodecPrimitives.Format(value.RepeatedBandOnly)));
         if (value.VisibleExpression is not null) e.Add(XmlCodecPrimitives.StringElement("VisibleExpression", value.VisibleExpression));
         e.Add(new XElement("IsLocked", XmlCodecPrimitives.Format(value.IsLocked)));
         e.Add(new XElement("CanGrow", XmlCodecPrimitives.Format(value.CanGrow)));
@@ -2880,6 +3271,7 @@ internal static class ReportXmlCodec
         e.Add((value.FontSize.HasValue ? new XElement("FontSize", XmlCodecPrimitives.Format(value.FontSize.Value)) : XmlCodecPrimitives.Nil("FontSize")));
         if (value.Foreground is not null) e.Add(XmlCodecPrimitives.StringElement("Foreground", value.Foreground));
         if (value.Background is not null) e.Add(XmlCodecPrimitives.StringElement("Background", value.Background));
+        e.Add(new XElement("GlassBlend", XmlCodecPrimitives.Format(value.GlassBlend)));
         e.Add((value.Bold.HasValue ? new XElement("Bold", XmlCodecPrimitives.Format(value.Bold.Value)) : XmlCodecPrimitives.Nil("Bold")));
         e.Add((value.Italic.HasValue ? new XElement("Italic", XmlCodecPrimitives.Format(value.Italic.Value)) : XmlCodecPrimitives.Nil("Italic")));
         e.Add(new XElement("BorderLines", W_ReportBorderLines(value.BorderLines)));
@@ -2913,6 +3305,14 @@ internal static class ReportXmlCodec
         e.Add(new XElement("ShowLegend", XmlCodecPrimitives.Format(value.ShowLegend)));
         if (value.LowColor is not null) e.Add(XmlCodecPrimitives.StringElement("LowColor", value.LowColor));
         if (value.HighColor is not null) e.Add(XmlCodecPrimitives.StringElement("HighColor", value.HighColor));
+        e.Add(new XElement("FitLayer", XmlCodecPrimitives.Format(value.FitLayer)));
+        e.Add(new XElement("MapOffsetX", XmlCodecPrimitives.Format(value.MapOffsetX)));
+        e.Add(new XElement("MapOffsetY", XmlCodecPrimitives.Format(value.MapOffsetY)));
+        if (value.RegionPalette is not null) e.Add(XmlCodecPrimitives.StringElement("RegionPalette", value.RegionPalette));
+        if (value.RegionBorderColor is not null) e.Add(XmlCodecPrimitives.StringElement("RegionBorderColor", value.RegionBorderColor));
+        if (value.RangeMiddleColor is not null) e.Add(XmlCodecPrimitives.StringElement("RangeMiddleColor", value.RangeMiddleColor));
+        e.Add(new XElement("RangeCount", XmlCodecPrimitives.Format(value.RangeCount)));
+        if (value.MapLabelFormat is not null) e.Add(XmlCodecPrimitives.StringElement("MapLabelFormat", value.MapLabelFormat));
         return e;
         } finally { ancestors.Remove(value); }
     }
@@ -2922,6 +3322,16 @@ internal static class ReportXmlCodec
         string xsiType = XmlCodecPrimitives.TypeName(e);
         if (xsiType.Length != 0 && xsiType != "MapObject") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
         var value = new global::ArtsReport.Core.MapObject();
+        if (e.Element("TextureFill") is { } p_TextureFill) {
+            try {
+            value.TextureFill = R_ReportTextureFill(p_TextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextureFill, "TextureFill", error); }
+        }
+        if (e.Element("TextTextureFill") is { } p_TextTextureFill) {
+            try {
+            value.TextTextureFill = R_ReportTextureFill(p_TextTextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextTextureFill, "TextTextureFill", error); }
+        }
         if (e.Element("Id") is { } p_Id) {
             try {
             value.Id = p_Id.Value;
@@ -2956,6 +3366,11 @@ internal static class ReportXmlCodec
             try {
             value.IsVisible = XmlCodecPrimitives.ReadBoolean(p_IsVisible.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_IsVisible, "IsVisible", error); }
+        }
+        if (e.Element("RepeatedBandOnly") is { } p_RepeatedBandOnly) {
+            try {
+            value.RepeatedBandOnly = XmlCodecPrimitives.ReadBoolean(p_RepeatedBandOnly.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RepeatedBandOnly, "RepeatedBandOnly", error); }
         }
         if (e.Element("VisibleExpression") is { } p_VisibleExpression) {
             try {
@@ -3026,6 +3441,11 @@ internal static class ReportXmlCodec
             try {
             value.Background = p_Background.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Background, "Background", error); }
+        }
+        if (e.Element("GlassBlend") is { } p_GlassBlend) {
+            try {
+            value.GlassBlend = XmlCodecPrimitives.ReadDouble(p_GlassBlend.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_GlassBlend, "GlassBlend", error); }
         }
         if (e.Element("Bold") is { } p_Bold) {
             try {
@@ -3180,6 +3600,209 @@ internal static class ReportXmlCodec
             value.HighColor = p_HighColor.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_HighColor, "HighColor", error); }
         }
+        if (e.Element("FitLayer") is { } p_FitLayer) {
+            try {
+            value.FitLayer = XmlCodecPrimitives.ReadBoolean(p_FitLayer.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_FitLayer, "FitLayer", error); }
+        }
+        if (e.Element("MapOffsetX") is { } p_MapOffsetX) {
+            try {
+            value.MapOffsetX = XmlCodecPrimitives.ReadDouble(p_MapOffsetX.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_MapOffsetX, "MapOffsetX", error); }
+        }
+        if (e.Element("MapOffsetY") is { } p_MapOffsetY) {
+            try {
+            value.MapOffsetY = XmlCodecPrimitives.ReadDouble(p_MapOffsetY.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_MapOffsetY, "MapOffsetY", error); }
+        }
+        if (e.Element("RegionPalette") is { } p_RegionPalette) {
+            try {
+            value.RegionPalette = p_RegionPalette.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RegionPalette, "RegionPalette", error); }
+        }
+        if (e.Element("RegionBorderColor") is { } p_RegionBorderColor) {
+            try {
+            value.RegionBorderColor = p_RegionBorderColor.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RegionBorderColor, "RegionBorderColor", error); }
+        }
+        if (e.Element("RangeMiddleColor") is { } p_RangeMiddleColor) {
+            try {
+            value.RangeMiddleColor = p_RangeMiddleColor.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RangeMiddleColor, "RangeMiddleColor", error); }
+        }
+        if (e.Element("RangeCount") is { } p_RangeCount) {
+            try {
+            value.RangeCount = XmlCodecPrimitives.ReadInt32(p_RangeCount.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RangeCount, "RangeCount", error); }
+        }
+        if (e.Element("MapLabelFormat") is { } p_MapLabelFormat) {
+            try {
+            value.MapLabelFormat = p_MapLabelFormat.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_MapLabelFormat, "MapLabelFormat", error); }
+        }
+        return value;
+    }
+    internal static XElement W_MatrixAdvancedOptions(global::ArtsReport.Core.MatrixAdvancedOptions value, string name, System.Collections.Generic.HashSet<object> ancestors = null)
+    {
+        if (value is null) return XmlCodecPrimitives.Nil(name);
+        if (value.GetType() != typeof(global::ArtsReport.Core.MatrixAdvancedOptions)) throw new System.InvalidOperationException("未知XML派生类型。");
+        ancestors ??= new(System.Collections.Generic.ReferenceEqualityComparer.Instance);
+        if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
+        try {
+        var e = new XElement(name);
+        if (value.SecondaryExpression is not null) e.Add(XmlCodecPrimitives.StringElement("SecondaryExpression", value.SecondaryExpression));
+        if (value.PrimaryTitle is not null) e.Add(XmlCodecPrimitives.StringElement("PrimaryTitle", value.PrimaryTitle));
+        if (value.SecondaryTitle is not null) e.Add(XmlCodecPrimitives.StringElement("SecondaryTitle", value.SecondaryTitle));
+        if (value.SecondaryHeaderBackground is not null) e.Add(XmlCodecPrimitives.StringElement("SecondaryHeaderBackground", value.SecondaryHeaderBackground));
+        e.Add(new XElement("TopCount", XmlCodecPrimitives.Format(value.TopCount)));
+        e.Add(new XElement("ShowTopItems", XmlCodecPrimitives.Format(value.ShowTopItems)));
+        e.Add(new XElement("ShowTopTotal", XmlCodecPrimitives.Format(value.ShowTopTotal)));
+        e.Add(new XElement("ShowOtherItems", XmlCodecPrimitives.Format(value.ShowOtherItems)));
+        e.Add(new XElement("ShowOtherTotal", XmlCodecPrimitives.Format(value.ShowOtherTotal)));
+        if (value.OtherTitle is not null) e.Add(XmlCodecPrimitives.StringElement("OtherTitle", value.OtherTitle));
+        if (value.OtherHeaderPadding is not null) e.Add(W_ReportPadding(value.OtherHeaderPadding, "OtherHeaderPadding", ancestors));
+        e.Add(new XElement("ShowItemCount", XmlCodecPrimitives.Format(value.ShowItemCount)));
+        e.Add(new XElement("NumberChildren", XmlCodecPrimitives.Format(value.NumberChildren)));
+        e.Add(new XElement("CollapseChildren", XmlCodecPrimitives.Format(value.CollapseChildren)));
+        e.Add(new XElement("AllowRowCollapse", XmlCodecPrimitives.Format(value.AllowRowCollapse)));
+        e.Add(new XElement("AllowColumnCollapse", XmlCodecPrimitives.Format(value.AllowColumnCollapse)));
+        e.Add(new XElement("AllowSort", XmlCodecPrimitives.Format(value.AllowSort)));
+        if (value.SortButtonName is not null) e.Add(XmlCodecPrimitives.StringElement("SortButtonName", value.SortButtonName));
+        e.Add(new XElement("ShowProgress", XmlCodecPrimitives.Format(value.ShowProgress)));
+        if (value.ProgressColor is not null) e.Add(XmlCodecPrimitives.StringElement("ProgressColor", value.ProgressColor));
+        e.Add(new XElement("ShowTrend", XmlCodecPrimitives.Format(value.ShowTrend)));
+        e.Add(new XElement("TrendHeight", XmlCodecPrimitives.Format(value.TrendHeight)));
+        e.Add(new XElement("Wrapped", XmlCodecPrimitives.Format(value.Wrapped)));
+        e.Add(new XElement("WrappedGap", XmlCodecPrimitives.Format(value.WrappedGap)));
+        return e;
+        } finally { ancestors.Remove(value); }
+    }
+    internal static global::ArtsReport.Core.MatrixAdvancedOptions R_MatrixAdvancedOptions(XElement e)
+    {
+        if (XmlCodecPrimitives.IsNil(e)) return null;
+        string xsiType = XmlCodecPrimitives.TypeName(e);
+        if (xsiType.Length != 0 && xsiType != "MatrixAdvancedOptions") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
+        var value = new global::ArtsReport.Core.MatrixAdvancedOptions();
+        if (e.Element("SecondaryExpression") is { } p_SecondaryExpression) {
+            try {
+            value.SecondaryExpression = p_SecondaryExpression.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_SecondaryExpression, "SecondaryExpression", error); }
+        }
+        if (e.Element("PrimaryTitle") is { } p_PrimaryTitle) {
+            try {
+            value.PrimaryTitle = p_PrimaryTitle.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_PrimaryTitle, "PrimaryTitle", error); }
+        }
+        if (e.Element("SecondaryTitle") is { } p_SecondaryTitle) {
+            try {
+            value.SecondaryTitle = p_SecondaryTitle.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_SecondaryTitle, "SecondaryTitle", error); }
+        }
+        if (e.Element("SecondaryHeaderBackground") is { } p_SecondaryHeaderBackground) {
+            try {
+            value.SecondaryHeaderBackground = p_SecondaryHeaderBackground.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_SecondaryHeaderBackground, "SecondaryHeaderBackground", error); }
+        }
+        if (e.Element("TopCount") is { } p_TopCount) {
+            try {
+            value.TopCount = XmlCodecPrimitives.ReadInt32(p_TopCount.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TopCount, "TopCount", error); }
+        }
+        if (e.Element("ShowTopItems") is { } p_ShowTopItems) {
+            try {
+            value.ShowTopItems = XmlCodecPrimitives.ReadBoolean(p_ShowTopItems.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_ShowTopItems, "ShowTopItems", error); }
+        }
+        if (e.Element("ShowTopTotal") is { } p_ShowTopTotal) {
+            try {
+            value.ShowTopTotal = XmlCodecPrimitives.ReadBoolean(p_ShowTopTotal.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_ShowTopTotal, "ShowTopTotal", error); }
+        }
+        if (e.Element("ShowOtherItems") is { } p_ShowOtherItems) {
+            try {
+            value.ShowOtherItems = XmlCodecPrimitives.ReadBoolean(p_ShowOtherItems.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_ShowOtherItems, "ShowOtherItems", error); }
+        }
+        if (e.Element("ShowOtherTotal") is { } p_ShowOtherTotal) {
+            try {
+            value.ShowOtherTotal = XmlCodecPrimitives.ReadBoolean(p_ShowOtherTotal.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_ShowOtherTotal, "ShowOtherTotal", error); }
+        }
+        if (e.Element("OtherTitle") is { } p_OtherTitle) {
+            try {
+            value.OtherTitle = p_OtherTitle.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_OtherTitle, "OtherTitle", error); }
+        }
+        if (e.Element("OtherHeaderPadding") is { } p_OtherHeaderPadding) {
+            try {
+            value.OtherHeaderPadding = R_ReportPadding(p_OtherHeaderPadding);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_OtherHeaderPadding, "OtherHeaderPadding", error); }
+        }
+        if (e.Element("ShowItemCount") is { } p_ShowItemCount) {
+            try {
+            value.ShowItemCount = XmlCodecPrimitives.ReadBoolean(p_ShowItemCount.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_ShowItemCount, "ShowItemCount", error); }
+        }
+        if (e.Element("NumberChildren") is { } p_NumberChildren) {
+            try {
+            value.NumberChildren = XmlCodecPrimitives.ReadBoolean(p_NumberChildren.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_NumberChildren, "NumberChildren", error); }
+        }
+        if (e.Element("CollapseChildren") is { } p_CollapseChildren) {
+            try {
+            value.CollapseChildren = XmlCodecPrimitives.ReadBoolean(p_CollapseChildren.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_CollapseChildren, "CollapseChildren", error); }
+        }
+        if (e.Element("AllowRowCollapse") is { } p_AllowRowCollapse) {
+            try {
+            value.AllowRowCollapse = XmlCodecPrimitives.ReadBoolean(p_AllowRowCollapse.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_AllowRowCollapse, "AllowRowCollapse", error); }
+        }
+        if (e.Element("AllowColumnCollapse") is { } p_AllowColumnCollapse) {
+            try {
+            value.AllowColumnCollapse = XmlCodecPrimitives.ReadBoolean(p_AllowColumnCollapse.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_AllowColumnCollapse, "AllowColumnCollapse", error); }
+        }
+        if (e.Element("AllowSort") is { } p_AllowSort) {
+            try {
+            value.AllowSort = XmlCodecPrimitives.ReadBoolean(p_AllowSort.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_AllowSort, "AllowSort", error); }
+        }
+        if (e.Element("SortButtonName") is { } p_SortButtonName) {
+            try {
+            value.SortButtonName = p_SortButtonName.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_SortButtonName, "SortButtonName", error); }
+        }
+        if (e.Element("ShowProgress") is { } p_ShowProgress) {
+            try {
+            value.ShowProgress = XmlCodecPrimitives.ReadBoolean(p_ShowProgress.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_ShowProgress, "ShowProgress", error); }
+        }
+        if (e.Element("ProgressColor") is { } p_ProgressColor) {
+            try {
+            value.ProgressColor = p_ProgressColor.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_ProgressColor, "ProgressColor", error); }
+        }
+        if (e.Element("ShowTrend") is { } p_ShowTrend) {
+            try {
+            value.ShowTrend = XmlCodecPrimitives.ReadBoolean(p_ShowTrend.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_ShowTrend, "ShowTrend", error); }
+        }
+        if (e.Element("TrendHeight") is { } p_TrendHeight) {
+            try {
+            value.TrendHeight = XmlCodecPrimitives.ReadDouble(p_TrendHeight.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TrendHeight, "TrendHeight", error); }
+        }
+        if (e.Element("Wrapped") is { } p_Wrapped) {
+            try {
+            value.Wrapped = XmlCodecPrimitives.ReadBoolean(p_Wrapped.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Wrapped, "Wrapped", error); }
+        }
+        if (e.Element("WrappedGap") is { } p_WrappedGap) {
+            try {
+            value.WrappedGap = XmlCodecPrimitives.ReadDouble(p_WrappedGap.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_WrappedGap, "WrappedGap", error); }
+        }
         return value;
     }
     private static string W_MatrixAggregateKind(global::ArtsReport.Core.MatrixAggregateKind value) => value switch {
@@ -3204,6 +3827,7 @@ internal static class ReportXmlCodec
         if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
         try {
         var e = new XElement(name);
+        if (value.Title is not null) e.Add(W_MatrixRowAppearance(value.Title, "Title", ancestors));
         if (value.Headers is not null) { var a = new XElement("Headers"); foreach (var item in value.Headers) {
             a.Add(W_MatrixRowAppearance(item, "MatrixRowAppearance", ancestors));
         } e.Add(a); }
@@ -3221,6 +3845,11 @@ internal static class ReportXmlCodec
         string xsiType = XmlCodecPrimitives.TypeName(e);
         if (xsiType.Length != 0 && xsiType != "MatrixAppearanceTemplate") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
         var value = new global::ArtsReport.Core.MatrixAppearanceTemplate();
+        if (e.Element("Title") is { } p_Title) {
+            try {
+            value.Title = R_MatrixRowAppearance(p_Title);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Title, "Title", error); }
+        }
         if (e.Element("Headers") is { } p_Headers) {
             try {
             var items = new System.Collections.Generic.List<global::ArtsReport.Core.MatrixRowAppearance>();
@@ -3334,6 +3963,79 @@ internal static class ReportXmlCodec
         "Totals" => global::ArtsReport.Core.MatrixCellStyleTarget.Totals,
         "All" => global::ArtsReport.Core.MatrixCellStyleTarget.All,
         _ => throw new System.InvalidOperationException("XML枚举文本无效。") };
+    internal static XElement W_MatrixColumnComparison(global::ArtsReport.Core.MatrixColumnComparison value, string name, System.Collections.Generic.HashSet<object> ancestors = null)
+    {
+        if (value is null) return XmlCodecPrimitives.Nil(name);
+        if (value.GetType() != typeof(global::ArtsReport.Core.MatrixColumnComparison)) throw new System.InvalidOperationException("未知XML派生类型。");
+        ancestors ??= new(System.Collections.Generic.ReferenceEqualityComparer.Instance);
+        if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
+        try {
+        var e = new XElement(name);
+        if (value.Title is not null) e.Add(XmlCodecPrimitives.StringElement("Title", value.Title));
+        if (value.TargetKey is not null) e.Add(XmlCodecPrimitives.StringElement("TargetKey", value.TargetKey));
+        if (value.BaselineKey is not null) e.Add(XmlCodecPrimitives.StringElement("BaselineKey", value.BaselineKey));
+        e.Add(new XElement("UseLastPair", XmlCodecPrimitives.Format(value.UseLastPair)));
+        e.Add(new XElement("Ratio", XmlCodecPrimitives.Format(value.Ratio)));
+        if (value.Size is not null) e.Add(W_MatrixColumnSize(value.Size, "Size", ancestors));
+        if (value.Header is not null) e.Add(W_TableCell(value.Header, "Header", ancestors));
+        if (value.Detail is not null) e.Add(W_TableCell(value.Detail, "Detail", ancestors));
+        if (value.Total is not null) e.Add(W_TableCell(value.Total, "Total", ancestors));
+        return e;
+        } finally { ancestors.Remove(value); }
+    }
+    internal static global::ArtsReport.Core.MatrixColumnComparison R_MatrixColumnComparison(XElement e)
+    {
+        if (XmlCodecPrimitives.IsNil(e)) return null;
+        string xsiType = XmlCodecPrimitives.TypeName(e);
+        if (xsiType.Length != 0 && xsiType != "MatrixColumnComparison") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
+        var value = new global::ArtsReport.Core.MatrixColumnComparison();
+        if (e.Element("Title") is { } p_Title) {
+            try {
+            value.Title = p_Title.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Title, "Title", error); }
+        }
+        if (e.Element("TargetKey") is { } p_TargetKey) {
+            try {
+            value.TargetKey = p_TargetKey.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TargetKey, "TargetKey", error); }
+        }
+        if (e.Element("BaselineKey") is { } p_BaselineKey) {
+            try {
+            value.BaselineKey = p_BaselineKey.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_BaselineKey, "BaselineKey", error); }
+        }
+        if (e.Element("UseLastPair") is { } p_UseLastPair) {
+            try {
+            value.UseLastPair = XmlCodecPrimitives.ReadBoolean(p_UseLastPair.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_UseLastPair, "UseLastPair", error); }
+        }
+        if (e.Element("Ratio") is { } p_Ratio) {
+            try {
+            value.Ratio = XmlCodecPrimitives.ReadBoolean(p_Ratio.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Ratio, "Ratio", error); }
+        }
+        if (e.Element("Size") is { } p_Size) {
+            try {
+            value.Size = R_MatrixColumnSize(p_Size);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Size, "Size", error); }
+        }
+        if (e.Element("Header") is { } p_Header) {
+            try {
+            value.Header = R_TableCell(p_Header);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Header, "Header", error); }
+        }
+        if (e.Element("Detail") is { } p_Detail) {
+            try {
+            value.Detail = R_TableCell(p_Detail);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Detail, "Detail", error); }
+        }
+        if (e.Element("Total") is { } p_Total) {
+            try {
+            value.Total = R_TableCell(p_Total);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Total, "Total", error); }
+        }
+        return value;
+    }
     internal static XElement W_MatrixColumnSize(global::ArtsReport.Core.MatrixColumnSize value, string name, System.Collections.Generic.HashSet<object> ancestors = null)
     {
         if (value is null) return XmlCodecPrimitives.Nil(name);
@@ -3444,6 +4146,9 @@ internal static class ReportXmlCodec
         if (value.Title is not null) e.Add(XmlCodecPrimitives.StringElement("Title", value.Title));
         e.Add(new XElement("SortDirection", W_ReportSortDirection(value.SortDirection)));
         e.Add(new XElement("SortByTotal", XmlCodecPrimitives.Format(value.SortByTotal)));
+        if (value.DisplayLabels is not null) { var a = new XElement("DisplayLabels"); foreach (var item in value.DisplayLabels) {
+            a.Add(XmlCodecPrimitives.StringElement("string", item));
+        } e.Add(a); }
         return e;
         } finally { ancestors.Remove(value); }
     }
@@ -3473,6 +4178,82 @@ internal static class ReportXmlCodec
             value.SortByTotal = XmlCodecPrimitives.ReadBoolean(p_SortByTotal.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_SortByTotal, "SortByTotal", error); }
         }
+        if (e.Element("DisplayLabels") is { } p_DisplayLabels) {
+            try {
+            var items = new System.Collections.Generic.List<global::System.String>();
+            foreach (var n in p_DisplayLabels.Elements()) {
+                if (n.Name == "string") items.Add(n.Value);
+            }
+            value.DisplayLabels = items;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_DisplayLabels, "DisplayLabels", error); }
+        }
+        return value;
+    }
+    internal static XElement W_MatrixIndicatorMark(global::ArtsReport.Core.MatrixIndicatorMark value, string name, System.Collections.Generic.HashSet<object> ancestors = null)
+    {
+        if (value is null) return XmlCodecPrimitives.Nil(name);
+        if (value.GetType() != typeof(global::ArtsReport.Core.MatrixIndicatorMark)) throw new System.InvalidOperationException("未知XML派生类型。");
+        ancestors ??= new(System.Collections.Generic.ReferenceEqualityComparer.Instance);
+        if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
+        try {
+        var e = new XElement(name);
+        if (value.Name is not null) e.Add(XmlCodecPrimitives.StringElement("Name", value.Name));
+        e.Add((value.Minimum.HasValue ? new XElement("Minimum", XmlCodecPrimitives.Format(value.Minimum.Value)) : XmlCodecPrimitives.Nil("Minimum")));
+        if (value.Color is not null) e.Add(XmlCodecPrimitives.StringElement("Color", value.Color));
+        if (value.BorderColor is not null) e.Add(XmlCodecPrimitives.StringElement("BorderColor", value.BorderColor));
+        e.Add(new XElement("Left", XmlCodecPrimitives.Format(value.Left)));
+        e.Add(new XElement("Top", XmlCodecPrimitives.Format(value.Top)));
+        e.Add(new XElement("Width", XmlCodecPrimitives.Format(value.Width)));
+        e.Add(new XElement("Height", XmlCodecPrimitives.Format(value.Height)));
+        return e;
+        } finally { ancestors.Remove(value); }
+    }
+    internal static global::ArtsReport.Core.MatrixIndicatorMark R_MatrixIndicatorMark(XElement e)
+    {
+        if (XmlCodecPrimitives.IsNil(e)) return null;
+        string xsiType = XmlCodecPrimitives.TypeName(e);
+        if (xsiType.Length != 0 && xsiType != "MatrixIndicatorMark") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
+        var value = new global::ArtsReport.Core.MatrixIndicatorMark();
+        if (e.Element("Name") is { } p_Name) {
+            try {
+            value.Name = p_Name.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Name, "Name", error); }
+        }
+        if (e.Element("Minimum") is { } p_Minimum) {
+            try {
+            value.Minimum = (XmlCodecPrimitives.IsNil(p_Minimum) ? (global::System.Double?)null : XmlCodecPrimitives.ReadDouble(p_Minimum.Value));
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Minimum, "Minimum", error); }
+        }
+        if (e.Element("Color") is { } p_Color) {
+            try {
+            value.Color = p_Color.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Color, "Color", error); }
+        }
+        if (e.Element("BorderColor") is { } p_BorderColor) {
+            try {
+            value.BorderColor = p_BorderColor.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_BorderColor, "BorderColor", error); }
+        }
+        if (e.Element("Left") is { } p_Left) {
+            try {
+            value.Left = XmlCodecPrimitives.ReadDouble(p_Left.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Left, "Left", error); }
+        }
+        if (e.Element("Top") is { } p_Top) {
+            try {
+            value.Top = XmlCodecPrimitives.ReadDouble(p_Top.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Top, "Top", error); }
+        }
+        if (e.Element("Width") is { } p_Width) {
+            try {
+            value.Width = XmlCodecPrimitives.ReadDouble(p_Width.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Width, "Width", error); }
+        }
+        if (e.Element("Height") is { } p_Height) {
+            try {
+            value.Height = XmlCodecPrimitives.ReadDouble(p_Height.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Height, "Height", error); }
+        }
         return value;
     }
     internal static XElement W_MatrixMeasureDefinition(global::ArtsReport.Core.MatrixMeasureDefinition value, string name, System.Collections.Generic.HashSet<object> ancestors = null)
@@ -3487,6 +4268,9 @@ internal static class ReportXmlCodec
         if (value.ValueExpression is not null) e.Add(XmlCodecPrimitives.StringElement("ValueExpression", value.ValueExpression));
         e.Add(new XElement("AggregateKind", W_MatrixAggregateKind(value.AggregateKind)));
         if (value.NumberFormat is not null) e.Add(W_ReportNumberFormat(value.NumberFormat, "NumberFormat", ancestors));
+        if (value.DetailColumn is not null) e.Add(W_MatrixColumnSize(value.DetailColumn, "DetailColumn", ancestors));
+        if (value.TotalColumn is not null) e.Add(W_MatrixColumnSize(value.TotalColumn, "TotalColumn", ancestors));
+        if (value.Appearance is not null) e.Add(W_MatrixAppearanceTemplate(value.Appearance, "Appearance", ancestors));
         return e;
         } finally { ancestors.Remove(value); }
     }
@@ -3516,6 +4300,21 @@ internal static class ReportXmlCodec
             value.NumberFormat = R_ReportNumberFormat(p_NumberFormat);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_NumberFormat, "NumberFormat", error); }
         }
+        if (e.Element("DetailColumn") is { } p_DetailColumn) {
+            try {
+            value.DetailColumn = R_MatrixColumnSize(p_DetailColumn);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_DetailColumn, "DetailColumn", error); }
+        }
+        if (e.Element("TotalColumn") is { } p_TotalColumn) {
+            try {
+            value.TotalColumn = R_MatrixColumnSize(p_TotalColumn);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TotalColumn, "TotalColumn", error); }
+        }
+        if (e.Element("Appearance") is { } p_Appearance) {
+            try {
+            value.Appearance = R_MatrixAppearanceTemplate(p_Appearance);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Appearance, "Appearance", error); }
+        }
         return value;
     }
     internal static XElement W_MatrixObject(global::ArtsReport.Core.MatrixObject value, string name, System.Collections.Generic.HashSet<object> ancestors = null)
@@ -3526,6 +4325,8 @@ internal static class ReportXmlCodec
         if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
         try {
         var e = new XElement(name);
+        if (value.TextureFill is not null) e.Add(W_ReportTextureFill(value.TextureFill, "TextureFill", ancestors));
+        if (value.TextTextureFill is not null) e.Add(W_ReportTextureFill(value.TextTextureFill, "TextTextureFill", ancestors));
         if (value.Id is not null) e.Add(XmlCodecPrimitives.StringElement("Id", value.Id));
         if (value.Name is not null) e.Add(XmlCodecPrimitives.StringElement("Name", value.Name));
         e.Add(new XElement("Left", XmlCodecPrimitives.Format(value.Left)));
@@ -3533,6 +4334,7 @@ internal static class ReportXmlCodec
         e.Add(new XElement("Width", XmlCodecPrimitives.Format(value.Width)));
         e.Add(new XElement("Height", XmlCodecPrimitives.Format(value.Height)));
         e.Add(new XElement("IsVisible", XmlCodecPrimitives.Format(value.IsVisible)));
+        e.Add(new XElement("RepeatedBandOnly", XmlCodecPrimitives.Format(value.RepeatedBandOnly)));
         if (value.VisibleExpression is not null) e.Add(XmlCodecPrimitives.StringElement("VisibleExpression", value.VisibleExpression));
         e.Add(new XElement("IsLocked", XmlCodecPrimitives.Format(value.IsLocked)));
         e.Add(new XElement("CanGrow", XmlCodecPrimitives.Format(value.CanGrow)));
@@ -3547,6 +4349,7 @@ internal static class ReportXmlCodec
         e.Add((value.FontSize.HasValue ? new XElement("FontSize", XmlCodecPrimitives.Format(value.FontSize.Value)) : XmlCodecPrimitives.Nil("FontSize")));
         if (value.Foreground is not null) e.Add(XmlCodecPrimitives.StringElement("Foreground", value.Foreground));
         if (value.Background is not null) e.Add(XmlCodecPrimitives.StringElement("Background", value.Background));
+        e.Add(new XElement("GlassBlend", XmlCodecPrimitives.Format(value.GlassBlend)));
         e.Add((value.Bold.HasValue ? new XElement("Bold", XmlCodecPrimitives.Format(value.Bold.Value)) : XmlCodecPrimitives.Nil("Bold")));
         e.Add((value.Italic.HasValue ? new XElement("Italic", XmlCodecPrimitives.Format(value.Italic.Value)) : XmlCodecPrimitives.Nil("Italic")));
         e.Add(new XElement("BorderLines", W_ReportBorderLines(value.BorderLines)));
@@ -3565,6 +4368,7 @@ internal static class ReportXmlCodec
         if (value.PrintableExpression is not null) e.Add(XmlCodecPrimitives.StringElement("PrintableExpression", value.PrintableExpression));
         e.Add(new XElement("Exportable", XmlCodecPrimitives.Format(value.Exportable)));
         if (value.ExportableExpression is not null) e.Add(XmlCodecPrimitives.StringElement("ExportableExpression", value.ExportableExpression));
+        if (value.Advanced is not null) e.Add(W_MatrixAdvancedOptions(value.Advanced, "Advanced", ancestors));
         e.Add(new XElement("AutoSize", XmlCodecPrimitives.Format(value.AutoSize)));
         if (value.DataSourceName is not null) e.Add(XmlCodecPrimitives.StringElement("DataSourceName", value.DataSourceName));
         if (value.FilterExpression is not null) e.Add(XmlCodecPrimitives.StringElement("FilterExpression", value.FilterExpression));
@@ -3584,6 +4388,15 @@ internal static class ReportXmlCodec
         e.Add(new XElement("AggregateKind", W_MatrixAggregateKind(value.AggregateKind)));
         if (value.RowMeasures is not null) { var a = new XElement("RowMeasures"); foreach (var item in value.RowMeasures) {
             a.Add(W_MatrixMeasureDefinition(item, "MatrixMeasureDefinition", ancestors));
+        } e.Add(a); }
+        e.Add(new XElement("MeasuresSideBySide", XmlCodecPrimitives.Format(value.MeasuresSideBySide)));
+        if (value.MeasureHeaderText is not null) e.Add(XmlCodecPrimitives.StringElement("MeasureHeaderText", value.MeasureHeaderText));
+        if (value.MeasureHeaderSize is not null) e.Add(W_MatrixColumnSize(value.MeasureHeaderSize, "MeasureHeaderSize", ancestors));
+        if (value.Title is not null) e.Add(XmlCodecPrimitives.StringElement("Title", value.Title));
+        e.Add(new XElement("SteppedRows", XmlCodecPrimitives.Format(value.SteppedRows)));
+        e.Add(new XElement("ShowChildMonthNames", XmlCodecPrimitives.Format(value.ShowChildMonthNames)));
+        if (value.ColumnComparisons is not null) { var a = new XElement("ColumnComparisons"); foreach (var item in value.ColumnComparisons) {
+            a.Add(W_MatrixColumnComparison(item, "MatrixColumnComparison", ancestors));
         } e.Add(a); }
         if (value.ValueFormat is not null) e.Add(XmlCodecPrimitives.StringElement("ValueFormat", value.ValueFormat));
         if (value.ExcelNumberFormat is not null) e.Add(XmlCodecPrimitives.StringElement("ExcelNumberFormat", value.ExcelNumberFormat));
@@ -3605,6 +4418,15 @@ internal static class ReportXmlCodec
         if (value.CellStyleRules is not null) { var a = new XElement("CellStyleRules"); foreach (var item in value.CellStyleRules) {
             a.Add(W_MatrixCellStyleRule(item, "MatrixCellStyleRule", ancestors));
         } e.Add(a); }
+        e.Add(new XElement("HideRowHeaders", XmlCodecPrimitives.Format(value.HideRowHeaders)));
+        e.Add(new XElement("FollowPreviousMatrix", XmlCodecPrimitives.Format(value.FollowPreviousMatrix)));
+        if (value.Indicators is not null) { var a = new XElement("Indicators"); foreach (var item in value.Indicators) {
+            a.Add(W_MatrixIndicatorMark(item, "MatrixIndicatorMark", ancestors));
+        } e.Add(a); }
+        if (value.RowHeaderLink is not null) e.Add(W_ReportHyperlink(value.RowHeaderLink, "RowHeaderLink", ancestors));
+        if (value.ColumnHeaderLink is not null) e.Add(W_ReportHyperlink(value.ColumnHeaderLink, "ColumnHeaderLink", ancestors));
+        if (value.DetailCellLink is not null) e.Add(W_ReportHyperlink(value.DetailCellLink, "DetailCellLink", ancestors));
+        if (value.HoverBackground is not null) e.Add(XmlCodecPrimitives.StringElement("HoverBackground", value.HoverBackground));
         return e;
         } finally { ancestors.Remove(value); }
     }
@@ -3614,6 +4436,16 @@ internal static class ReportXmlCodec
         string xsiType = XmlCodecPrimitives.TypeName(e);
         if (xsiType.Length != 0 && xsiType != "MatrixObject") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
         var value = new global::ArtsReport.Core.MatrixObject();
+        if (e.Element("TextureFill") is { } p_TextureFill) {
+            try {
+            value.TextureFill = R_ReportTextureFill(p_TextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextureFill, "TextureFill", error); }
+        }
+        if (e.Element("TextTextureFill") is { } p_TextTextureFill) {
+            try {
+            value.TextTextureFill = R_ReportTextureFill(p_TextTextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextTextureFill, "TextTextureFill", error); }
+        }
         if (e.Element("Id") is { } p_Id) {
             try {
             value.Id = p_Id.Value;
@@ -3648,6 +4480,11 @@ internal static class ReportXmlCodec
             try {
             value.IsVisible = XmlCodecPrimitives.ReadBoolean(p_IsVisible.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_IsVisible, "IsVisible", error); }
+        }
+        if (e.Element("RepeatedBandOnly") is { } p_RepeatedBandOnly) {
+            try {
+            value.RepeatedBandOnly = XmlCodecPrimitives.ReadBoolean(p_RepeatedBandOnly.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RepeatedBandOnly, "RepeatedBandOnly", error); }
         }
         if (e.Element("VisibleExpression") is { } p_VisibleExpression) {
             try {
@@ -3718,6 +4555,11 @@ internal static class ReportXmlCodec
             try {
             value.Background = p_Background.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Background, "Background", error); }
+        }
+        if (e.Element("GlassBlend") is { } p_GlassBlend) {
+            try {
+            value.GlassBlend = XmlCodecPrimitives.ReadDouble(p_GlassBlend.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_GlassBlend, "GlassBlend", error); }
         }
         if (e.Element("Bold") is { } p_Bold) {
             try {
@@ -3796,6 +4638,11 @@ internal static class ReportXmlCodec
             try {
             value.ExportableExpression = p_ExportableExpression.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_ExportableExpression, "ExportableExpression", error); }
+        }
+        if (e.Element("Advanced") is { } p_Advanced) {
+            try {
+            value.Advanced = R_MatrixAdvancedOptions(p_Advanced);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Advanced, "Advanced", error); }
         }
         if (e.Element("AutoSize") is { } p_AutoSize) {
             try {
@@ -3878,6 +4725,45 @@ internal static class ReportXmlCodec
             }
             value.RowMeasures = items;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RowMeasures, "RowMeasures", error); }
+        }
+        if (e.Element("MeasuresSideBySide") is { } p_MeasuresSideBySide) {
+            try {
+            value.MeasuresSideBySide = XmlCodecPrimitives.ReadBoolean(p_MeasuresSideBySide.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_MeasuresSideBySide, "MeasuresSideBySide", error); }
+        }
+        if (e.Element("MeasureHeaderText") is { } p_MeasureHeaderText) {
+            try {
+            value.MeasureHeaderText = p_MeasureHeaderText.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_MeasureHeaderText, "MeasureHeaderText", error); }
+        }
+        if (e.Element("MeasureHeaderSize") is { } p_MeasureHeaderSize) {
+            try {
+            value.MeasureHeaderSize = R_MatrixColumnSize(p_MeasureHeaderSize);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_MeasureHeaderSize, "MeasureHeaderSize", error); }
+        }
+        if (e.Element("Title") is { } p_Title) {
+            try {
+            value.Title = p_Title.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Title, "Title", error); }
+        }
+        if (e.Element("SteppedRows") is { } p_SteppedRows) {
+            try {
+            value.SteppedRows = XmlCodecPrimitives.ReadBoolean(p_SteppedRows.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_SteppedRows, "SteppedRows", error); }
+        }
+        if (e.Element("ShowChildMonthNames") is { } p_ShowChildMonthNames) {
+            try {
+            value.ShowChildMonthNames = XmlCodecPrimitives.ReadBoolean(p_ShowChildMonthNames.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_ShowChildMonthNames, "ShowChildMonthNames", error); }
+        }
+        if (e.Element("ColumnComparisons") is { } p_ColumnComparisons) {
+            try {
+            var items = new System.Collections.Generic.List<global::ArtsReport.Core.MatrixColumnComparison>();
+            foreach (var n in p_ColumnComparisons.Elements()) {
+                if (n.Name == "MatrixColumnComparison") items.Add(R_MatrixColumnComparison(n));
+            }
+            value.ColumnComparisons = items;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_ColumnComparisons, "ColumnComparisons", error); }
         }
         if (e.Element("ValueFormat") is { } p_ValueFormat) {
             try {
@@ -3972,6 +4858,45 @@ internal static class ReportXmlCodec
             }
             value.CellStyleRules = items;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_CellStyleRules, "CellStyleRules", error); }
+        }
+        if (e.Element("HideRowHeaders") is { } p_HideRowHeaders) {
+            try {
+            value.HideRowHeaders = XmlCodecPrimitives.ReadBoolean(p_HideRowHeaders.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_HideRowHeaders, "HideRowHeaders", error); }
+        }
+        if (e.Element("FollowPreviousMatrix") is { } p_FollowPreviousMatrix) {
+            try {
+            value.FollowPreviousMatrix = XmlCodecPrimitives.ReadBoolean(p_FollowPreviousMatrix.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_FollowPreviousMatrix, "FollowPreviousMatrix", error); }
+        }
+        if (e.Element("Indicators") is { } p_Indicators) {
+            try {
+            var items = new System.Collections.Generic.List<global::ArtsReport.Core.MatrixIndicatorMark>();
+            foreach (var n in p_Indicators.Elements()) {
+                if (n.Name == "MatrixIndicatorMark") items.Add(R_MatrixIndicatorMark(n));
+            }
+            value.Indicators = items;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Indicators, "Indicators", error); }
+        }
+        if (e.Element("RowHeaderLink") is { } p_RowHeaderLink) {
+            try {
+            value.RowHeaderLink = R_ReportHyperlink(p_RowHeaderLink);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RowHeaderLink, "RowHeaderLink", error); }
+        }
+        if (e.Element("ColumnHeaderLink") is { } p_ColumnHeaderLink) {
+            try {
+            value.ColumnHeaderLink = R_ReportHyperlink(p_ColumnHeaderLink);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_ColumnHeaderLink, "ColumnHeaderLink", error); }
+        }
+        if (e.Element("DetailCellLink") is { } p_DetailCellLink) {
+            try {
+            value.DetailCellLink = R_ReportHyperlink(p_DetailCellLink);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_DetailCellLink, "DetailCellLink", error); }
+        }
+        if (e.Element("HoverBackground") is { } p_HoverBackground) {
+            try {
+            value.HoverBackground = p_HoverBackground.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_HoverBackground, "HoverBackground", error); }
         }
         return value;
     }
@@ -4088,8 +5013,14 @@ internal static class ReportXmlCodec
         e.Add(new XElement("RightMargin", XmlCodecPrimitives.Format(value.RightMargin)));
         e.Add(new XElement("TopMargin", XmlCodecPrimitives.Format(value.TopMargin)));
         e.Add(new XElement("BottomMargin", XmlCodecPrimitives.Format(value.BottomMargin)));
+        e.Add(new XElement("ColumnCount", XmlCodecPrimitives.Format(value.ColumnCount)));
+        e.Add(new XElement("ColumnWidth", XmlCodecPrimitives.Format(value.ColumnWidth)));
+        if (value.ColumnPositions is not null) { var a = new XElement("ColumnPositions"); foreach (var item in value.ColumnPositions) {
+            a.Add(new XElement("double", XmlCodecPrimitives.Format(item)));
+        } e.Add(a); }
         e.Add(new XElement("Orientation", W_PageOrientation(value.Orientation)));
         e.Add(new XElement("UnlimitedHeight", XmlCodecPrimitives.Format(value.UnlimitedHeight)));
+        e.Add(new XElement("UnlimitedWidth", XmlCodecPrimitives.Format(value.UnlimitedWidth)));
         e.Add(new XElement("MirrorMargins", XmlCodecPrimitives.Format(value.MirrorMargins)));
         e.Add(new XElement("Duplex", W_PageDuplex(value.Duplex)));
         return e;
@@ -4131,6 +5062,25 @@ internal static class ReportXmlCodec
             value.BottomMargin = XmlCodecPrimitives.ReadDouble(p_BottomMargin.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_BottomMargin, "BottomMargin", error); }
         }
+        if (e.Element("ColumnCount") is { } p_ColumnCount) {
+            try {
+            value.ColumnCount = XmlCodecPrimitives.ReadInt32(p_ColumnCount.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_ColumnCount, "ColumnCount", error); }
+        }
+        if (e.Element("ColumnWidth") is { } p_ColumnWidth) {
+            try {
+            value.ColumnWidth = XmlCodecPrimitives.ReadDouble(p_ColumnWidth.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_ColumnWidth, "ColumnWidth", error); }
+        }
+        if (e.Element("ColumnPositions") is { } p_ColumnPositions) {
+            try {
+            var items = new System.Collections.Generic.List<global::System.Double>();
+            foreach (var n in p_ColumnPositions.Elements()) {
+                if (n.Name == "double") items.Add(XmlCodecPrimitives.ReadDouble(n.Value));
+            }
+            value.ColumnPositions = items;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_ColumnPositions, "ColumnPositions", error); }
+        }
         if (e.Element("Orientation") is { } p_Orientation) {
             try {
             value.Orientation = R_PageOrientation(p_Orientation);
@@ -4140,6 +5090,11 @@ internal static class ReportXmlCodec
             try {
             value.UnlimitedHeight = XmlCodecPrimitives.ReadBoolean(p_UnlimitedHeight.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_UnlimitedHeight, "UnlimitedHeight", error); }
+        }
+        if (e.Element("UnlimitedWidth") is { } p_UnlimitedWidth) {
+            try {
+            value.UnlimitedWidth = XmlCodecPrimitives.ReadBoolean(p_UnlimitedWidth.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_UnlimitedWidth, "UnlimitedWidth", error); }
         }
         if (e.Element("MirrorMargins") is { } p_MirrorMargins) {
             try {
@@ -4185,6 +5140,8 @@ internal static class ReportXmlCodec
         if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
         try {
         var e = new XElement(name);
+        if (value.TextureFill is not null) e.Add(W_ReportTextureFill(value.TextureFill, "TextureFill", ancestors));
+        if (value.TextTextureFill is not null) e.Add(W_ReportTextureFill(value.TextTextureFill, "TextTextureFill", ancestors));
         if (value.Id is not null) e.Add(XmlCodecPrimitives.StringElement("Id", value.Id));
         if (value.Name is not null) e.Add(XmlCodecPrimitives.StringElement("Name", value.Name));
         e.Add(new XElement("Left", XmlCodecPrimitives.Format(value.Left)));
@@ -4192,6 +5149,7 @@ internal static class ReportXmlCodec
         e.Add(new XElement("Width", XmlCodecPrimitives.Format(value.Width)));
         e.Add(new XElement("Height", XmlCodecPrimitives.Format(value.Height)));
         e.Add(new XElement("IsVisible", XmlCodecPrimitives.Format(value.IsVisible)));
+        e.Add(new XElement("RepeatedBandOnly", XmlCodecPrimitives.Format(value.RepeatedBandOnly)));
         if (value.VisibleExpression is not null) e.Add(XmlCodecPrimitives.StringElement("VisibleExpression", value.VisibleExpression));
         e.Add(new XElement("IsLocked", XmlCodecPrimitives.Format(value.IsLocked)));
         e.Add(new XElement("CanGrow", XmlCodecPrimitives.Format(value.CanGrow)));
@@ -4206,6 +5164,7 @@ internal static class ReportXmlCodec
         e.Add((value.FontSize.HasValue ? new XElement("FontSize", XmlCodecPrimitives.Format(value.FontSize.Value)) : XmlCodecPrimitives.Nil("FontSize")));
         if (value.Foreground is not null) e.Add(XmlCodecPrimitives.StringElement("Foreground", value.Foreground));
         if (value.Background is not null) e.Add(XmlCodecPrimitives.StringElement("Background", value.Background));
+        e.Add(new XElement("GlassBlend", XmlCodecPrimitives.Format(value.GlassBlend)));
         e.Add((value.Bold.HasValue ? new XElement("Bold", XmlCodecPrimitives.Format(value.Bold.Value)) : XmlCodecPrimitives.Nil("Bold")));
         e.Add((value.Italic.HasValue ? new XElement("Italic", XmlCodecPrimitives.Format(value.Italic.Value)) : XmlCodecPrimitives.Nil("Italic")));
         e.Add(new XElement("BorderLines", W_ReportBorderLines(value.BorderLines)));
@@ -4248,6 +5207,16 @@ internal static class ReportXmlCodec
         string xsiType = XmlCodecPrimitives.TypeName(e);
         if (xsiType.Length != 0 && xsiType != "PictureObject") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
         var value = new global::ArtsReport.Core.PictureObject();
+        if (e.Element("TextureFill") is { } p_TextureFill) {
+            try {
+            value.TextureFill = R_ReportTextureFill(p_TextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextureFill, "TextureFill", error); }
+        }
+        if (e.Element("TextTextureFill") is { } p_TextTextureFill) {
+            try {
+            value.TextTextureFill = R_ReportTextureFill(p_TextTextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextTextureFill, "TextTextureFill", error); }
+        }
         if (e.Element("Id") is { } p_Id) {
             try {
             value.Id = p_Id.Value;
@@ -4282,6 +5251,11 @@ internal static class ReportXmlCodec
             try {
             value.IsVisible = XmlCodecPrimitives.ReadBoolean(p_IsVisible.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_IsVisible, "IsVisible", error); }
+        }
+        if (e.Element("RepeatedBandOnly") is { } p_RepeatedBandOnly) {
+            try {
+            value.RepeatedBandOnly = XmlCodecPrimitives.ReadBoolean(p_RepeatedBandOnly.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RepeatedBandOnly, "RepeatedBandOnly", error); }
         }
         if (e.Element("VisibleExpression") is { } p_VisibleExpression) {
             try {
@@ -4352,6 +5326,11 @@ internal static class ReportXmlCodec
             try {
             value.Background = p_Background.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Background, "Background", error); }
+        }
+        if (e.Element("GlassBlend") is { } p_GlassBlend) {
+            try {
+            value.GlassBlend = XmlCodecPrimitives.ReadDouble(p_GlassBlend.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_GlassBlend, "GlassBlend", error); }
         }
         if (e.Element("Bold") is { } p_Bold) {
             try {
@@ -4609,6 +5588,8 @@ internal static class ReportXmlCodec
         if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
         try {
         var e = new XElement(name);
+        if (value.TextureFill is not null) e.Add(W_ReportTextureFill(value.TextureFill, "TextureFill", ancestors));
+        if (value.TextTextureFill is not null) e.Add(W_ReportTextureFill(value.TextTextureFill, "TextTextureFill", ancestors));
         if (value.Id is not null) e.Add(XmlCodecPrimitives.StringElement("Id", value.Id));
         if (value.Name is not null) e.Add(XmlCodecPrimitives.StringElement("Name", value.Name));
         e.Add(new XElement("Left", XmlCodecPrimitives.Format(value.Left)));
@@ -4616,6 +5597,7 @@ internal static class ReportXmlCodec
         e.Add(new XElement("Width", XmlCodecPrimitives.Format(value.Width)));
         e.Add(new XElement("Height", XmlCodecPrimitives.Format(value.Height)));
         e.Add(new XElement("IsVisible", XmlCodecPrimitives.Format(value.IsVisible)));
+        e.Add(new XElement("RepeatedBandOnly", XmlCodecPrimitives.Format(value.RepeatedBandOnly)));
         if (value.VisibleExpression is not null) e.Add(XmlCodecPrimitives.StringElement("VisibleExpression", value.VisibleExpression));
         e.Add(new XElement("IsLocked", XmlCodecPrimitives.Format(value.IsLocked)));
         e.Add(new XElement("CanGrow", XmlCodecPrimitives.Format(value.CanGrow)));
@@ -4630,6 +5612,7 @@ internal static class ReportXmlCodec
         e.Add((value.FontSize.HasValue ? new XElement("FontSize", XmlCodecPrimitives.Format(value.FontSize.Value)) : XmlCodecPrimitives.Nil("FontSize")));
         if (value.Foreground is not null) e.Add(XmlCodecPrimitives.StringElement("Foreground", value.Foreground));
         if (value.Background is not null) e.Add(XmlCodecPrimitives.StringElement("Background", value.Background));
+        e.Add(new XElement("GlassBlend", XmlCodecPrimitives.Format(value.GlassBlend)));
         e.Add((value.Bold.HasValue ? new XElement("Bold", XmlCodecPrimitives.Format(value.Bold.Value)) : XmlCodecPrimitives.Nil("Bold")));
         e.Add((value.Italic.HasValue ? new XElement("Italic", XmlCodecPrimitives.Format(value.Italic.Value)) : XmlCodecPrimitives.Nil("Italic")));
         e.Add(new XElement("BorderLines", W_ReportBorderLines(value.BorderLines)));
@@ -4660,6 +5643,16 @@ internal static class ReportXmlCodec
         string xsiType = XmlCodecPrimitives.TypeName(e);
         if (xsiType.Length != 0 && xsiType != "RFIDLabel") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
         var value = new global::ArtsReport.Core.RFIDLabel();
+        if (e.Element("TextureFill") is { } p_TextureFill) {
+            try {
+            value.TextureFill = R_ReportTextureFill(p_TextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextureFill, "TextureFill", error); }
+        }
+        if (e.Element("TextTextureFill") is { } p_TextTextureFill) {
+            try {
+            value.TextTextureFill = R_ReportTextureFill(p_TextTextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextTextureFill, "TextTextureFill", error); }
+        }
         if (e.Element("Id") is { } p_Id) {
             try {
             value.Id = p_Id.Value;
@@ -4694,6 +5687,11 @@ internal static class ReportXmlCodec
             try {
             value.IsVisible = XmlCodecPrimitives.ReadBoolean(p_IsVisible.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_IsVisible, "IsVisible", error); }
+        }
+        if (e.Element("RepeatedBandOnly") is { } p_RepeatedBandOnly) {
+            try {
+            value.RepeatedBandOnly = XmlCodecPrimitives.ReadBoolean(p_RepeatedBandOnly.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RepeatedBandOnly, "RepeatedBandOnly", error); }
         }
         if (e.Element("VisibleExpression") is { } p_VisibleExpression) {
             try {
@@ -4764,6 +5762,11 @@ internal static class ReportXmlCodec
             try {
             value.Background = p_Background.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Background, "Background", error); }
+        }
+        if (e.Element("GlassBlend") is { } p_GlassBlend) {
+            try {
+            value.GlassBlend = XmlCodecPrimitives.ReadDouble(p_GlassBlend.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_GlassBlend, "GlassBlend", error); }
         }
         if (e.Element("Bold") is { } p_Bold) {
             try {
@@ -4876,12 +5879,20 @@ internal static class ReportXmlCodec
         if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
         try {
         var e = new XElement(name);
+        if (value.TextureFill is not null) e.Add(W_ReportTextureFill(value.TextureFill, "TextureFill", ancestors));
         if (value.Id is not null) e.Add(XmlCodecPrimitives.StringElement("Id", value.Id));
         if (value.Name is not null) e.Add(XmlCodecPrimitives.StringElement("Name", value.Name));
         e.Add(new XElement("Kind", W_ReportBandKind(value.Kind)));
         e.Add(new XElement("Visible", XmlCodecPrimitives.Format(value.Visible)));
+        e.Add(new XElement("PageParity", W_ReportPageParity(value.PageParity)));
         if (value.BeforePrintEvent is not null) e.Add(XmlCodecPrimitives.StringElement("BeforePrintEvent", value.BeforePrintEvent));
         e.Add(new XElement("Height", XmlCodecPrimitives.Format(value.Height)));
+        if (value.Background is not null) e.Add(XmlCodecPrimitives.StringElement("Background", value.Background));
+        if (value.EvenStyleName is not null) e.Add(XmlCodecPrimitives.StringElement("EvenStyleName", value.EvenStyleName));
+        e.Add(new XElement("BorderLines", W_ReportBorderLines(value.BorderLines)));
+        if (value.BorderColor is not null) e.Add(XmlCodecPrimitives.StringElement("BorderColor", value.BorderColor));
+        e.Add(new XElement("BorderWidth", XmlCodecPrimitives.Format(value.BorderWidth)));
+        e.Add(new XElement("BorderStyle", W_ReportBorderStyle(value.BorderStyle)));
         if (value.DataSourceName is not null) e.Add(XmlCodecPrimitives.StringElement("DataSourceName", value.DataSourceName));
         if (value.ParentBandName is not null) e.Add(XmlCodecPrimitives.StringElement("ParentBandName", value.ParentBandName));
         if (value.RelationName is not null) e.Add(XmlCodecPrimitives.StringElement("RelationName", value.RelationName));
@@ -4896,11 +5907,18 @@ internal static class ReportXmlCodec
         e.Add(new XElement("MaxRows", XmlCodecPrimitives.Format(value.MaxRows)));
         e.Add(new XElement("RowCount", XmlCodecPrimitives.Format(value.RowCount)));
         e.Add(new XElement("PrintIfDataSourceEmpty", XmlCodecPrimitives.Format(value.PrintIfDataSourceEmpty)));
+        e.Add(new XElement("PrintIfDataBandEmpty", XmlCodecPrimitives.Format(value.PrintIfDataBandEmpty)));
+        e.Add(new XElement("CompleteToNRows", XmlCodecPrimitives.Format(value.CompleteToNRows)));
+        if (value.IdColumn is not null) e.Add(XmlCodecPrimitives.StringElement("IdColumn", value.IdColumn));
+        if (value.ParentIdColumn is not null) e.Add(XmlCodecPrimitives.StringElement("ParentIdColumn", value.ParentIdColumn));
+        e.Add(new XElement("Indent", XmlCodecPrimitives.Format(value.Indent)));
         e.Add(new XElement("KeepDetail", XmlCodecPrimitives.Format(value.KeepDetail)));
         e.Add(new XElement("ColumnCount", XmlCodecPrimitives.Format(value.ColumnCount)));
         e.Add(new XElement("ColumnWidth", XmlCodecPrimitives.Format(value.ColumnWidth)));
         e.Add(new XElement("ColumnLayout", W_DataBandColumnLayout(value.ColumnLayout)));
         if (value.GroupExpression is not null) e.Add(XmlCodecPrimitives.StringElement("GroupExpression", value.GroupExpression));
+        if (value.OutlineExpression is not null) e.Add(XmlCodecPrimitives.StringElement("OutlineExpression", value.OutlineExpression));
+        e.Add(new XElement("GroupSortOrder", W_ReportSortDirection(value.GroupSortOrder)));
         if (value.GroupHeaderName is not null) e.Add(XmlCodecPrimitives.StringElement("GroupHeaderName", value.GroupHeaderName));
         e.Add(new XElement("KeepTogether", XmlCodecPrimitives.Format(value.KeepTogether)));
         e.Add(new XElement("KeepWithData", XmlCodecPrimitives.Format(value.KeepWithData)));
@@ -4941,6 +5959,11 @@ internal static class ReportXmlCodec
         string xsiType = XmlCodecPrimitives.TypeName(e);
         if (xsiType.Length != 0 && xsiType != "ReportBand") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
         var value = new global::ArtsReport.Core.ReportBand();
+        if (e.Element("TextureFill") is { } p_TextureFill) {
+            try {
+            value.TextureFill = R_ReportTextureFill(p_TextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextureFill, "TextureFill", error); }
+        }
         if (e.Element("Id") is { } p_Id) {
             try {
             value.Id = p_Id.Value;
@@ -4961,6 +5984,11 @@ internal static class ReportXmlCodec
             value.Visible = XmlCodecPrimitives.ReadBoolean(p_Visible.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Visible, "Visible", error); }
         }
+        if (e.Element("PageParity") is { } p_PageParity) {
+            try {
+            value.PageParity = R_ReportPageParity(p_PageParity);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_PageParity, "PageParity", error); }
+        }
         if (e.Element("BeforePrintEvent") is { } p_BeforePrintEvent) {
             try {
             value.BeforePrintEvent = p_BeforePrintEvent.Value;
@@ -4970,6 +5998,36 @@ internal static class ReportXmlCodec
             try {
             value.Height = XmlCodecPrimitives.ReadDouble(p_Height.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Height, "Height", error); }
+        }
+        if (e.Element("Background") is { } p_Background) {
+            try {
+            value.Background = p_Background.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Background, "Background", error); }
+        }
+        if (e.Element("EvenStyleName") is { } p_EvenStyleName) {
+            try {
+            value.EvenStyleName = p_EvenStyleName.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_EvenStyleName, "EvenStyleName", error); }
+        }
+        if (e.Element("BorderLines") is { } p_BorderLines) {
+            try {
+            value.BorderLines = R_ReportBorderLines(p_BorderLines);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_BorderLines, "BorderLines", error); }
+        }
+        if (e.Element("BorderColor") is { } p_BorderColor) {
+            try {
+            value.BorderColor = p_BorderColor.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_BorderColor, "BorderColor", error); }
+        }
+        if (e.Element("BorderWidth") is { } p_BorderWidth) {
+            try {
+            value.BorderWidth = XmlCodecPrimitives.ReadDouble(p_BorderWidth.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_BorderWidth, "BorderWidth", error); }
+        }
+        if (e.Element("BorderStyle") is { } p_BorderStyle) {
+            try {
+            value.BorderStyle = R_ReportBorderStyle(p_BorderStyle);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_BorderStyle, "BorderStyle", error); }
         }
         if (e.Element("DataSourceName") is { } p_DataSourceName) {
             try {
@@ -5035,6 +6093,31 @@ internal static class ReportXmlCodec
             value.PrintIfDataSourceEmpty = XmlCodecPrimitives.ReadBoolean(p_PrintIfDataSourceEmpty.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_PrintIfDataSourceEmpty, "PrintIfDataSourceEmpty", error); }
         }
+        if (e.Element("PrintIfDataBandEmpty") is { } p_PrintIfDataBandEmpty) {
+            try {
+            value.PrintIfDataBandEmpty = XmlCodecPrimitives.ReadBoolean(p_PrintIfDataBandEmpty.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_PrintIfDataBandEmpty, "PrintIfDataBandEmpty", error); }
+        }
+        if (e.Element("CompleteToNRows") is { } p_CompleteToNRows) {
+            try {
+            value.CompleteToNRows = XmlCodecPrimitives.ReadInt32(p_CompleteToNRows.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_CompleteToNRows, "CompleteToNRows", error); }
+        }
+        if (e.Element("IdColumn") is { } p_IdColumn) {
+            try {
+            value.IdColumn = p_IdColumn.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_IdColumn, "IdColumn", error); }
+        }
+        if (e.Element("ParentIdColumn") is { } p_ParentIdColumn) {
+            try {
+            value.ParentIdColumn = p_ParentIdColumn.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_ParentIdColumn, "ParentIdColumn", error); }
+        }
+        if (e.Element("Indent") is { } p_Indent) {
+            try {
+            value.Indent = XmlCodecPrimitives.ReadDouble(p_Indent.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Indent, "Indent", error); }
+        }
         if (e.Element("KeepDetail") is { } p_KeepDetail) {
             try {
             value.KeepDetail = XmlCodecPrimitives.ReadBoolean(p_KeepDetail.Value);
@@ -5059,6 +6142,16 @@ internal static class ReportXmlCodec
             try {
             value.GroupExpression = p_GroupExpression.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_GroupExpression, "GroupExpression", error); }
+        }
+        if (e.Element("OutlineExpression") is { } p_OutlineExpression) {
+            try {
+            value.OutlineExpression = p_OutlineExpression.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_OutlineExpression, "OutlineExpression", error); }
+        }
+        if (e.Element("GroupSortOrder") is { } p_GroupSortOrder) {
+            try {
+            value.GroupSortOrder = R_ReportSortDirection(p_GroupSortOrder);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_GroupSortOrder, "GroupSortOrder", error); }
         }
         if (e.Element("GroupHeaderName") is { } p_GroupHeaderName) {
             try {
@@ -5850,6 +6943,92 @@ internal static class ReportXmlCodec
         "Csv" => global::ArtsReport.Core.ReportDataSourceKind.Csv,
         "Xml" => global::ArtsReport.Core.ReportDataSourceKind.Xml,
         _ => throw new System.InvalidOperationException("XML枚举文本无效。") };
+    internal static XElement W_ReportDialogElement(global::ArtsReport.Core.ReportDialogElement value, string name, System.Collections.Generic.HashSet<object> ancestors = null)
+    {
+        if (value is null) return XmlCodecPrimitives.Nil(name);
+        if (value.GetType() != typeof(global::ArtsReport.Core.ReportDialogElement)) throw new System.InvalidOperationException("未知XML派生类型。");
+        ancestors ??= new(System.Collections.Generic.ReferenceEqualityComparer.Instance);
+        if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
+        try {
+        var e = new XElement(name);
+        if (value.Kind is not null) e.Add(XmlCodecPrimitives.StringElement("Kind", value.Kind));
+        if (value.Name is not null) e.Add(XmlCodecPrimitives.StringElement("Name", value.Name));
+        if (value.Properties is not null) { var a = new XElement("Properties"); foreach (var item in value.Properties) {
+            a.Add(W_ReportDialogProperty(item, "ReportDialogProperty", ancestors));
+        } e.Add(a); }
+        if (value.Controls is not null) { var a = new XElement("Controls"); foreach (var item in value.Controls) {
+            a.Add(W_ReportDialogElement(item, "ReportDialogElement", ancestors));
+        } e.Add(a); }
+        return e;
+        } finally { ancestors.Remove(value); }
+    }
+    internal static global::ArtsReport.Core.ReportDialogElement R_ReportDialogElement(XElement e)
+    {
+        if (XmlCodecPrimitives.IsNil(e)) return null;
+        string xsiType = XmlCodecPrimitives.TypeName(e);
+        if (xsiType.Length != 0 && xsiType != "ReportDialogElement") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
+        var value = new global::ArtsReport.Core.ReportDialogElement();
+        if (e.Element("Kind") is { } p_Kind) {
+            try {
+            value.Kind = p_Kind.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Kind, "Kind", error); }
+        }
+        if (e.Element("Name") is { } p_Name) {
+            try {
+            value.Name = p_Name.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Name, "Name", error); }
+        }
+        if (e.Element("Properties") is { } p_Properties) {
+            try {
+            var items = new System.Collections.Generic.List<global::ArtsReport.Core.ReportDialogProperty>();
+            foreach (var n in p_Properties.Elements()) {
+                if (n.Name == "ReportDialogProperty") items.Add(R_ReportDialogProperty(n));
+            }
+            value.Properties = items;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Properties, "Properties", error); }
+        }
+        if (e.Element("Controls") is { } p_Controls) {
+            try {
+            var items = new System.Collections.Generic.List<global::ArtsReport.Core.ReportDialogElement>();
+            foreach (var n in p_Controls.Elements()) {
+                if (n.Name == "ReportDialogElement") items.Add(R_ReportDialogElement(n));
+            }
+            value.Controls = items;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Controls, "Controls", error); }
+        }
+        return value;
+    }
+    internal static XElement W_ReportDialogProperty(global::ArtsReport.Core.ReportDialogProperty value, string name, System.Collections.Generic.HashSet<object> ancestors = null)
+    {
+        if (value is null) return XmlCodecPrimitives.Nil(name);
+        if (value.GetType() != typeof(global::ArtsReport.Core.ReportDialogProperty)) throw new System.InvalidOperationException("未知XML派生类型。");
+        ancestors ??= new(System.Collections.Generic.ReferenceEqualityComparer.Instance);
+        if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
+        try {
+        var e = new XElement(name);
+        if (value.Name is not null) e.Add(XmlCodecPrimitives.StringElement("Name", value.Name));
+        if (value.Value is not null) e.Add(XmlCodecPrimitives.StringElement("Value", value.Value));
+        return e;
+        } finally { ancestors.Remove(value); }
+    }
+    internal static global::ArtsReport.Core.ReportDialogProperty R_ReportDialogProperty(XElement e)
+    {
+        if (XmlCodecPrimitives.IsNil(e)) return null;
+        string xsiType = XmlCodecPrimitives.TypeName(e);
+        if (xsiType.Length != 0 && xsiType != "ReportDialogProperty") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
+        var value = new global::ArtsReport.Core.ReportDialogProperty();
+        if (e.Element("Name") is { } p_Name) {
+            try {
+            value.Name = p_Name.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Name, "Name", error); }
+        }
+        if (e.Element("Value") is { } p_Value) {
+            try {
+            value.Value = p_Value.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Value, "Value", error); }
+        }
+        return value;
+    }
     private static string W_ReportDockStyle(global::ArtsReport.Core.ReportDockStyle value) => value switch {
         global::ArtsReport.Core.ReportDockStyle.None => "None",
         global::ArtsReport.Core.ReportDockStyle.Left => "Left",
@@ -5881,8 +7060,13 @@ internal static class ReportXmlCodec
         if (value.Description is not null) e.Add(XmlCodecPrimitives.StringElement("Description", value.Description));
         if (value.Keywords is not null) e.Add(XmlCodecPrimitives.StringElement("Keywords", value.Keywords));
         if (value.Creator is not null) e.Add(XmlCodecPrimitives.StringElement("Creator", value.Creator));
+        if (value.PrintCopyNames is not null) e.Add(XmlCodecPrimitives.StringElement("PrintCopyNames", value.PrintCopyNames));
+        if (value.DefaultPrinterName is not null) e.Add(XmlCodecPrimitives.StringElement("DefaultPrinterName", value.DefaultPrinterName));
         if (value.Pages is not null) { var a = new XElement("Pages"); foreach (var item in value.Pages) {
             a.Add(W_ReportPage(item, "ReportPage", ancestors));
+        } e.Add(a); }
+        if (value.Dialogs is not null) { var a = new XElement("Dialogs"); foreach (var item in value.Dialogs) {
+            a.Add(W_ReportDialogElement(item, "ReportDialogElement", ancestors));
         } e.Add(a); }
         if (value.Parameters is not null) { var a = new XElement("Parameters"); foreach (var item in value.Parameters) {
             a.Add(W_ReportParameter(item, "ReportParameter", ancestors));
@@ -5953,6 +7137,16 @@ internal static class ReportXmlCodec
             value.Creator = p_Creator.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Creator, "Creator", error); }
         }
+        if (e.Element("PrintCopyNames") is { } p_PrintCopyNames) {
+            try {
+            value.PrintCopyNames = p_PrintCopyNames.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_PrintCopyNames, "PrintCopyNames", error); }
+        }
+        if (e.Element("DefaultPrinterName") is { } p_DefaultPrinterName) {
+            try {
+            value.DefaultPrinterName = p_DefaultPrinterName.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_DefaultPrinterName, "DefaultPrinterName", error); }
+        }
         if (e.Element("Pages") is { } p_Pages) {
             try {
             var items = new System.Collections.Generic.List<global::ArtsReport.Core.ReportPage>();
@@ -5961,6 +7155,15 @@ internal static class ReportXmlCodec
             }
             value.Pages = items;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Pages, "Pages", error); }
+        }
+        if (e.Element("Dialogs") is { } p_Dialogs) {
+            try {
+            var items = new System.Collections.Generic.List<global::ArtsReport.Core.ReportDialogElement>();
+            foreach (var n in p_Dialogs.Elements()) {
+                if (n.Name == "ReportDialogElement") items.Add(R_ReportDialogElement(n));
+            }
+            value.Dialogs = items;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Dialogs, "Dialogs", error); }
         }
         if (e.Element("Parameters") is { } p_Parameters) {
             try {
@@ -6290,6 +7493,7 @@ internal static class ReportXmlCodec
         if (value.Watermark is not null) e.Add(W_ReportWatermark(value.Watermark, "Watermark", ancestors));
         if (value.OutlineExpression is not null) e.Add(XmlCodecPrimitives.StringElement("OutlineExpression", value.OutlineExpression));
         e.Add(new XElement("TitleBeforeHeader", XmlCodecPrimitives.Format(value.TitleBeforeHeader)));
+        e.Add(new XElement("PrintOnPreviousPage", XmlCodecPrimitives.Format(value.PrintOnPreviousPage)));
         e.Add(new XElement("Visible", XmlCodecPrimitives.Format(value.Visible)));
         return e;
         } finally { ancestors.Remove(value); }
@@ -6339,6 +7543,11 @@ internal static class ReportXmlCodec
             value.TitleBeforeHeader = XmlCodecPrimitives.ReadBoolean(p_TitleBeforeHeader.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TitleBeforeHeader, "TitleBeforeHeader", error); }
         }
+        if (e.Element("PrintOnPreviousPage") is { } p_PrintOnPreviousPage) {
+            try {
+            value.PrintOnPreviousPage = XmlCodecPrimitives.ReadBoolean(p_PrintOnPreviousPage.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_PrintOnPreviousPage, "PrintOnPreviousPage", error); }
+        }
         if (e.Element("Visible") is { } p_Visible) {
             try {
             value.Visible = XmlCodecPrimitives.ReadBoolean(p_Visible.Value);
@@ -6346,6 +7555,16 @@ internal static class ReportXmlCodec
         }
         return value;
     }
+    private static string W_ReportPageParity(global::ArtsReport.Core.ReportPageParity value) => value switch {
+        global::ArtsReport.Core.ReportPageParity.All => "All",
+        global::ArtsReport.Core.ReportPageParity.Odd => "Odd",
+        global::ArtsReport.Core.ReportPageParity.Even => "Even",
+        _ => throw new System.InvalidOperationException("XML枚举值无效。") };
+    private static global::ArtsReport.Core.ReportPageParity R_ReportPageParity(XElement e) => e.Value.Trim() switch {
+        "All" => global::ArtsReport.Core.ReportPageParity.All,
+        "Odd" => global::ArtsReport.Core.ReportPageParity.Odd,
+        "Even" => global::ArtsReport.Core.ReportPageParity.Even,
+        _ => throw new System.InvalidOperationException("XML枚举文本无效。") };
     internal static XElement W_ReportParameter(global::ArtsReport.Core.ReportParameter value, string name, System.Collections.Generic.HashSet<object> ancestors = null)
     {
         if (value is null) return XmlCodecPrimitives.Nil(name);
@@ -6592,6 +7811,67 @@ internal static class ReportXmlCodec
         "DownThenAcross" => global::ArtsReport.Core.ReportTablePageOrder.DownThenAcross,
         "Wrapped" => global::ArtsReport.Core.ReportTablePageOrder.Wrapped,
         _ => throw new System.InvalidOperationException("XML枚举文本无效。") };
+    internal static XElement W_ReportTextureFill(global::ArtsReport.Core.ReportTextureFill value, string name, System.Collections.Generic.HashSet<object> ancestors = null)
+    {
+        if (value is null) return XmlCodecPrimitives.Nil(name);
+        if (value.GetType() != typeof(global::ArtsReport.Core.ReportTextureFill)) throw new System.InvalidOperationException("未知XML派生类型。");
+        ancestors ??= new(System.Collections.Generic.ReferenceEqualityComparer.Instance);
+        if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
+        try {
+        var e = new XElement(name);
+        if (value.ImageData is not null) e.Add(XmlCodecPrimitives.StringElement("ImageData", value.ImageData));
+        e.Add(new XElement("ImageWidth", XmlCodecPrimitives.Format(value.ImageWidth)));
+        e.Add(new XElement("ImageHeight", XmlCodecPrimitives.Format(value.ImageHeight)));
+        e.Add(new XElement("PreserveAspectRatio", XmlCodecPrimitives.Format(value.PreserveAspectRatio)));
+        e.Add(new XElement("WrapMode", W_TextureWrapMode(value.WrapMode)));
+        e.Add(new XElement("ImageOffsetX", XmlCodecPrimitives.Format(value.ImageOffsetX)));
+        e.Add(new XElement("ImageOffsetY", XmlCodecPrimitives.Format(value.ImageOffsetY)));
+        return e;
+        } finally { ancestors.Remove(value); }
+    }
+    internal static global::ArtsReport.Core.ReportTextureFill R_ReportTextureFill(XElement e)
+    {
+        if (XmlCodecPrimitives.IsNil(e)) return null;
+        string xsiType = XmlCodecPrimitives.TypeName(e);
+        if (xsiType.Length != 0 && xsiType != "ReportTextureFill") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
+        var value = new global::ArtsReport.Core.ReportTextureFill();
+        if (e.Element("ImageData") is { } p_ImageData) {
+            try {
+            value.ImageData = p_ImageData.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_ImageData, "ImageData", error); }
+        }
+        if (e.Element("ImageWidth") is { } p_ImageWidth) {
+            try {
+            value.ImageWidth = XmlCodecPrimitives.ReadInt32(p_ImageWidth.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_ImageWidth, "ImageWidth", error); }
+        }
+        if (e.Element("ImageHeight") is { } p_ImageHeight) {
+            try {
+            value.ImageHeight = XmlCodecPrimitives.ReadInt32(p_ImageHeight.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_ImageHeight, "ImageHeight", error); }
+        }
+        if (e.Element("PreserveAspectRatio") is { } p_PreserveAspectRatio) {
+            try {
+            value.PreserveAspectRatio = XmlCodecPrimitives.ReadBoolean(p_PreserveAspectRatio.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_PreserveAspectRatio, "PreserveAspectRatio", error); }
+        }
+        if (e.Element("WrapMode") is { } p_WrapMode) {
+            try {
+            value.WrapMode = R_TextureWrapMode(p_WrapMode);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_WrapMode, "WrapMode", error); }
+        }
+        if (e.Element("ImageOffsetX") is { } p_ImageOffsetX) {
+            try {
+            value.ImageOffsetX = XmlCodecPrimitives.ReadInt32(p_ImageOffsetX.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_ImageOffsetX, "ImageOffsetX", error); }
+        }
+        if (e.Element("ImageOffsetY") is { } p_ImageOffsetY) {
+            try {
+            value.ImageOffsetY = XmlCodecPrimitives.ReadInt32(p_ImageOffsetY.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_ImageOffsetY, "ImageOffsetY", error); }
+        }
+        return value;
+    }
     internal static XElement W_ReportTotal(global::ArtsReport.Core.ReportTotal value, string name, System.Collections.Generic.HashSet<object> ancestors = null)
     {
         if (value is null) return XmlCodecPrimitives.Nil(name);
@@ -6886,6 +8166,8 @@ internal static class ReportXmlCodec
         if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
         try {
         var e = new XElement(name);
+        if (value.TextureFill is not null) e.Add(W_ReportTextureFill(value.TextureFill, "TextureFill", ancestors));
+        if (value.TextTextureFill is not null) e.Add(W_ReportTextureFill(value.TextTextureFill, "TextTextureFill", ancestors));
         if (value.Id is not null) e.Add(XmlCodecPrimitives.StringElement("Id", value.Id));
         if (value.Name is not null) e.Add(XmlCodecPrimitives.StringElement("Name", value.Name));
         e.Add(new XElement("Left", XmlCodecPrimitives.Format(value.Left)));
@@ -6893,6 +8175,7 @@ internal static class ReportXmlCodec
         e.Add(new XElement("Width", XmlCodecPrimitives.Format(value.Width)));
         e.Add(new XElement("Height", XmlCodecPrimitives.Format(value.Height)));
         e.Add(new XElement("IsVisible", XmlCodecPrimitives.Format(value.IsVisible)));
+        e.Add(new XElement("RepeatedBandOnly", XmlCodecPrimitives.Format(value.RepeatedBandOnly)));
         if (value.VisibleExpression is not null) e.Add(XmlCodecPrimitives.StringElement("VisibleExpression", value.VisibleExpression));
         e.Add(new XElement("IsLocked", XmlCodecPrimitives.Format(value.IsLocked)));
         e.Add(new XElement("CanGrow", XmlCodecPrimitives.Format(value.CanGrow)));
@@ -6907,6 +8190,7 @@ internal static class ReportXmlCodec
         e.Add((value.FontSize.HasValue ? new XElement("FontSize", XmlCodecPrimitives.Format(value.FontSize.Value)) : XmlCodecPrimitives.Nil("FontSize")));
         if (value.Foreground is not null) e.Add(XmlCodecPrimitives.StringElement("Foreground", value.Foreground));
         if (value.Background is not null) e.Add(XmlCodecPrimitives.StringElement("Background", value.Background));
+        e.Add(new XElement("GlassBlend", XmlCodecPrimitives.Format(value.GlassBlend)));
         e.Add((value.Bold.HasValue ? new XElement("Bold", XmlCodecPrimitives.Format(value.Bold.Value)) : XmlCodecPrimitives.Nil("Bold")));
         e.Add((value.Italic.HasValue ? new XElement("Italic", XmlCodecPrimitives.Format(value.Italic.Value)) : XmlCodecPrimitives.Nil("Italic")));
         e.Add(new XElement("BorderLines", W_ReportBorderLines(value.BorderLines)));
@@ -6927,6 +8211,9 @@ internal static class ReportXmlCodec
         if (value.ExportableExpression is not null) e.Add(XmlCodecPrimitives.StringElement("ExportableExpression", value.ExportableExpression));
         if (value.Content is not null) e.Add(XmlCodecPrimitives.StringElement("Content", value.Content));
         if (value.Expression is not null) e.Add(XmlCodecPrimitives.StringElement("Expression", value.Expression));
+        if (value.Formats is not null) { var a = new XElement("Formats"); foreach (var item in value.Formats) {
+            a.Add(W_ReportExpressionFormat(item, "ReportExpressionFormat", ancestors));
+        } e.Add(a); }
         e.Add(new XElement("IsHtml", XmlCodecPrimitives.Format(value.IsHtml)));
         e.Add(new XElement("IsRtf", XmlCodecPrimitives.Format(value.IsRtf)));
         e.Add(new XElement("OldBreakStyle", XmlCodecPrimitives.Format(value.OldBreakStyle)));
@@ -6942,6 +8229,16 @@ internal static class ReportXmlCodec
         string xsiType = XmlCodecPrimitives.TypeName(e);
         if (xsiType.Length != 0 && xsiType != "RichTextObject") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
         var value = new global::ArtsReport.Core.RichTextObject();
+        if (e.Element("TextureFill") is { } p_TextureFill) {
+            try {
+            value.TextureFill = R_ReportTextureFill(p_TextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextureFill, "TextureFill", error); }
+        }
+        if (e.Element("TextTextureFill") is { } p_TextTextureFill) {
+            try {
+            value.TextTextureFill = R_ReportTextureFill(p_TextTextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextTextureFill, "TextTextureFill", error); }
+        }
         if (e.Element("Id") is { } p_Id) {
             try {
             value.Id = p_Id.Value;
@@ -6976,6 +8273,11 @@ internal static class ReportXmlCodec
             try {
             value.IsVisible = XmlCodecPrimitives.ReadBoolean(p_IsVisible.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_IsVisible, "IsVisible", error); }
+        }
+        if (e.Element("RepeatedBandOnly") is { } p_RepeatedBandOnly) {
+            try {
+            value.RepeatedBandOnly = XmlCodecPrimitives.ReadBoolean(p_RepeatedBandOnly.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RepeatedBandOnly, "RepeatedBandOnly", error); }
         }
         if (e.Element("VisibleExpression") is { } p_VisibleExpression) {
             try {
@@ -7046,6 +8348,11 @@ internal static class ReportXmlCodec
             try {
             value.Background = p_Background.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Background, "Background", error); }
+        }
+        if (e.Element("GlassBlend") is { } p_GlassBlend) {
+            try {
+            value.GlassBlend = XmlCodecPrimitives.ReadDouble(p_GlassBlend.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_GlassBlend, "GlassBlend", error); }
         }
         if (e.Element("Bold") is { } p_Bold) {
             try {
@@ -7135,6 +8442,15 @@ internal static class ReportXmlCodec
             value.Expression = p_Expression.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Expression, "Expression", error); }
         }
+        if (e.Element("Formats") is { } p_Formats) {
+            try {
+            var items = new System.Collections.Generic.List<global::ArtsReport.Core.ReportExpressionFormat>();
+            foreach (var n in p_Formats.Elements()) {
+                if (n.Name == "ReportExpressionFormat") items.Add(R_ReportExpressionFormat(n));
+            }
+            value.Formats = items;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Formats, "Formats", error); }
+        }
         if (e.Element("IsHtml") is { } p_IsHtml) {
             try {
             value.IsHtml = XmlCodecPrimitives.ReadBoolean(p_IsHtml.Value);
@@ -7167,6 +8483,67 @@ internal static class ReportXmlCodec
         }
         return value;
     }
+    internal static XElement W_ShapeFillPattern(global::ArtsReport.Core.ShapeFillPattern value, string name, System.Collections.Generic.HashSet<object> ancestors = null)
+    {
+        if (value is null) return XmlCodecPrimitives.Nil(name);
+        if (value.GetType() != typeof(global::ArtsReport.Core.ShapeFillPattern)) throw new System.InvalidOperationException("未知XML派生类型。");
+        ancestors ??= new(System.Collections.Generic.ReferenceEqualityComparer.Instance);
+        if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
+        try {
+        var e = new XElement(name);
+        e.Add(new XElement("Kind", W_ShapeFillPatternKind(value.Kind)));
+        if (value.EndColor is not null) e.Add(XmlCodecPrimitives.StringElement("EndColor", value.EndColor));
+        e.Add(new XElement("Angle", XmlCodecPrimitives.Format(value.Angle)));
+        e.Add(new XElement("Focus", XmlCodecPrimitives.Format(value.Focus)));
+        e.Add(new XElement("Contrast", XmlCodecPrimitives.Format(value.Contrast)));
+        return e;
+        } finally { ancestors.Remove(value); }
+    }
+    internal static global::ArtsReport.Core.ShapeFillPattern R_ShapeFillPattern(XElement e)
+    {
+        if (XmlCodecPrimitives.IsNil(e)) return null;
+        string xsiType = XmlCodecPrimitives.TypeName(e);
+        if (xsiType.Length != 0 && xsiType != "ShapeFillPattern") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
+        var value = new global::ArtsReport.Core.ShapeFillPattern();
+        if (e.Element("Kind") is { } p_Kind) {
+            try {
+            value.Kind = R_ShapeFillPatternKind(p_Kind);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Kind, "Kind", error); }
+        }
+        if (e.Element("EndColor") is { } p_EndColor) {
+            try {
+            value.EndColor = p_EndColor.Value;
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_EndColor, "EndColor", error); }
+        }
+        if (e.Element("Angle") is { } p_Angle) {
+            try {
+            value.Angle = XmlCodecPrimitives.ReadDouble(p_Angle.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Angle, "Angle", error); }
+        }
+        if (e.Element("Focus") is { } p_Focus) {
+            try {
+            value.Focus = XmlCodecPrimitives.ReadDouble(p_Focus.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Focus, "Focus", error); }
+        }
+        if (e.Element("Contrast") is { } p_Contrast) {
+            try {
+            value.Contrast = XmlCodecPrimitives.ReadDouble(p_Contrast.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Contrast, "Contrast", error); }
+        }
+        return value;
+    }
+    private static string W_ShapeFillPatternKind(global::ArtsReport.Core.ShapeFillPatternKind value) => value switch {
+        global::ArtsReport.Core.ShapeFillPatternKind.PathGradient => "PathGradient",
+        global::ArtsReport.Core.ShapeFillPatternKind.LinearGradient => "LinearGradient",
+        global::ArtsReport.Core.ShapeFillPatternKind.BackwardDiagonal => "BackwardDiagonal",
+        global::ArtsReport.Core.ShapeFillPatternKind.ForwardDiagonal => "ForwardDiagonal",
+        _ => throw new System.InvalidOperationException("XML枚举值无效。") };
+    private static global::ArtsReport.Core.ShapeFillPatternKind R_ShapeFillPatternKind(XElement e) => e.Value.Trim() switch {
+        "PathGradient" => global::ArtsReport.Core.ShapeFillPatternKind.PathGradient,
+        "LinearGradient" => global::ArtsReport.Core.ShapeFillPatternKind.LinearGradient,
+        "BackwardDiagonal" => global::ArtsReport.Core.ShapeFillPatternKind.BackwardDiagonal,
+        "ForwardDiagonal" => global::ArtsReport.Core.ShapeFillPatternKind.ForwardDiagonal,
+        _ => throw new System.InvalidOperationException("XML枚举文本无效。") };
     private static string W_ShapeKind(global::ArtsReport.Core.ShapeKind value) => value switch {
         global::ArtsReport.Core.ShapeKind.Rectangle => "Rectangle",
         global::ArtsReport.Core.ShapeKind.RoundedRectangle => "RoundedRectangle",
@@ -7193,6 +8570,8 @@ internal static class ReportXmlCodec
         if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
         try {
         var e = new XElement(name);
+        if (value.TextureFill is not null) e.Add(W_ReportTextureFill(value.TextureFill, "TextureFill", ancestors));
+        if (value.TextTextureFill is not null) e.Add(W_ReportTextureFill(value.TextTextureFill, "TextTextureFill", ancestors));
         if (value.Id is not null) e.Add(XmlCodecPrimitives.StringElement("Id", value.Id));
         if (value.Name is not null) e.Add(XmlCodecPrimitives.StringElement("Name", value.Name));
         e.Add(new XElement("Left", XmlCodecPrimitives.Format(value.Left)));
@@ -7200,6 +8579,7 @@ internal static class ReportXmlCodec
         e.Add(new XElement("Width", XmlCodecPrimitives.Format(value.Width)));
         e.Add(new XElement("Height", XmlCodecPrimitives.Format(value.Height)));
         e.Add(new XElement("IsVisible", XmlCodecPrimitives.Format(value.IsVisible)));
+        e.Add(new XElement("RepeatedBandOnly", XmlCodecPrimitives.Format(value.RepeatedBandOnly)));
         if (value.VisibleExpression is not null) e.Add(XmlCodecPrimitives.StringElement("VisibleExpression", value.VisibleExpression));
         e.Add(new XElement("IsLocked", XmlCodecPrimitives.Format(value.IsLocked)));
         e.Add(new XElement("CanGrow", XmlCodecPrimitives.Format(value.CanGrow)));
@@ -7214,6 +8594,7 @@ internal static class ReportXmlCodec
         e.Add((value.FontSize.HasValue ? new XElement("FontSize", XmlCodecPrimitives.Format(value.FontSize.Value)) : XmlCodecPrimitives.Nil("FontSize")));
         if (value.Foreground is not null) e.Add(XmlCodecPrimitives.StringElement("Foreground", value.Foreground));
         if (value.Background is not null) e.Add(XmlCodecPrimitives.StringElement("Background", value.Background));
+        e.Add(new XElement("GlassBlend", XmlCodecPrimitives.Format(value.GlassBlend)));
         e.Add((value.Bold.HasValue ? new XElement("Bold", XmlCodecPrimitives.Format(value.Bold.Value)) : XmlCodecPrimitives.Nil("Bold")));
         e.Add((value.Italic.HasValue ? new XElement("Italic", XmlCodecPrimitives.Format(value.Italic.Value)) : XmlCodecPrimitives.Nil("Italic")));
         e.Add(new XElement("BorderLines", W_ReportBorderLines(value.BorderLines)));
@@ -7238,6 +8619,7 @@ internal static class ReportXmlCodec
         } e.Add(a); }
         if (value.StrokeColor is not null) e.Add(XmlCodecPrimitives.StringElement("StrokeColor", value.StrokeColor));
         if (value.FillColor is not null) e.Add(XmlCodecPrimitives.StringElement("FillColor", value.FillColor));
+        if (value.FillPattern is not null) e.Add(W_ShapeFillPattern(value.FillPattern, "FillPattern", ancestors));
         e.Add(new XElement("StrokeWidth", XmlCodecPrimitives.Format(value.StrokeWidth)));
         return e;
         } finally { ancestors.Remove(value); }
@@ -7248,6 +8630,16 @@ internal static class ReportXmlCodec
         string xsiType = XmlCodecPrimitives.TypeName(e);
         if (xsiType.Length != 0 && xsiType != "ShapeObject") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
         var value = new global::ArtsReport.Core.ShapeObject();
+        if (e.Element("TextureFill") is { } p_TextureFill) {
+            try {
+            value.TextureFill = R_ReportTextureFill(p_TextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextureFill, "TextureFill", error); }
+        }
+        if (e.Element("TextTextureFill") is { } p_TextTextureFill) {
+            try {
+            value.TextTextureFill = R_ReportTextureFill(p_TextTextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextTextureFill, "TextTextureFill", error); }
+        }
         if (e.Element("Id") is { } p_Id) {
             try {
             value.Id = p_Id.Value;
@@ -7282,6 +8674,11 @@ internal static class ReportXmlCodec
             try {
             value.IsVisible = XmlCodecPrimitives.ReadBoolean(p_IsVisible.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_IsVisible, "IsVisible", error); }
+        }
+        if (e.Element("RepeatedBandOnly") is { } p_RepeatedBandOnly) {
+            try {
+            value.RepeatedBandOnly = XmlCodecPrimitives.ReadBoolean(p_RepeatedBandOnly.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RepeatedBandOnly, "RepeatedBandOnly", error); }
         }
         if (e.Element("VisibleExpression") is { } p_VisibleExpression) {
             try {
@@ -7352,6 +8749,11 @@ internal static class ReportXmlCodec
             try {
             value.Background = p_Background.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Background, "Background", error); }
+        }
+        if (e.Element("GlassBlend") is { } p_GlassBlend) {
+            try {
+            value.GlassBlend = XmlCodecPrimitives.ReadDouble(p_GlassBlend.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_GlassBlend, "GlassBlend", error); }
         }
         if (e.Element("Bold") is { } p_Bold) {
             try {
@@ -7455,6 +8857,11 @@ internal static class ReportXmlCodec
             value.FillColor = p_FillColor.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_FillColor, "FillColor", error); }
         }
+        if (e.Element("FillPattern") is { } p_FillPattern) {
+            try {
+            value.FillPattern = R_ShapeFillPattern(p_FillPattern);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_FillPattern, "FillPattern", error); }
+        }
         if (e.Element("StrokeWidth") is { } p_StrokeWidth) {
             try {
             value.StrokeWidth = XmlCodecPrimitives.ReadDouble(p_StrokeWidth.Value);
@@ -7501,6 +8908,8 @@ internal static class ReportXmlCodec
         if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
         try {
         var e = new XElement(name);
+        if (value.TextureFill is not null) e.Add(W_ReportTextureFill(value.TextureFill, "TextureFill", ancestors));
+        if (value.TextTextureFill is not null) e.Add(W_ReportTextureFill(value.TextTextureFill, "TextTextureFill", ancestors));
         if (value.Id is not null) e.Add(XmlCodecPrimitives.StringElement("Id", value.Id));
         if (value.Name is not null) e.Add(XmlCodecPrimitives.StringElement("Name", value.Name));
         e.Add(new XElement("Left", XmlCodecPrimitives.Format(value.Left)));
@@ -7508,6 +8917,7 @@ internal static class ReportXmlCodec
         e.Add(new XElement("Width", XmlCodecPrimitives.Format(value.Width)));
         e.Add(new XElement("Height", XmlCodecPrimitives.Format(value.Height)));
         e.Add(new XElement("IsVisible", XmlCodecPrimitives.Format(value.IsVisible)));
+        e.Add(new XElement("RepeatedBandOnly", XmlCodecPrimitives.Format(value.RepeatedBandOnly)));
         if (value.VisibleExpression is not null) e.Add(XmlCodecPrimitives.StringElement("VisibleExpression", value.VisibleExpression));
         e.Add(new XElement("IsLocked", XmlCodecPrimitives.Format(value.IsLocked)));
         e.Add(new XElement("CanGrow", XmlCodecPrimitives.Format(value.CanGrow)));
@@ -7522,6 +8932,7 @@ internal static class ReportXmlCodec
         e.Add((value.FontSize.HasValue ? new XElement("FontSize", XmlCodecPrimitives.Format(value.FontSize.Value)) : XmlCodecPrimitives.Nil("FontSize")));
         if (value.Foreground is not null) e.Add(XmlCodecPrimitives.StringElement("Foreground", value.Foreground));
         if (value.Background is not null) e.Add(XmlCodecPrimitives.StringElement("Background", value.Background));
+        e.Add(new XElement("GlassBlend", XmlCodecPrimitives.Format(value.GlassBlend)));
         e.Add((value.Bold.HasValue ? new XElement("Bold", XmlCodecPrimitives.Format(value.Bold.Value)) : XmlCodecPrimitives.Nil("Bold")));
         e.Add((value.Italic.HasValue ? new XElement("Italic", XmlCodecPrimitives.Format(value.Italic.Value)) : XmlCodecPrimitives.Nil("Italic")));
         e.Add(new XElement("BorderLines", W_ReportBorderLines(value.BorderLines)));
@@ -7541,6 +8952,7 @@ internal static class ReportXmlCodec
         e.Add(new XElement("Exportable", XmlCodecPrimitives.Format(value.Exportable)));
         if (value.ExportableExpression is not null) e.Add(XmlCodecPrimitives.StringElement("ExportableExpression", value.ExportableExpression));
         if (value.ReportPageName is not null) e.Add(XmlCodecPrimitives.StringElement("ReportPageName", value.ReportPageName));
+        e.Add(new XElement("PrintOnParent", XmlCodecPrimitives.Format(value.PrintOnParent)));
         if (value.TemplateReference is not null) e.Add(XmlCodecPrimitives.StringElement("TemplateReference", value.TemplateReference));
         if (value.DataSourceName is not null) e.Add(XmlCodecPrimitives.StringElement("DataSourceName", value.DataSourceName));
         if (value.InlineReport is not null) e.Add(W_ReportDocument(value.InlineReport, "InlineReport", ancestors));
@@ -7553,6 +8965,16 @@ internal static class ReportXmlCodec
         string xsiType = XmlCodecPrimitives.TypeName(e);
         if (xsiType.Length != 0 && xsiType != "SubreportObject") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
         var value = new global::ArtsReport.Core.SubreportObject();
+        if (e.Element("TextureFill") is { } p_TextureFill) {
+            try {
+            value.TextureFill = R_ReportTextureFill(p_TextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextureFill, "TextureFill", error); }
+        }
+        if (e.Element("TextTextureFill") is { } p_TextTextureFill) {
+            try {
+            value.TextTextureFill = R_ReportTextureFill(p_TextTextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextTextureFill, "TextTextureFill", error); }
+        }
         if (e.Element("Id") is { } p_Id) {
             try {
             value.Id = p_Id.Value;
@@ -7587,6 +9009,11 @@ internal static class ReportXmlCodec
             try {
             value.IsVisible = XmlCodecPrimitives.ReadBoolean(p_IsVisible.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_IsVisible, "IsVisible", error); }
+        }
+        if (e.Element("RepeatedBandOnly") is { } p_RepeatedBandOnly) {
+            try {
+            value.RepeatedBandOnly = XmlCodecPrimitives.ReadBoolean(p_RepeatedBandOnly.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RepeatedBandOnly, "RepeatedBandOnly", error); }
         }
         if (e.Element("VisibleExpression") is { } p_VisibleExpression) {
             try {
@@ -7657,6 +9084,11 @@ internal static class ReportXmlCodec
             try {
             value.Background = p_Background.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Background, "Background", error); }
+        }
+        if (e.Element("GlassBlend") is { } p_GlassBlend) {
+            try {
+            value.GlassBlend = XmlCodecPrimitives.ReadDouble(p_GlassBlend.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_GlassBlend, "GlassBlend", error); }
         }
         if (e.Element("Bold") is { } p_Bold) {
             try {
@@ -7741,6 +9173,11 @@ internal static class ReportXmlCodec
             value.ReportPageName = p_ReportPageName.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_ReportPageName, "ReportPageName", error); }
         }
+        if (e.Element("PrintOnParent") is { } p_PrintOnParent) {
+            try {
+            value.PrintOnParent = XmlCodecPrimitives.ReadBoolean(p_PrintOnParent.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_PrintOnParent, "PrintOnParent", error); }
+        }
         if (e.Element("TemplateReference") is { } p_TemplateReference) {
             try {
             value.TemplateReference = p_TemplateReference.Value;
@@ -7770,7 +9207,9 @@ internal static class ReportXmlCodec
         if (value.Components is null) throw new System.InvalidOperationException("单元格组件集合不能为空引用。");
         if (value.Components is not null) { var a = new XElement("Components"); foreach (var item in value.Components) {
             if (!TableCell.SupportsComponent(item)) throw new System.InvalidOperationException("单元格组件无效：" + item?.Name);
+            if (item.GetType() == typeof(global::ArtsReport.Core.BarcodeObject)) { a.Add(W_ReportComponent(item, "BarcodeObject", ancestors)); continue; }
             if (item.GetType() == typeof(global::ArtsReport.Core.CheckBoxObject)) { a.Add(W_ReportComponent(item, "CheckBoxObject", ancestors)); continue; }
+            if (item.GetType() == typeof(global::ArtsReport.Core.PictureObject)) { a.Add(W_ReportComponent(item, "PictureObject", ancestors)); continue; }
             if (item.GetType() == typeof(global::ArtsReport.Core.TextObject)) { a.Add(W_ReportComponent(item, "TextObject", ancestors)); continue; }
             throw new System.InvalidOperationException("未知XML集合元素类型。");
         } e.Add(a); }
@@ -7824,6 +9263,8 @@ internal static class ReportXmlCodec
             foreach (var n in p_Components.Elements()) {
                 if (n.Name == "TextObject" && !XmlCodecPrimitives.IsNil(n) && XmlCodecPrimitives.TypeName(n) is "" or "TextObject") { items.Add(R_TextObject(n)); continue; }
                 if (n.Name == "CheckBoxObject" && !XmlCodecPrimitives.IsNil(n) && XmlCodecPrimitives.TypeName(n) is "" or "CheckBoxObject") { items.Add(R_CheckBoxObject(n)); continue; }
+                if (n.Name == "PictureObject" && !XmlCodecPrimitives.IsNil(n) && XmlCodecPrimitives.TypeName(n) is "" or "PictureObject") { items.Add(R_PictureObject(n)); continue; }
+                if (n.Name == "BarcodeObject" && !XmlCodecPrimitives.IsNil(n) && XmlCodecPrimitives.TypeName(n) is "" or "BarcodeObject") { items.Add(R_BarcodeObject(n)); continue; }
                 throw new System.InvalidOperationException("无效或不支持的单元格组件：" + n.Name);
             }
             value.Components = items;
@@ -8069,6 +9510,8 @@ internal static class ReportXmlCodec
         if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
         try {
         var e = new XElement(name);
+        if (value.TextureFill is not null) e.Add(W_ReportTextureFill(value.TextureFill, "TextureFill", ancestors));
+        if (value.TextTextureFill is not null) e.Add(W_ReportTextureFill(value.TextTextureFill, "TextTextureFill", ancestors));
         if (value.Id is not null) e.Add(XmlCodecPrimitives.StringElement("Id", value.Id));
         if (value.Name is not null) e.Add(XmlCodecPrimitives.StringElement("Name", value.Name));
         e.Add(new XElement("Left", XmlCodecPrimitives.Format(value.Left)));
@@ -8076,6 +9519,7 @@ internal static class ReportXmlCodec
         e.Add(new XElement("Width", XmlCodecPrimitives.Format(value.Width)));
         e.Add(new XElement("Height", XmlCodecPrimitives.Format(value.Height)));
         e.Add(new XElement("IsVisible", XmlCodecPrimitives.Format(value.IsVisible)));
+        e.Add(new XElement("RepeatedBandOnly", XmlCodecPrimitives.Format(value.RepeatedBandOnly)));
         if (value.VisibleExpression is not null) e.Add(XmlCodecPrimitives.StringElement("VisibleExpression", value.VisibleExpression));
         e.Add(new XElement("IsLocked", XmlCodecPrimitives.Format(value.IsLocked)));
         e.Add(new XElement("CanGrow", XmlCodecPrimitives.Format(value.CanGrow)));
@@ -8090,6 +9534,7 @@ internal static class ReportXmlCodec
         e.Add((value.FontSize.HasValue ? new XElement("FontSize", XmlCodecPrimitives.Format(value.FontSize.Value)) : XmlCodecPrimitives.Nil("FontSize")));
         if (value.Foreground is not null) e.Add(XmlCodecPrimitives.StringElement("Foreground", value.Foreground));
         if (value.Background is not null) e.Add(XmlCodecPrimitives.StringElement("Background", value.Background));
+        e.Add(new XElement("GlassBlend", XmlCodecPrimitives.Format(value.GlassBlend)));
         e.Add((value.Bold.HasValue ? new XElement("Bold", XmlCodecPrimitives.Format(value.Bold.Value)) : XmlCodecPrimitives.Nil("Bold")));
         e.Add((value.Italic.HasValue ? new XElement("Italic", XmlCodecPrimitives.Format(value.Italic.Value)) : XmlCodecPrimitives.Nil("Italic")));
         e.Add(new XElement("BorderLines", W_ReportBorderLines(value.BorderLines)));
@@ -8121,6 +9566,7 @@ internal static class ReportXmlCodec
         e.Add(new XElement("HorizontalPagination", XmlCodecPrimitives.Format(value.HorizontalPagination)));
         e.Add(new XElement("HeaderColumnCount", XmlCodecPrimitives.Format(value.HeaderColumnCount)));
         e.Add(new XElement("PageOrder", W_ReportTablePageOrder(value.PageOrder)));
+        e.Add(new XElement("WrappedGap", XmlCodecPrimitives.Format(value.WrappedGap)));
         e.Add((value.HeaderRowCount.HasValue ? new XElement("HeaderRowCount", XmlCodecPrimitives.Format(value.HeaderRowCount.Value)) : XmlCodecPrimitives.Nil("HeaderRowCount")));
         return e;
         } finally { ancestors.Remove(value); }
@@ -8131,6 +9577,16 @@ internal static class ReportXmlCodec
         string xsiType = XmlCodecPrimitives.TypeName(e);
         if (xsiType.Length != 0 && xsiType != "TableObject") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
         var value = new global::ArtsReport.Core.TableObject();
+        if (e.Element("TextureFill") is { } p_TextureFill) {
+            try {
+            value.TextureFill = R_ReportTextureFill(p_TextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextureFill, "TextureFill", error); }
+        }
+        if (e.Element("TextTextureFill") is { } p_TextTextureFill) {
+            try {
+            value.TextTextureFill = R_ReportTextureFill(p_TextTextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextTextureFill, "TextTextureFill", error); }
+        }
         if (e.Element("Id") is { } p_Id) {
             try {
             value.Id = p_Id.Value;
@@ -8165,6 +9621,11 @@ internal static class ReportXmlCodec
             try {
             value.IsVisible = XmlCodecPrimitives.ReadBoolean(p_IsVisible.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_IsVisible, "IsVisible", error); }
+        }
+        if (e.Element("RepeatedBandOnly") is { } p_RepeatedBandOnly) {
+            try {
+            value.RepeatedBandOnly = XmlCodecPrimitives.ReadBoolean(p_RepeatedBandOnly.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RepeatedBandOnly, "RepeatedBandOnly", error); }
         }
         if (e.Element("VisibleExpression") is { } p_VisibleExpression) {
             try {
@@ -8235,6 +9696,11 @@ internal static class ReportXmlCodec
             try {
             value.Background = p_Background.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Background, "Background", error); }
+        }
+        if (e.Element("GlassBlend") is { } p_GlassBlend) {
+            try {
+            value.GlassBlend = XmlCodecPrimitives.ReadDouble(p_GlassBlend.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_GlassBlend, "GlassBlend", error); }
         }
         if (e.Element("Bold") is { } p_Bold) {
             try {
@@ -8367,6 +9833,11 @@ internal static class ReportXmlCodec
             value.PageOrder = R_ReportTablePageOrder(p_PageOrder);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_PageOrder, "PageOrder", error); }
         }
+        if (e.Element("WrappedGap") is { } p_WrappedGap) {
+            try {
+            value.WrappedGap = XmlCodecPrimitives.ReadDouble(p_WrappedGap.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_WrappedGap, "WrappedGap", error); }
+        }
         if (e.Element("HeaderRowCount") is { } p_HeaderRowCount) {
             try {
             value.HeaderRowCount = (XmlCodecPrimitives.IsNil(p_HeaderRowCount) ? (global::System.Int32?)null : XmlCodecPrimitives.ReadInt32(p_HeaderRowCount.Value));
@@ -8483,11 +9954,13 @@ internal static class ReportXmlCodec
         global::ArtsReport.Core.TextHorizontalAlignment.Left => "Left",
         global::ArtsReport.Core.TextHorizontalAlignment.Center => "Center",
         global::ArtsReport.Core.TextHorizontalAlignment.Right => "Right",
+        global::ArtsReport.Core.TextHorizontalAlignment.Justify => "Justify",
         _ => throw new System.InvalidOperationException("XML枚举值无效。") };
     private static global::ArtsReport.Core.TextHorizontalAlignment R_TextHorizontalAlignment(XElement e) => e.Value.Trim() switch {
         "Left" => global::ArtsReport.Core.TextHorizontalAlignment.Left,
         "Center" => global::ArtsReport.Core.TextHorizontalAlignment.Center,
         "Right" => global::ArtsReport.Core.TextHorizontalAlignment.Right,
+        "Justify" => global::ArtsReport.Core.TextHorizontalAlignment.Justify,
         _ => throw new System.InvalidOperationException("XML枚举文本无效。") };
     internal static XElement W_TextObject(global::ArtsReport.Core.TextObject value, string name, System.Collections.Generic.HashSet<object> ancestors = null)
     {
@@ -8499,6 +9972,8 @@ internal static class ReportXmlCodec
         if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
         try {
         var e = new XElement(name);
+        if (value.TextureFill is not null) e.Add(W_ReportTextureFill(value.TextureFill, "TextureFill", ancestors));
+        if (value.TextTextureFill is not null) e.Add(W_ReportTextureFill(value.TextTextureFill, "TextTextureFill", ancestors));
         if (value.Id is not null) e.Add(XmlCodecPrimitives.StringElement("Id", value.Id));
         if (value.Name is not null) e.Add(XmlCodecPrimitives.StringElement("Name", value.Name));
         e.Add(new XElement("Left", XmlCodecPrimitives.Format(value.Left)));
@@ -8506,6 +9981,7 @@ internal static class ReportXmlCodec
         e.Add(new XElement("Width", XmlCodecPrimitives.Format(value.Width)));
         e.Add(new XElement("Height", XmlCodecPrimitives.Format(value.Height)));
         e.Add(new XElement("IsVisible", XmlCodecPrimitives.Format(value.IsVisible)));
+        e.Add(new XElement("RepeatedBandOnly", XmlCodecPrimitives.Format(value.RepeatedBandOnly)));
         if (value.VisibleExpression is not null) e.Add(XmlCodecPrimitives.StringElement("VisibleExpression", value.VisibleExpression));
         e.Add(new XElement("IsLocked", XmlCodecPrimitives.Format(value.IsLocked)));
         e.Add(new XElement("CanGrow", XmlCodecPrimitives.Format(value.CanGrow)));
@@ -8520,6 +9996,7 @@ internal static class ReportXmlCodec
         e.Add((value.FontSize.HasValue ? new XElement("FontSize", XmlCodecPrimitives.Format(value.FontSize.Value)) : XmlCodecPrimitives.Nil("FontSize")));
         if (value.Foreground is not null) e.Add(XmlCodecPrimitives.StringElement("Foreground", value.Foreground));
         if (value.Background is not null) e.Add(XmlCodecPrimitives.StringElement("Background", value.Background));
+        e.Add(new XElement("GlassBlend", XmlCodecPrimitives.Format(value.GlassBlend)));
         e.Add((value.Bold.HasValue ? new XElement("Bold", XmlCodecPrimitives.Format(value.Bold.Value)) : XmlCodecPrimitives.Nil("Bold")));
         e.Add((value.Italic.HasValue ? new XElement("Italic", XmlCodecPrimitives.Format(value.Italic.Value)) : XmlCodecPrimitives.Nil("Italic")));
         e.Add(new XElement("BorderLines", W_ReportBorderLines(value.BorderLines)));
@@ -8539,6 +10016,9 @@ internal static class ReportXmlCodec
         e.Add(new XElement("Exportable", XmlCodecPrimitives.Format(value.Exportable)));
         if (value.ExportableExpression is not null) e.Add(XmlCodecPrimitives.StringElement("ExportableExpression", value.ExportableExpression));
         if (value.Text is not null) e.Add(XmlCodecPrimitives.StringElement("Text", value.Text));
+        e.Add(new XElement("HtmlTags", XmlCodecPrimitives.Format(value.HtmlTags)));
+        e.Add(new XElement("Editable", XmlCodecPrimitives.Format(value.Editable)));
+        e.Add(new XElement("RowStepX", XmlCodecPrimitives.Format(value.RowStepX)));
         if (value.Expression is not null) e.Add(XmlCodecPrimitives.StringElement("Expression", value.Expression));
         if (value.FormatString is not null) e.Add(XmlCodecPrimitives.StringElement("FormatString", value.FormatString));
         if (value.NumberFormat is not null) e.Add(W_ReportNumberFormat(value.NumberFormat, "NumberFormat", ancestors));
@@ -8576,6 +10056,16 @@ internal static class ReportXmlCodec
         if (xsiType == "ZipCodeObject") return R_ZipCodeObject(e);
         if (xsiType.Length != 0 && xsiType != "TextObject") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
         var value = new global::ArtsReport.Core.TextObject();
+        if (e.Element("TextureFill") is { } p_TextureFill) {
+            try {
+            value.TextureFill = R_ReportTextureFill(p_TextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextureFill, "TextureFill", error); }
+        }
+        if (e.Element("TextTextureFill") is { } p_TextTextureFill) {
+            try {
+            value.TextTextureFill = R_ReportTextureFill(p_TextTextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextTextureFill, "TextTextureFill", error); }
+        }
         if (e.Element("Id") is { } p_Id) {
             try {
             value.Id = p_Id.Value;
@@ -8610,6 +10100,11 @@ internal static class ReportXmlCodec
             try {
             value.IsVisible = XmlCodecPrimitives.ReadBoolean(p_IsVisible.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_IsVisible, "IsVisible", error); }
+        }
+        if (e.Element("RepeatedBandOnly") is { } p_RepeatedBandOnly) {
+            try {
+            value.RepeatedBandOnly = XmlCodecPrimitives.ReadBoolean(p_RepeatedBandOnly.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RepeatedBandOnly, "RepeatedBandOnly", error); }
         }
         if (e.Element("VisibleExpression") is { } p_VisibleExpression) {
             try {
@@ -8680,6 +10175,11 @@ internal static class ReportXmlCodec
             try {
             value.Background = p_Background.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Background, "Background", error); }
+        }
+        if (e.Element("GlassBlend") is { } p_GlassBlend) {
+            try {
+            value.GlassBlend = XmlCodecPrimitives.ReadDouble(p_GlassBlend.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_GlassBlend, "GlassBlend", error); }
         }
         if (e.Element("Bold") is { } p_Bold) {
             try {
@@ -8763,6 +10263,21 @@ internal static class ReportXmlCodec
             try {
             value.Text = p_Text.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Text, "Text", error); }
+        }
+        if (e.Element("HtmlTags") is { } p_HtmlTags) {
+            try {
+            value.HtmlTags = XmlCodecPrimitives.ReadBoolean(p_HtmlTags.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_HtmlTags, "HtmlTags", error); }
+        }
+        if (e.Element("Editable") is { } p_Editable) {
+            try {
+            value.Editable = XmlCodecPrimitives.ReadBoolean(p_Editable.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Editable, "Editable", error); }
+        }
+        if (e.Element("RowStepX") is { } p_RowStepX) {
+            try {
+            value.RowStepX = XmlCodecPrimitives.ReadDouble(p_RowStepX.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RowStepX, "RowStepX", error); }
         }
         if (e.Element("Expression") is { } p_Expression) {
             try {
@@ -8914,6 +10429,20 @@ internal static class ReportXmlCodec
         "Center" => global::ArtsReport.Core.TextVerticalAlignment.Center,
         "Bottom" => global::ArtsReport.Core.TextVerticalAlignment.Bottom,
         _ => throw new System.InvalidOperationException("XML枚举文本无效。") };
+    private static string W_TextureWrapMode(global::ArtsReport.Core.TextureWrapMode value) => value switch {
+        global::ArtsReport.Core.TextureWrapMode.Tile => "Tile",
+        global::ArtsReport.Core.TextureWrapMode.TileFlipX => "TileFlipX",
+        global::ArtsReport.Core.TextureWrapMode.TileFlipY => "TileFlipY",
+        global::ArtsReport.Core.TextureWrapMode.TileFlipXY => "TileFlipXY",
+        global::ArtsReport.Core.TextureWrapMode.Clamp => "Clamp",
+        _ => throw new System.InvalidOperationException("XML枚举值无效。") };
+    private static global::ArtsReport.Core.TextureWrapMode R_TextureWrapMode(XElement e) => e.Value.Trim() switch {
+        "Tile" => global::ArtsReport.Core.TextureWrapMode.Tile,
+        "TileFlipX" => global::ArtsReport.Core.TextureWrapMode.TileFlipX,
+        "TileFlipY" => global::ArtsReport.Core.TextureWrapMode.TileFlipY,
+        "TileFlipXY" => global::ArtsReport.Core.TextureWrapMode.TileFlipXY,
+        "Clamp" => global::ArtsReport.Core.TextureWrapMode.Clamp,
+        _ => throw new System.InvalidOperationException("XML枚举文本无效。") };
     private static string W_WatermarkImageSize(global::ArtsReport.Core.WatermarkImageSize value) => value switch {
         global::ArtsReport.Core.WatermarkImageSize.Normal => "Normal",
         global::ArtsReport.Core.WatermarkImageSize.Center => "Center",
@@ -8948,6 +10477,8 @@ internal static class ReportXmlCodec
         if (!ancestors.Add(value)) throw new System.InvalidOperationException("XML模型包含循环引用。");
         try {
         var e = new XElement(name);
+        if (value.TextureFill is not null) e.Add(W_ReportTextureFill(value.TextureFill, "TextureFill", ancestors));
+        if (value.TextTextureFill is not null) e.Add(W_ReportTextureFill(value.TextTextureFill, "TextTextureFill", ancestors));
         if (value.Id is not null) e.Add(XmlCodecPrimitives.StringElement("Id", value.Id));
         if (value.Name is not null) e.Add(XmlCodecPrimitives.StringElement("Name", value.Name));
         e.Add(new XElement("Left", XmlCodecPrimitives.Format(value.Left)));
@@ -8955,6 +10486,7 @@ internal static class ReportXmlCodec
         e.Add(new XElement("Width", XmlCodecPrimitives.Format(value.Width)));
         e.Add(new XElement("Height", XmlCodecPrimitives.Format(value.Height)));
         e.Add(new XElement("IsVisible", XmlCodecPrimitives.Format(value.IsVisible)));
+        e.Add(new XElement("RepeatedBandOnly", XmlCodecPrimitives.Format(value.RepeatedBandOnly)));
         if (value.VisibleExpression is not null) e.Add(XmlCodecPrimitives.StringElement("VisibleExpression", value.VisibleExpression));
         e.Add(new XElement("IsLocked", XmlCodecPrimitives.Format(value.IsLocked)));
         e.Add(new XElement("CanGrow", XmlCodecPrimitives.Format(value.CanGrow)));
@@ -8969,6 +10501,7 @@ internal static class ReportXmlCodec
         e.Add((value.FontSize.HasValue ? new XElement("FontSize", XmlCodecPrimitives.Format(value.FontSize.Value)) : XmlCodecPrimitives.Nil("FontSize")));
         if (value.Foreground is not null) e.Add(XmlCodecPrimitives.StringElement("Foreground", value.Foreground));
         if (value.Background is not null) e.Add(XmlCodecPrimitives.StringElement("Background", value.Background));
+        e.Add(new XElement("GlassBlend", XmlCodecPrimitives.Format(value.GlassBlend)));
         e.Add((value.Bold.HasValue ? new XElement("Bold", XmlCodecPrimitives.Format(value.Bold.Value)) : XmlCodecPrimitives.Nil("Bold")));
         e.Add((value.Italic.HasValue ? new XElement("Italic", XmlCodecPrimitives.Format(value.Italic.Value)) : XmlCodecPrimitives.Nil("Italic")));
         e.Add(new XElement("BorderLines", W_ReportBorderLines(value.BorderLines)));
@@ -8988,6 +10521,9 @@ internal static class ReportXmlCodec
         e.Add(new XElement("Exportable", XmlCodecPrimitives.Format(value.Exportable)));
         if (value.ExportableExpression is not null) e.Add(XmlCodecPrimitives.StringElement("ExportableExpression", value.ExportableExpression));
         if (value.Text is not null) e.Add(XmlCodecPrimitives.StringElement("Text", value.Text));
+        e.Add(new XElement("HtmlTags", XmlCodecPrimitives.Format(value.HtmlTags)));
+        e.Add(new XElement("Editable", XmlCodecPrimitives.Format(value.Editable)));
+        e.Add(new XElement("RowStepX", XmlCodecPrimitives.Format(value.RowStepX)));
         if (value.Expression is not null) e.Add(XmlCodecPrimitives.StringElement("Expression", value.Expression));
         if (value.FormatString is not null) e.Add(XmlCodecPrimitives.StringElement("FormatString", value.FormatString));
         if (value.NumberFormat is not null) e.Add(W_ReportNumberFormat(value.NumberFormat, "NumberFormat", ancestors));
@@ -9029,6 +10565,16 @@ internal static class ReportXmlCodec
         string xsiType = XmlCodecPrimitives.TypeName(e);
         if (xsiType.Length != 0 && xsiType != "ZipCodeObject") throw new System.InvalidOperationException("未知XML类型：" + xsiType);
         var value = new global::ArtsReport.Core.ZipCodeObject();
+        if (e.Element("TextureFill") is { } p_TextureFill) {
+            try {
+            value.TextureFill = R_ReportTextureFill(p_TextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextureFill, "TextureFill", error); }
+        }
+        if (e.Element("TextTextureFill") is { } p_TextTextureFill) {
+            try {
+            value.TextTextureFill = R_ReportTextureFill(p_TextTextureFill);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_TextTextureFill, "TextTextureFill", error); }
+        }
         if (e.Element("Id") is { } p_Id) {
             try {
             value.Id = p_Id.Value;
@@ -9063,6 +10609,11 @@ internal static class ReportXmlCodec
             try {
             value.IsVisible = XmlCodecPrimitives.ReadBoolean(p_IsVisible.Value);
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_IsVisible, "IsVisible", error); }
+        }
+        if (e.Element("RepeatedBandOnly") is { } p_RepeatedBandOnly) {
+            try {
+            value.RepeatedBandOnly = XmlCodecPrimitives.ReadBoolean(p_RepeatedBandOnly.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RepeatedBandOnly, "RepeatedBandOnly", error); }
         }
         if (e.Element("VisibleExpression") is { } p_VisibleExpression) {
             try {
@@ -9133,6 +10684,11 @@ internal static class ReportXmlCodec
             try {
             value.Background = p_Background.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Background, "Background", error); }
+        }
+        if (e.Element("GlassBlend") is { } p_GlassBlend) {
+            try {
+            value.GlassBlend = XmlCodecPrimitives.ReadDouble(p_GlassBlend.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_GlassBlend, "GlassBlend", error); }
         }
         if (e.Element("Bold") is { } p_Bold) {
             try {
@@ -9216,6 +10772,21 @@ internal static class ReportXmlCodec
             try {
             value.Text = p_Text.Value;
             } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Text, "Text", error); }
+        }
+        if (e.Element("HtmlTags") is { } p_HtmlTags) {
+            try {
+            value.HtmlTags = XmlCodecPrimitives.ReadBoolean(p_HtmlTags.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_HtmlTags, "HtmlTags", error); }
+        }
+        if (e.Element("Editable") is { } p_Editable) {
+            try {
+            value.Editable = XmlCodecPrimitives.ReadBoolean(p_Editable.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_Editable, "Editable", error); }
+        }
+        if (e.Element("RowStepX") is { } p_RowStepX) {
+            try {
+            value.RowStepX = XmlCodecPrimitives.ReadDouble(p_RowStepX.Value);
+            } catch (System.Exception error) when (error is System.FormatException or System.OverflowException or System.ArgumentException or System.InvalidOperationException) { throw XmlCodecPrimitives.PropertyError(p_RowStepX, "RowStepX", error); }
         }
         if (e.Element("Expression") is { } p_Expression) {
             try {

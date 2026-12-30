@@ -16,6 +16,14 @@
         {
             <CheckBoxCanvasPreview Check="check" />
         }
+        else if (child is PictureObject picture)
+        {
+            <span class="designer-text-preview">图片 · @picture.Source</span>
+        }
+        else if (child is BarcodeObject barcode)
+        {
+            <BarcodeCanvasPreview Barcode="barcode" />
+        }
     </button>
 }
 

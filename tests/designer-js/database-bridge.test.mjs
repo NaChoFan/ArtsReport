@@ -38,6 +38,11 @@ test("artsReportHost.invokeDatabase 在桌面宿主启用时走 artsreport-db �
     const parsed = JSON.parse(raw);
     assert.equal(parsed.success, true);
     assert.equal(parsed.data.message, "连接成功");
+
+    const providersRaw = await host.invokeDatabase("providers", "{}");
+    assert.equal(sent.length, 2);
+    assert.equal(sent[1].action, "providers");
+    assert.equal(JSON.parse(providersRaw).success, true);
 });
 
 test("artsReportHost.invokeDatabase 在独立 Web 模式下走同源 Server API 并处理 404 与非法动作", async () => {
@@ -54,6 +59,11 @@ test("artsReportHost.invokeDatabase 在独立 Web 模式下走同源 Server API 
     assert.equal(calls[0].url, "/api/designer/database/test");
     assert.equal(calls[0].method, "POST");
     assert.equal(JSON.parse(okRaw).success, true);
+
+    const providersRaw = await host.invokeDatabase("providers", "{}");
+    assert.equal(calls[1].url, "/api/designer/database/providers");
+    assert.equal(calls[1].method, "POST");
+    assert.equal(JSON.parse(providersRaw).success, true);
 
     await assert.rejects(() => host.invokeDatabase("tables", "{}"), /未启用数据连接代理接口/);
     await assert.rejects(() => host.invokeDatabase("drop", "{}"), /不支持的数据库操作/);

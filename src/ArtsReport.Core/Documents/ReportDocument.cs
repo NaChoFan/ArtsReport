@@ -6,6 +6,7 @@ namespace ArtsReport.Core;
 public sealed class ReportDocument
 {
     private int _maxPages;
+    private string? _defaultPrinterName;
 
     /// <summary>获取或设置最大准备物理页数；零不限制，负数拒绝。持久化到模板，不限制数据读取量或裁切既有准备结果。</summary>
     public int MaxPages
@@ -36,10 +37,24 @@ public sealed class ReportDocument
     /// <summary>获取或设置创建模板的应用程序名称。</summary>
     public string? Creator { get; set; }
 
+    /// <summary>获取或设置逐行排列的副本名称。首行为预览名称，后续行按打印份数依次使用，超出时沿用最后一行。空值表示不区分副本。</summary>
+    public string? PrintCopyNames { get; set; }
+
+    /// <summary>获取或设置模板的默认打印队列。单次打印指定的队列优先，空白表示模板不指定队列。</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? DefaultPrinterName
+    {
+        get => _defaultPrinterName;
+        set => _defaultPrinterName = string.IsNullOrWhiteSpace(value) ? null : value;
+    }
+
     /// <summary>
     /// 获取或设置报表页面集合。
     /// </summary>
     public List<ReportPage> Pages { get; set; } = [];
+
+    /// <summary>运行前的声明式输入页，独立于参与分页的纸面页面，不包含用户临时输入。</summary>
+    public List<ReportDialogElement> Dialogs { get; set; } = [];
 
     /// <summary>
     /// 获取或设置报表参数集合。
@@ -124,6 +139,8 @@ public sealed class ReportDocument
             Description = Description,
             Keywords = Keywords,
             Creator = Creator,
+            PrintCopyNames = PrintCopyNames,
+            DefaultPrinterName = DefaultPrinterName,
             Pages = [page],
             Parameters = Parameters,
             DataConnections = DataConnections,

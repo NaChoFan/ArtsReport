@@ -73,7 +73,7 @@ public sealed partial class DesignerState
             SelectedPage?.Id,
             SelectedBand?.Id,
             _selectedComponents.Select(component => component.Id).ToArray(),
-            ImportDiagnostics.ToArray(), _requiresPreviewData, _openedFrx, range);
+            ImportDiagnostics.ToArray(), _requiresPreviewData, _openedFrx, _frxSource, range);
     }
 
     /// <summary>恢复报表内容及选择；报表根节点保持无页面选择，仅失效的非空页面标识回退到首个页面。</summary>
@@ -81,12 +81,13 @@ public sealed partial class DesignerState
     {
         await using MemoryStream stream = new(snapshot.ReportJson, writable: false);
         ReportDocument report = await _templateService.LoadAsync(stream, "report.artsreport.json").ConfigureAwait(false);
-        InvalidateExpressionIssues();
+        InvalidateValidationIssues(documentChanged: true);
         InvalidateScriptAnalysis();
         // 旧快照可能早于宿主数据授权；撤销本身不能撤掉受控模式、重新允许模板SQL/文件回退。
         ResetPreviewData(_requiresPreviewData || snapshot.RequiresPreviewData, true);
         Report = report;
         _openedFrx = snapshot.OpenedFrx;
+        _frxSource = snapshot.FrxSource;
         ImportDiagnostics = snapshot.ImportDiagnostics;
         // null 是显式选择报表根节点，不是失效页面；否则查询参数撤销会把用户送到页面属性。
         SelectedPage = snapshot.SelectedPageId is null ? null

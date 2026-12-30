@@ -7,6 +7,8 @@ public sealed class RichTextObject : ReportComponent
     public string Content { get; set; } = string.Empty;
     /// <summary>获取或设置返回富文本内容的表达式。</summary>
     public string? Expression { get; set; }
+    /// <summary>获取或设置 RTF 正文中按出现顺序匹配的表达式显示格式。通用格式保留位置，超出集合时沿用首项。</summary>
+    public List<ReportExpressionFormat> Formats { get; set; } = [];
     /// <summary>获取或设置内容是否按 HTML 解释；为假且 IsRtf 未启用时按纯文本处理。</summary>
     public bool IsHtml { get; set; } = true;
     /// <summary>获取或设置内容是否为 RTF；启用时优先于 IsHtml，并保留原始 RTF 供 FRX 无损写回。</summary>

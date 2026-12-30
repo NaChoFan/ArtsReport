@@ -1,24 +1,14 @@
 using System.Data.Common;
-using System.Runtime.CompilerServices;
 using ArtsReport.Core;
 using ArtsReport.Data;
 using ArtsReport.Data.Database;
-using ArtsReport.Data.Providers;
 
 namespace ArtsReport.Integration;
 
 public partial class Report
 {
-    // Native AOT 在编译期裁掉五种驱动的构造路径。业务方仍可显式注册兼容的工厂或直接提供连接。
-    private readonly DatabaseProviderRegistry _databaseProviders = CreateRuntimeProviderRegistry();
+    private readonly DatabaseProviderRegistry _databaseProviders = new();
     private bool _enableDatabaseConnections;
-
-    /// <summary>独立的能力判断使原生编译器可以直接裁掉驱动入口，不受其他分部类的构造初始化影响。</summary>
-    private static DatabaseProviderRegistry CreateRuntimeProviderRegistry()
-    {
-        if (!RuntimeFeature.IsDynamicCodeSupported) return new DatabaseProviderRegistry();
-        return BuiltInDatabaseProviders.CreateDefaultRegistry();
-    }
 
     /// <summary>
     /// 获取或设置是否允许报表在准备阶段按模板 <see cref="ReportDocument.DataConnections"/> 自动建立数据库连接并执行 SQL 数据源。
@@ -31,8 +21,8 @@ public partial class Report
     }
 
     /// <summary>
-    /// 获取当前报表实例使用的数据库提供程序注册表。常规运行时默认注册五种内置驱动，
-    /// Native AOT 下初始为空，可注册兼容驱动或使用 <see cref="CreateDbConnection"/>。
+    /// 获取当前报表实例独立的数据库注册表，初始为空。宿主按需注册连接工厂以支持设计器元数据操作。
+    /// 按模板连接执行 SQL 还需开启 <see cref="EnableDatabaseConnections"/>。
     /// </summary>
     public DatabaseProviderRegistry DatabaseProviders
     {
@@ -40,7 +30,8 @@ public partial class Report
     }
 
     /// <summary>
-    /// 获取或设置宿主自定义的数据库连接创建回调；设置后优先于内置连接字符串创建逻辑，便于按逻辑连接名从宿主配置注入真实凭据。
+    /// 获取或设置运行期 SQL 连接工厂。设置后优先于模板连接，宿主可按逻辑名称从自己的配置创建连接。
+    /// 每次须返回新的未打开连接，报表负责打开和释放。此回调不授权设计器浏览数据库。
     /// </summary>
     public Func<ReportDataSource, ReportDataConnection?, DbConnection>? CreateDbConnection { get; set; }
 
@@ -108,7 +99,15 @@ public partial class Report
         return new DatabaseMetadataService(_databaseProviders).PreviewQueryAsync(request, cancellationToken);
     }
 
-    /// <summary>供桌面设计器宿主消息桥调用，统一分发 test / tables / columns / preview 数据库动作。</summary>
+    /// <summary>返回当前报表实例注册的数据库驱动信息列表，供集成方或设计器展示可选驱动。</summary>
+    /// <returns>已注册的数据库驱动清单。</returns>
+    public IReadOnlyList<DatabaseProviderInfo> ListRegisteredDatabaseProviders()
+    {
+        ThrowIfDisposed();
+        return new DatabaseMetadataService(_databaseProviders).ListProviders();
+    }
+
+    /// <summary>供桌面设计器宿主消息桥调用，统一分发 providers / test / tables / columns / preview 数据库动作。</summary>
     /// <param name="action">动作名称。</param>
     /// <param name="payloadJson">请求 JSON 载荷。</param>
     /// <param name="cancellationToken">取消令牌。</param>

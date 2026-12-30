@@ -1,0 +1,157 @@
+<details class="data-source-editor">
+    <summary>按字段配置交叉表</summary>
+    @if (_draft is not { } draft)
+    {
+        <small>请先在数据字典添加并启用数据源和字段。</small>
+    }
+    else
+    {
+        var fields = draft.Fields;
+        <label>选择数据源
+            <select value="@draft.Source.Name" @onchange="ChangeSource">
+                @foreach (var source in Sources)
+                {
+                    <option value="@source.Name">@source.Name</option>
+                }
+            </select>
+        </label>
+        @if (fields.Count == 0)
+        {
+            <small>当前源没有可选字段。请在数据字典中添加或启用字段，重名字段请填写不同的完整路径。</small>
+        }
+        else
+        {
+            RenderFragment fieldOptions = @<text>
+                @foreach (var pair in fields)
+                {
+                    <option value="@pair.Key">@DesignerMatrixSetup.Caption(pair.Value) @pair.Key</option>
+                }
+            </text>;
+            RenderFragment aggregates = @<text>
+                <option value="Sum">求和</option>
+                <option value="Count">记录数</option>
+                <option value="Average">平均值</option>
+                <option value="Minimum">最小值</option>
+                <option value="Maximum">最大值</option>
+            </text>;
+            <label>行分组<select @bind="draft.Row"><option value="">不按行分组</option>@fieldOptions</select></label>
+            @if (draft.Row.Length > 0)
+            {
+                <label>第二级行分组<select @bind="draft.ChildRow"><option value="">无</option>@fieldOptions</select></label>
+            }
+            <label>列分组<select @bind="draft.Column"><option value="">不按列分组</option>@fieldOptions</select></label>
+            @if (draft.Column.Length > 0)
+            {
+                <label>第二级列分组<select @bind="draft.ChildColumn"><option value="">无</option>@fieldOptions</select></label>
+            }
+            <label>第一指标聚合<select @bind="draft.Aggregate">@aggregates</select></label>
+            @if (draft.Aggregate != MatrixAggregateKind.Count)
+            {
+                <label>第一指标字段<select @bind="draft.Value"><option value="">选择字段</option>@fieldOptions</select></label>
+            }
+            <label><input type="checkbox" @bind="draft.HasSecondMeasure" /> 添加第二指标</label>
+            @if (draft.HasSecondMeasure)
+            {
+                <label>第二指标聚合<select @bind="draft.SecondAggregate">@aggregates</select></label>
+                @if (draft.SecondAggregate != MatrixAggregateKind.Count)
+                {
+                    <label>第二指标字段<select @bind="draft.SecondValue"><option value="">选择字段</option>@fieldOptions</select></label>
+                }
+                <label><input type="checkbox" @bind="draft.SideBySide" /> 指标横排，取消时纵排</label>
+            }
+            <label><input type="checkbox" @bind="draft.Totals" /> 显示总计</label>
+            @if (draft.Row.Length > 0 && draft.ChildRow.Length > 0 || draft.Column.Length > 0 && draft.ChildColumn.Length > 0)
+            {
+                <label><input type="checkbox" @bind="draft.Subtotals" /> 显示父级小计</label>
+            }
+            @if (State.SelectedBand?.Kind is ReportBandKind.PageHeader or ReportBandKind.PageFooter or ReportBandKind.Data)
+            {
+                <small>整张报表只需打印一次交叉表时，建议将它放在报表标题带或报表汇总带。</small>
+            }
+            <small>应用会重建分组、指标、角标题和合计，清除阶梯行和比较列。换源时会清除行过滤。可一次撤销。</small>
+            var problem = draft.Validate(fields);
+            @if (problem.Length > 0) { <small role="status">@problem</small> }
+            <button type="button" disabled="@(problem.Length != 0)" @onclick="Apply">应用字段配置</button>
+            @if (_message is not null) { <small role="status">@_message</small> }
+            @if (draft.CanEditHeaderPictures(Matrix))
+            {
+                <strong>单层分组标题图片</strong>
+                <small>直接修改当前矩阵。每组取首条记录中的图片，移除图片后保留已调整的尺寸和留白。</small>
+                @foreach (var row in new[] { true, false })
+                {
+                    var cell = DesignerMatrixSetup.HeaderCell(Matrix, row);
+                    var label = row ? "行标题图片字段" : "列标题图片字段";
+                    if (cell?.Components.Count > 1 || cell?.Components.FirstOrDefault() is not (null or PictureObject { SourceKind: PictureSourceKind.DataField }))
+                    {
+                        <small>@label 包含多个图片或其他对象，保留原有设置。</small>
+                    }
+                    else
+                    {
+                        var picture = cell?.Components.FirstOrDefault() as PictureObject;
+                        var pictureField = picture is null ? "" : $"[{picture.Source.Trim('[', ']')}]";
+                        <label>@label<select value="@pictureField" @onchange="e => SetPicture(draft, row, e)">
+                            <option value="">无图片</option>
+                            @if (pictureField.Length > 0 && !fields.ContainsKey(pictureField)) { <option value="@pictureField">原绑定 @pictureField</option> }
+                            @fieldOptions
+                        </select></label>
+                    }
+                }
+            }
+            else
+            {
+                <small>应用单层行列分组后，可分别选择行标题和列标题的图片字段。</small>
+            }
+        }
+    }
+</details>
+<MatrixBehaviorEditor State="State" Matrix="Matrix" />
+
+@code {
+    /// <summary>获取或设置当前工作区，用于列出模板中的字段并提交可撤销修改。</summary>
+    [Parameter, EditorRequired] public DesignerState State { get; set; } = null!;
+
+    /// <summary>获取或设置当前选中的矩阵。父组件按矩阵实例隔离未提交的字段选择。</summary>
+    [Parameter, EditorRequired] public MatrixObject Matrix { get; set; } = null!;
+
+    /// <summary>获取支持限定字段引用的已启用数据源。</summary>
+    private IEnumerable<ReportDataSource> Sources => State.Report.DataSources
+        .Where(source => source.Enabled && ReportFieldReference.CanQualifySource(source.Name));
+
+    /// <summary>保存用户在本面板中尚未提交的字段选择。</summary>
+    private DesignerMatrixSetup? _draft;
+
+    /// <summary>保存最近一次提交结果，切换数据源时清空。</summary>
+    private string? _message;
+
+    /// <summary>打开时优先选择矩阵绑定源。仅当上次选中的来源失效时才重新初始化，避免刷新覆盖正在编辑的方案。</summary>
+    protected override void OnParametersSet()
+    {
+        if (_draft is not null && Sources.Contains(_draft.Source)) return;
+        var source = Sources.FirstOrDefault(item => string.Equals(item.Name, Matrix.DataSourceName, StringComparison.OrdinalIgnoreCase))
+            ?? Sources.FirstOrDefault();
+        _draft = source is null ? null : new(source);
+        _message = null;
+    }
+
+    /// <summary>切换数据源时重置尚未提交的选择，不让旧表上的同名字段意外参与汇总。</summary>
+    /// <param name="args">下拉菜单传入的数据源内部名称。</param>
+    private void ChangeSource(ChangeEventArgs args)
+    {
+        if (Sources.FirstOrDefault(item => item.Name == Convert.ToString(args.Value)) is not { } source) return;
+        _draft = new(source);
+        _message = null;
+    }
+
+    /// <summary>在选中对象仍有效时提交整份配置，并提示后续可调整的高级设置。</summary>
+    private void Apply() => _message = _draft?.Apply(State, Matrix) == true
+        ? "已应用。可在下方继续设置排序、指标格式和外观。"
+        : "选择或字段已变化，请重新配置。";
+
+    /// <summary>立即提交一种标题图片的变更，不重复应用尚未提交的分组和指标草稿。</summary>
+    /// <param name="draft">与矩阵数据源相同的字段方案。</param>
+    /// <param name="row">为真时修改行标题图片，否则修改列标题图片。</param>
+    /// <param name="args">选择的字段引用，空值表示取消图片。</param>
+    private void SetPicture(DesignerMatrixSetup draft, bool row, ChangeEventArgs args)
+        => _message = draft.SetHeaderPicture(State, Matrix, row, Convert.ToString(args.Value) ?? "")
+            ? "已更新标题图片。" : "未能更新图片，请检查字段和分组。";
+}

@@ -11,6 +11,8 @@ internal sealed class MapDataReader(MapObject map, ReportDataTable? table, Cance
     private const int MaxPoints = 120000;
     private readonly List<MapFeature> _features = [];
     private int _points;
+    private int _sourceIndex = -1;
+    private string _spatialKey = "";
 
     /// <summary>按图层来源读取图形。拒绝丢失的坐标、未知形状和超限数据，避免无提示的错误地图。</summary>
     /// <returns>投影后的点线面和关联的分析结果。</returns>
@@ -24,10 +26,12 @@ internal sealed class MapDataReader(MapObject map, ReportDataTable? table, Cance
                 throw new ReportLayoutException("请指定地图的经度与纬度字段。");
             foreach (var row in table.Rows)
             {
+                _sourceIndex++;
                 token.ThrowIfCancellationRequested();
                 double x = Number(row.Get(map.LongitudeField)) ?? throw new ReportLayoutException("缺少地图经度字段。");
                 double y = Number(row.Get(map.LatitudeField)) ?? throw new ReportLayoutException("缺少地图纬度字段。");
                 string title = string.IsNullOrEmpty(map.KeyField) ? "" : Text(row.Get(map.KeyField));
+                _spatialKey = title;
                 double? value = string.IsNullOrEmpty(map.ValueField) ? null : Number(row.Get(map.ValueField));
                 Add(ShapeKind.Ellipse, title, value, [Project(x, y)]);
             }
@@ -106,6 +110,7 @@ internal sealed class MapDataReader(MapObject map, ReportDataTable? table, Cance
         string key = Property(properties, map.SpatialColumn);
         if (key.Length == 0 && feature.TryGetProperty("id", out var id) && id.ValueKind is JsonValueKind.String or JsonValueKind.Number) key = Text(id.ToString());
         string label = Property(properties, map.LabelColumn);
+        _spatialKey = key;
         double? value = table is null ? Number(Property(properties, map.ValueField)) : values.GetValueOrDefault(key);
         var geometry = feature.GetProperty("geometry");
         if (geometry.ValueKind != JsonValueKind.Null) ReadGeometry(geometry, label.Length == 0 ? key : label, value);
@@ -124,6 +129,7 @@ internal sealed class MapDataReader(MapObject map, ReportDataTable? table, Cance
     /// <summary>展开点、线、面及多部件对象。多部件的分析值不重复聚合。</summary>
     private void ReadGeometry(JsonElement geometry, string label, double? value)
     {
+        _sourceIndex++;
         string? kind = geometry.GetProperty("type").GetString();
         var coordinates = geometry.GetProperty("coordinates");
         if (kind is "MultiPoint" or "MultiLineString" or "MultiPolygon")
@@ -194,7 +200,7 @@ internal sealed class MapDataReader(MapObject map, ReportDataTable? table, Cance
     private void Add(ShapeKind kind, string label, double? value, List<(double X, double Y)> points)
     {
         if (_features.Count >= MaxFeatures) throw new ReportLayoutException("地图超过 5000 个图形，请筛选后再展示。");
-        _features.Add(new(kind, label, value, points));
+        _features.Add(new(kind, label, value, points, _sourceIndex, _spatialKey));
     }
 
     /// <summary>键值按固定文化读取，限制标签长度，避免生成超长文本。</summary>

@@ -81,7 +81,11 @@ public sealed class MatrixPaginationTests
     private static async Task AssertExportedHeadersAsync(ReportLayoutDocument layout, int levels)
     {
         var html = await new HtmlReportRenderer().RenderAsync(new() { LayoutDocument = layout });
-        var headerGroups = Regex.Matches(Encoding.UTF8.GetString(html.Content), "<thead>(.*?)</thead>", RegexOptions.Singleline);
+        string markup = Encoding.UTF8.GetString(html.Content);
+        var headerGroups = Regex.Matches(markup, "<thead>(.*?)</thead>", RegexOptions.Singleline);
+        // 浏览器不能用单元格内容的最小高度给整行增高，否则最后几条明细或总计会落到表外。
+        Assert.Equal(Regex.Matches(markup, "<td ").Count, Regex.Matches(markup, "class=\"table-cell-content\"").Count);
+        Assert.Contains("position:relative;padding:0;", markup);
         Assert.Equal(layout.Pages.Count, headerGroups.Count);
         Assert.All(headerGroups.Cast<Match>(), group => Assert.Equal(levels, Regex.Matches(group.Value, "<tr ").Count));
         var docx = await new DocxReportExporter().RenderAsync(new() { LayoutDocument = layout });

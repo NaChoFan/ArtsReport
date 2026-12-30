@@ -7,6 +7,32 @@ const project = "src/ArtsReport.Designer.WebAssembly/";
 const source = fs.readFileSync(project + "wwwroot/designer.js", "utf8");
 const shell = fs.readFileSync(project + "Components/DesignerShell.razor", "utf8");
 
+test("模板问题定位只滚动本设计器的实际选区，优先单元格并把键盘交还画布", () => {
+    const window = {}, calls = [];
+    vm.runInNewContext(source, { window });
+    const reveal = window.artsReportDesigner.revealValidationSelection;
+    let selection;
+    const canvas = {
+        querySelector(selector) {
+            if (!selection.includes(selector)) return null;
+            return { scrollIntoView: options => calls.push([selector, options.block, options.inline]) };
+        },
+        focus: options => calls.push(["focus", options.preventScroll])
+    };
+    const panel = { closest: selector => selector === ".designer-root"
+        ? { querySelector: name => name === ".canvas-host" ? canvas : null } : null };
+    const order = [".primary-selected .selected-table-cell", ".primary-selected", ".band-surface.selected", ".page-surface"];
+    for (let index = 0; index < order.length; index++) {
+        selection = order.slice(index);
+        reveal(panel);
+        assert.deepEqual(calls.splice(0), [[order[index], "nearest", "nearest"], ["focus", true]]);
+    }
+    selection = [];
+    reveal(panel);
+    reveal(null);
+    assert.deepEqual(calls, []);
+});
+
 test("功能区撤销与插入取消各执行一次，输入框、输入法和画布按键留给原处理方", () => {
     const listeners = {}, clicks = [];
     let preview = false;
@@ -87,13 +113,16 @@ test("插入和属性面板提供原先只能从组件栏或模板源码使用�
         assert.ok(inspector.includes(name), name);
 });
 
-test("设计器移除预览页签和业务输出，保留模板下载、校验、预览与按需挂载的数据设置", () => {
+test("设计器移除预览页签和业务输出，保留模板下载、校验和预览，移除手动数据设置", () => {
     assert.doesNotMatch(shell, /RibbonTab\.Preview|_xlsx|SheetFreeze|Export\w+Async|ContinuationDialog|断打|导出文档|导出表格|导出图片|图形与打印文件|<a\s+[^>]*download=/);
     assert.match(shell, /下载模板副本/);
     const quick = shell.slice(shell.indexOf('class="quick-access"'), shell.indexOf('id="ribbon-actions"'));
-    for (const name of ["validate", "preview", "preview-data"]) assert.ok(quick.includes(`data-designer-command="${name}"`));
-    assert.match(shell, /@if \(_editingPreviewData\)\s*\{\s*<PreviewDataEditor @key="State.PreviewDataScope"/);
-    assert.match(shell, /srcdoc="@State.PreviewHtml"/);
+    for (const name of ["validate", "preview"]) assert.ok(quick.includes(`data-designer-command="${name}"`));
+    assert.doesNotMatch(shell, /preview-data|PreviewDataEditor|OpenPreviewDataAsync|预览数据设置/);
+    assert.match(shell, /<DesignerPreviewFrame\s+@ref="_previewFrame"\s+Html="@State\.PreviewHtml"/);
+    const preview = fs.readFileSync(project + "Components/DesignerPreviewFrame.razor", "utf8");
+    assert.match(preview, /\[Parameter\]\s+public string\? Html\b/);
+    assert.match(preview, /<iframe\b[^>]*srcdoc="@Html"/);
 });
 
 test("水印只接受可解码且尺寸受限的静态 PNG，解码后释放位图", async () => {

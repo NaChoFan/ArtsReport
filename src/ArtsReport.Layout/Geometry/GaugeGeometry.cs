@@ -19,6 +19,11 @@ public static class GaugeGeometry
         double ratio = Math.Clamp((value - gauge.Minimum) / range, 0, 1);
         double width = gauge.Width, height = gauge.Height;
         var result = new ContainerObject { Name = gauge.Name, Left = gauge.Left, Top = gauge.Top, Width = width, Height = height };
+        if (gauge.DetailedScale || gauge.Kind == GaugeKind.Progress)
+        {
+            new GaugeScaleGeometry(gauge, result).Draw(ratio);
+            return result;
+        }
         string color = gauge.AccentColor;
         const string track = "#DFE8EF";
         if (gauge.Kind == GaugeKind.Radial)

@@ -19,4 +19,7 @@ public enum TextHorizontalAlignment
     /// 右对齐。
     /// </summary>
     Right,
+
+    /// <summary>两端对齐。自动折行时扩展行内空隙，段末和显式换行前的最后一行保持左对齐。</summary>
+    Justify,
 }

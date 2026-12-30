@@ -305,6 +305,65 @@ public sealed class TableCellComponentTests
         Assert.Equal(new LayoutRectangle(grid.Left + 5, grid.Top, 25, 15), items[3].Bounds);
     }
 
+    /// <summary>格内条码共享普通条码编码与坐标路径。每条明细独立编码，固定值和显示开关在模板往返后保持。</summary>
+    /// <param name="format">设计器历史或文件使用的保存格式。</param>
+    [Theory]
+    [InlineData(TemplateFormat.Frx)]
+    [InlineData(TemplateFormat.Json)]
+    [InlineData(TemplateFormat.Xml)]
+    public async Task CellBarcodesEncodePerRecordAndKeepRelativeBounds(TemplateFormat format)
+    {
+        const string source = """
+            <Report><Dictionary><TableDataSource Name="Items" Enabled="true"><Column Name="Code" DataType="System.String"/></TableDataSource></Dictionary>
+              <ReportPage><DataBand Name="Rows" DataSource="Items" Height="94.5">
+                <TableObject Name="Grid" Width="453.6" Height="94.5">
+                  <TableColumn Width="226.8"/><TableColumn Width="226.8"/>
+                  <TableRow Height="94.5">
+                    <TableCell><BarcodeObject Name="Product" Left="7.56" Top="3.78" Width="151.2" Height="75.6" DataColumn="Items.Code" Barcode="EAN13"/></TableCell>
+                    <TableCell><TextObject Name="Caption" Text="批号" Width="151.2" Height="18.9"/>
+                      <BarcodeObject Name="Lot" Left="11.34" Top="18.9" Width="151.2" Height="75.6" Text="123456" ShowText="false" Barcode="Pharmacode"/></TableCell>
+                  </TableRow>
+                </TableObject>
+              </DataBand></ReportPage>
+            </Report>
+            """;
+        using MemoryStream input = new(Encoding.UTF8.GetBytes(source));
+        var report = await new FrxReportTemplateSerializer().ReadAsync(input, new() { RejectUnsupportedContent = true });
+        IReportTemplateSerializer serializer = format switch
+        {
+            TemplateFormat.Frx => new FrxReportTemplateSerializer(),
+            TemplateFormat.Xml => new XmlReportTemplateSerializer(),
+            _ => new JsonReportTemplateSerializer(),
+        };
+        using MemoryStream saved = new();
+        await serializer.WriteAsync(report, saved, new());
+        saved.Position = 0;
+        report = await serializer.ReadAsync(saved, new() { RejectUnsupportedContent = true });
+        string[] codes = ["4006381333931", "5901234123457"];
+        ReportLayoutOptions options = new() { EvaluateExpression = (_, context) => context.CurrentRow?.Get("Code") };
+        options.ExecutionContext.SetTable(new ReportDataTable("Items", codes.Select(code =>
+            new ReportDataRow(new Dictionary<string, object?> { ["Code"] = code }))));
+        var layout = await new ReportLayoutEngine().LayoutAsync(report, options);
+        var bands = Assert.Single(layout.Pages).Bands;
+        Assert.Equal(2, bands.Count);
+        for (int i = 0; i < bands.Count; i++)
+        {
+            var items = bands[i].Components;
+            Assert.Equal(new[] { "Grid", "Product", "Caption", "Lot" }, items.Select(item => item.SourceName));
+            var product = Assert.IsType<BarcodeLayoutContent>(items[1].Content);
+            Assert.Equal(BarcodeKind.Ean13, product.Kind);
+            Assert.Equal(codes[i], product.Value);
+            Assert.NotEmpty(product.Modules);
+            Assert.Equal(items[0].Bounds.Left + 2, items[1].Bounds.Left, 6);
+            var lot = Assert.IsType<BarcodeLayoutContent>(items[3].Content);
+            Assert.Equal(BarcodeKind.Pharmacode, lot.Kind);
+            Assert.False(lot.ShowText);
+            Assert.NotEmpty(lot.Modules);
+            Assert.Equal(items[0].Bounds.Left + 63, items[3].Bounds.Left, 6);
+            Assert.Equal(items[0].Bounds.Top + 5, items[3].Bounds.Top, 6);
+        }
+    }
+
     /// <summary>未知子类型、深层子项和无法往返的事件绑定继续按原有损内容策略报告。</summary>
     /// <param name="child">放入普通表格的未支持片段。</param>
     [Theory]

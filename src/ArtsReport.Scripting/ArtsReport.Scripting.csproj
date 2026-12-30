@@ -1,10 +1,18 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\ArtsReport.Core\ArtsReport.Core.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
+  <!-- 基础版在还原阶段即移除编译器依赖，只保留公共契约、内置表达式和静态显示规则。 -->
+  <PropertyGroup Condition="'$(ArtsReportEnableScripts)' == 'false'">
+    <DefineConstants>$(DefineConstants);ARTSREPORT_NO_SCRIPTS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ArtsReportEnableScripts)' == 'false'">
+    <Compile Remove="Scripts/CSharpReportScriptEngine.cs;Scripts/CSharpReportScriptSession.cs;Scripts/CSharpReportScriptSource.cs;Scripts/CSharpScriptMethodInvoker.cs;Expressions/CSharpReportExpression*.cs;Contracts/ScriptEventSignature.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ArtsReportEnableScripts)' != 'false'">
+    <Compile Remove="StaticOnly/**/*.cs" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" Version="5.3.0" />
   </ItemGroup>
 

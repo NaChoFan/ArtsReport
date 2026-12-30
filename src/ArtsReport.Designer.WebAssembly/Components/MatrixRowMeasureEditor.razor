@@ -1,10 +1,43 @@
+<label>矩阵标题<input value="@Matrix.Title" @onchange="e => EditRequested.InvokeAsync(() => Matrix.Title = Convert.ToString(e.Value))" /></label>
+@if (Matrix.SteppedRows || Matrix.RowDimensions.Count == 2 && Matrix.ColumnDimensions.Count == 1 && Matrix.RowMeasures.Count == 0)
+{
+    <label><input type="checkbox" checked="@Matrix.SteppedRows" @onchange="e => ChangeSteppedRows(e.Value is true)" /> 父组合计在前，子项在下方</label>
+    @if (Matrix.SteppedRows)
+    {
+        <label><input type="checkbox" checked="@Matrix.ShowChildMonthNames" @onchange="e => EditRequested.InvokeAsync(() => Matrix.ShowChildMonthNames = e.Value is true)" /> 将子项 1 到 12 显示为月份名称</label>
+    }
+}
+@if (Matrix.ColumnComparisons.Count != 0 || Matrix.ColumnDimensions.Count == 1 && Matrix.RowMeasures.Count == 0)
+{
+    <div class="table-actions">
+        <strong>比较列 (@Matrix.ColumnComparisons.Count)</strong>
+        <button type="button" @onclick="AddComparison">添加比较列</button>
+    </div>
+    @foreach (var comparison in Matrix.ColumnComparisons)
+    {
+        <section class="data-source-editor" @key="comparison">
+            <label>比较标题<input value="@comparison.Title" @onchange="e => EditRequested.InvokeAsync(() => comparison.Title = Convert.ToString(e.Value) ?? string.Empty)" /></label>
+            <label><input type="checkbox" checked="@comparison.Ratio" @onchange="e => ChangeRatio(comparison, e.Value is true)" /> 计算比率，取消时计算差额</label>
+            <label>目标列值<input value="@comparison.TargetKey" @onchange="e => EditRequested.InvokeAsync(() => comparison.TargetKey = ReadKey(e))" /></label>
+            <label>基准列值<input value="@comparison.BaselineKey" @onchange="e => EditRequested.InvokeAsync(() => comparison.BaselineKey = ReadKey(e))" /></label>
+            <small>同时留空时默认比较第二列与第一列。</small>
+            <label><input type="checkbox" checked="@comparison.UseLastPair" disabled="@(comparison.TargetKey is not null || comparison.BaselineKey is not null)" @onchange="e => EditRequested.InvokeAsync(() => comparison.UseLastPair = e.Value is true)" /> 比较末列与倒数第二列</label>
+            <button type="button" @onclick="() => EditRequested.InvokeAsync(() => Matrix.ColumnComparisons.Remove(comparison))">删除比较列</button>
+        </section>
+    }
+}
 <div class="table-actions">
-    <strong>行指标 (@Matrix.RowMeasures.Count)</strong>
-    <button type="button" @onclick="() => EditRequested.InvokeAsync(() => DesignerMatrixMeasures.Add(Matrix))">添加指标</button>
+    <strong>指标 (@Matrix.RowMeasures.Count)</strong>
+    <button type="button" disabled="@(Matrix.SteppedRows || Matrix.ColumnComparisons.Count > 0)" @onclick="() => EditRequested.InvokeAsync(() => DesignerMatrixMeasures.Add(Matrix))">添加指标</button>
 </div>
 @if (Matrix.RowMeasures.Count > 0)
 {
-    <small>每个分组按以下顺序逐行输出。合计排序使用首项。删除全部指标后恢复单指标设置。</small>
+    <label><input type="checkbox" checked="@Matrix.MeasuresSideBySide" @onchange="e => EditRequested.InvokeAsync(() => Matrix.MeasuresSideBySide = e.Value is true)" /> 同组指标并排显示</label>
+    @if (!Matrix.MeasuresSideBySide)
+    {
+        <label>指标列表头<input value="@Matrix.MeasureHeaderText" @onchange="e => EditRequested.InvokeAsync(() => Matrix.MeasureHeaderText = Convert.ToString(e.Value) ?? string.Empty)" /></label>
+    }
+    <small>各分组按以下顺序输出。合计排序使用首项。删除全部指标后恢复单指标设置。</small>
     @foreach (var measure in Matrix.RowMeasures)
     {
         <section class="data-source-editor" @key="measure">
@@ -24,6 +57,19 @@
             }
             <label>小数位数<input type="number" min="0" max="99" placeholder="沿用默认格式"
                 value="@measure.NumberFormat?.DecimalDigits" @onchange="e => SetDigits(measure, e)" /></label>
+            <label><input type="checkbox" checked="@(measure.Appearance is not null)" @onchange="e => EditRequested.InvokeAsync(() => measure.Appearance = e.Value is true ? DesignerMatrixBehavior.NewMeasureStyle() : null)" /> 独立指标外观</label>
+            @if (measure.Appearance is { } style)
+            {
+                @foreach (var header in style.Headers)
+                {
+                    <MatrixRowAppearanceEditor @key="header" Label="指标表头外观" Row="header" EditRequested="EditRequested" />
+                }
+                <MatrixRowAppearanceEditor Label="指标明细外观" Row="style.Detail" EditRequested="EditRequested" />
+                @if (style.Total is not null)
+                {
+                    <MatrixRowAppearanceEditor Label="指标总计外观" Row="style.Total" EditRequested="EditRequested" />
+                }
+            }
             <div class="table-actions">
                 <button type="button" disabled="@(Matrix.RowMeasures[0] == measure)" @onclick="() => EditRequested.InvokeAsync(() => DesignerMatrixMeasures.Move(Matrix, measure, -1))">上移</button>
                 <button type="button" disabled="@(Matrix.RowMeasures[^1] == measure)" @onclick="() => EditRequested.InvokeAsync(() => DesignerMatrixMeasures.Move(Matrix, measure, 1))">下移</button>
@@ -46,6 +92,39 @@
 
     /// <summary>获取或设置在父级撤销快照中执行的单次修改。</summary>
     [Parameter] public EventCallback<Action> EditRequested { get; set; }
+
+    /// <summary>启用阶梯行时同时启用父组小计和两级标题树。关闭时保留既有小计和外观。</summary>
+    /// <param name="enabled">是否在一列展示父项和子项。</param>
+    /// <returns>父编辑器提交一次撤销快照的任务。</returns>
+    private Task ChangeSteppedRows(bool enabled) => EditRequested.InvokeAsync(() =>
+    {
+        Matrix.SteppedRows = enabled;
+        if (!enabled) return;
+        Matrix.ShowSubtotals = true;
+        Matrix.UseNativeRowHeaders = true;
+    });
+
+    /// <summary>在数值列之后添加一项首对列差额，默认不指定固定键。</summary>
+    /// <returns>保存本次操作和更新视图的任务。</returns>
+    private Task AddComparison() => EditRequested.InvokeAsync(() => Matrix.ColumnComparisons.Add(new() { Title = "差额" }));
+
+    /// <summary>切换差额和比率时同步更新明细与总计的数字格式，避免差额仍以百分比显示。</summary>
+    /// <param name="item">当前编辑的比较列。</param>
+    /// <param name="ratio">是否使用除法。</param>
+    /// <returns>父编辑器保存为同一撤销步骤的任务。</returns>
+    private Task ChangeRatio(MatrixColumnComparison item, bool ratio) => EditRequested.InvokeAsync(() =>
+    {
+        item.Ratio = ratio;
+        item.Detail ??= new();
+        item.Detail.NumberFormat = ratio ? new() { Percent = true, DecimalDigits = 2 } : null;
+        if (item.Total is not null) item.Total.NumberFormat = item.Detail.NumberFormat;
+    });
+
+    /// <summary>把空白输入还原为按位置选择，保留非空列键的原始文本。</summary>
+    /// <param name="args">输入框事件。</param>
+    /// <returns>精确匹配的列键，或未指定时的空引用。</returns>
+    private static string? ReadKey(ChangeEventArgs args)
+        => Convert.ToString(args.Value) is { } key && !string.IsNullOrWhiteSpace(key) ? key : null;
 
     /// <summary>只提交已定义的聚合类型。切换到计数时保留原字段供切回。</summary>
     /// <param name="measure">对应行指标。</param>

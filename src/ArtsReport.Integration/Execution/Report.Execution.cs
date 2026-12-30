@@ -63,7 +63,7 @@ public partial class Report
         try { EndScriptExecution(); }
         finally
         {
-            _data.ObjectSources.Clear(); _data.InlineJsonSources.Clear(); ClearGraphRegistrations();
+            _data.ObjectSources.Clear(); _data.InlineJsonSources.Clear(); _data.RequiredFields.Clear(); ClearGraphRegistrations();
         }
     }
 

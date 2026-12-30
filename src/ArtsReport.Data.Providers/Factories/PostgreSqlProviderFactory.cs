@@ -1,14 +1,19 @@
 using System.Data.Common;
 using ArtsReport.Data.Database;
-using Npgsql;
 
 namespace ArtsReport.Data.Providers;
 
 /// <summary>
 /// 提供 PostgreSQL 数据库连接创建与元数据方言适配。
 /// </summary>
-public sealed class PostgreSqlProviderFactory : IDatabaseProviderFactory
+/// <param name="createConnection">宿主提供的工厂，每次返回一个新的未打开连接。</param>
+public sealed class PostgreSqlProviderFactory(Func<string, DbConnection> createConnection) : IDatabaseProviderFactory
 {
+    private readonly Func<string, DbConnection> _createConnection = createConnection ?? throw new ArgumentNullException(nameof(createConnection));
+
+    /// <summary>使用宿主在 ADO.NET 中显式注册的 <c>Npgsql</c> 工厂。</summary>
+    public PostgreSqlProviderFactory() : this(static value => RegisteredConnection.Create("Npgsql", value)) { }
+
     /// <inheritdoc />
     public DatabaseProviderKind Kind => DatabaseProviderKind.PostgreSql;
 
@@ -16,7 +21,7 @@ public sealed class PostgreSqlProviderFactory : IDatabaseProviderFactory
     public string ProviderName => "PostgresDataConnection";
 
     /// <inheritdoc />
-    public DbConnection CreateConnection(string connectionString) => new NpgsqlConnection(connectionString);
+    public DbConnection CreateConnection(string connectionString) => _createConnection(connectionString);
 
     /// <inheritdoc />
     public string BuildListTablesSql() => """

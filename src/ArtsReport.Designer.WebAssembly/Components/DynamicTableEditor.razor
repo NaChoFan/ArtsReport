@@ -1,0 +1,168 @@
+@inject DesignerState State
+
+<details class="property-section" data-property-category="data">
+    <summary>动态表格 <small>@(DesignerState.CanSetWrappedOrder(Table) ? "已绑定" : "按记录或序号展开")</small></summary>
+    @if (State.SelectedBand?.Kind is not (ReportBandKind.Data or ReportBandKind.ReportTitle or ReportBandKind.ReportSummary)
+        || State.SelectedBand?.Components.Contains(Table) != true)
+    {
+        <p>请在数据带、报表标题或报表汇总中直接插入表格。空白页可选择中间的数据带。</p>
+    }
+    else
+    {
+        <div class="table-editor">
+            <label>展开方式
+                <select @bind="_draft.Mode">
+                    <option value="Rows">每条记录一行</option>
+                    <option value="Columns">每条记录一列</option>
+                    <option value="Fields">按字典自动生成列</option>
+                    <option value="Indices">按指定顺序重复行列</option>
+                    <option value="Product">乘法表</option>
+                </select>
+            </label>
+            @if (_draft.Mode == "Indices")
+            {
+                <label>行号顺序<input @bind="_draft.Rows" placeholder="1,2,2,3" /></label>
+                <label>列号顺序<input @bind="_draft.Columns" placeholder="1,2,3,2" /></label>
+                <small>用逗号分隔，从 1 开始。可重复输出已有的行或列。</small>
+            }
+            else
+            {
+                <label><input type="checkbox" @bind="_draft.KeepGrid" /> 保留现有行列和格内对象</label>
+                @if (_draft.Mode == "Product")
+                {
+                    <label>行因数上限<input type="number" min="1" max="100" @bind="_draft.FactorsDown" /></label>
+                    <label>列因数上限<input type="number" min="1" max="100" @bind="_draft.FactorsAcross" /></label>
+                }
+                else
+                {
+                    <label>明细数据源
+                        <select value="@_draft.Fields.Source?.Name" @onchange="ChooseSource">
+                            @foreach (var source in _draft.Fields.Sources)
+                            {
+                                <option value="@source.Name">@source.Name</option>
+                            }
+                        </select>
+                    </label>
+                    @if (_draft.Fields.Sources.Count == 0)
+                    {
+                        <small>请先在数据面板添加数据源并设置字段，或填写 JSON 数组。</small>
+                    }
+                    @if (State.SelectedBand is { Kind: ReportBandKind.Data, DataSourceName: { Length: > 0 } master })
+                    {
+                        <small>数据带已绑定 @master，请选择具有关联关系的从表。</small>
+                    }
+                    @if (_draft.Mode == "Fields")
+                    {
+                        <label><input type="checkbox" @bind="_draft.Fit" /> 超宽时按比例缩至纸宽</label>
+                        <small>按数据字典的启用字段顺序生成列，第一行显示别名。</small>
+                    }
+                    else
+                    {
+                        @if (_draft.Mode == "Rows" && string.IsNullOrWhiteSpace(State.SelectedBand?.DataSourceName))
+                        {
+                            <label>表内主从分组<select @bind="_draft.Master">
+                                <option value="">不分组</option>
+                                @foreach (var relation in State.Report.DataRelations.Where(item => item.Enabled && item.ChildDataSourceName == _draft.Fields.Source?.Name))
+                                {
+                                    <option value="@relation.ParentDataSourceName">@relation.ParentDataSourceName · @relation.Name</option>
+                                }
+                            </select></label>
+                            @if (_draft.Master.Length != 0)
+                            {
+                                <small>第一行按主表分组，默认显示关联键，可编辑为主表名称。每组单独汇总明细。</small>
+                            }
+                        }
+                        @if (_draft.KeepGrid)
+                        {
+                            <label>@(_draft.Mode == "Rows" ? "重复第几行" : "重复第几列")<input type="number" min="1" @bind="_draft.Body" /></label>
+                            <small>之前和之后的行列只输出一次。明细格内可编辑字段、条码与图片。</small>
+                        }
+                        else
+                        {
+                            <small>勾选字段，按选择顺序排列。可用箭头调整。</small>
+                            @foreach (var field in _draft.Fields.Available)
+                            {
+                                <div class="table-actions">
+                                    <label><input type="checkbox" checked="@_draft.Fields.Selected.Contains(field)" @onchange="() => Toggle(field)" /> @_draft.Fields.Caption(field)</label>
+                                    @if (_draft.Fields.Selected.Contains(field))
+                                    {
+                                        <button type="button" title="向前移动" @onclick="() => _draft.Fields.Move(field, -1)">↑</button>
+                                        <button type="button" title="向后移动" @onclick="() => _draft.Fields.Move(field, 1)">↓</button>
+                                    }
+                                </div>
+                            }
+                            <small>当前顺序 @string.Join(" · ", _draft.Fields.Selected)</small>
+                            <label>表尾汇总<select @bind="_draft.Total">
+                                <option value="">不汇总</option>
+                                <option value="*">记录条数</option>
+                                @foreach (var field in _draft.Fields.Selected)
+                                {
+                                    <option value="@field">求和 · @field</option>
+                                }
+                            </select></label>
+                        }
+                        <label>条件换页<select @bind="_draft.BreakField">
+                            <option value="">不按数据换页</option>
+                            @foreach (var field in _draft.Fields.Available)
+                            {
+                                <option value="@field">@field</option>
+                            }
+                        </select></label>
+                        @if (_draft.BreakField.Length != 0)
+                        {
+                            <label>字段等于此文本时换页<input @bind="_draft.BreakValue" /></label>
+                        }
+                    }
+                }
+            }
+            @if (!_draft.KeepGrid && _draft.Mode != "Indices")
+            {
+                <small>重建会替换当前行列和格内对象，操作可撤销。</small>
+            }
+            <div class="table-actions">
+                <button type="button" disabled="@(State.IsBusy || Table.IsLocked)" @onclick="() => Apply(false)">
+                    @(_draft.KeepGrid || _draft.Mode == "Indices" ? "应用展开规则" : "重建并绑定表格")
+                </button>
+                @if (DesignerState.CanSetWrappedOrder(Table))
+                {
+                    <button type="button" disabled="@(State.IsBusy || Table.IsLocked)" @onclick="() => Apply(true)">解除动态绑定</button>
+                }
+            </div>
+            <small>向导生成受限的 ManualBuild 声明。预览可查看展开结果。解除绑定保留当前设计格。</small>
+        </div>
+    }
+</details>
+
+@code {
+    /// <summary>选中表格，父面板按实例重建设计草稿。</summary>
+    [Parameter, EditorRequired] public TableObject Table { get; set; } = default!;
+
+    private DynamicTableDraft _draft = default!;
+
+    /// <summary>仅在表格选择切换时读取当前规则，避免普通属性刷新丢失未提交的选项。</summary>
+    protected override void OnInitialized() => _draft = new(State.Report, Table);
+
+    /// <summary>切换明细源时清空旧字段的合计和换页条件。</summary>
+    /// <param name="args">数据源下拉框的新值。</param>
+    private void ChooseSource(ChangeEventArgs args)
+    {
+        if (_draft.Fields.Sources.FirstOrDefault(source => source.Name == args.Value?.ToString()) is not { } selected) return;
+        _draft.Fields.Choose(selected);
+        _draft.Master = _draft.Total = _draft.BreakField = _draft.BreakValue = "";
+    }
+
+    /// <summary>更新当前字段参与状态，同时取消已移除字段的合计。</summary>
+    /// <param name="field">数据字典中的字段名。</param>
+    private void Toggle(string field)
+    {
+        _draft.Fields.Toggle(field);
+        if (_draft.Total == field) _draft.Total = "";
+    }
+
+    /// <summary>将预选内容一次写入文档并重新读取规则，避免下次操作意外重建刚编辑好的行列。</summary>
+    /// <param name="remove">是否只解除构建绑定。</param>
+    private void Apply(bool remove)
+    {
+        if (State.ApplyDynamicTable(_draft, remove)) _draft = new(State.Report, Table);
+    }
+}

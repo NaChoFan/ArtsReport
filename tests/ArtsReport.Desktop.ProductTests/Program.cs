@@ -8,6 +8,15 @@ using ArtsReport.Desktop.Runtime.Preview;
 using ArtsReport.DesktopHost.Protocol;
 using ProductReport = ArtsReport.Wpf.Report;
 
+// 每种页数独立进程，避免常规兼容性测试改变峰值工作集。
+if (args is ["--measure-preview", "100" or "1000"])
+{
+    int pages = int.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture);
+    await LegacyReportChecks.RunOnStaAsync(() => FastReport.ModalDispatcher.Run(() =>
+        ArtsReport.Desktop.ProductTests.Preview.PreviewPageCacheChecks.MeasureAsync(pages)));
+    return;
+}
+
 // 不建立Application、WebView或可见窗口；模拟传输仍使用真实产品保存/解析逻辑。
 int checks = 0;
 void Check(bool value, string description) { if (!value) throw new InvalidOperationException(description); checks++; }
@@ -109,6 +118,29 @@ using (controller = new(report, "https://artsreport.example", "message=>post(mes
     Check(saved == 2, "取消后晚到消息不能提交模型。");
 }
 
+// 超限必须在向网页发送任何内容前确认，选择无数据设计时只传字段字典，不上传截短的样本。
+using (var largeDataReport = await ArtsReport.Integration.Report.FromStringAsync("""{"pages":[{}]}"""))
+using (var rows = new System.Data.DataTable("Rows"))
+{
+    rows.Columns.Add("ProductName");
+    for (int i = 0; i < 1001; i++) rows.Rows.Add("DO_NOT_SEND_THIS_ROW");
+    largeDataReport.RegisterData(rows, "Rows");
+    largeDataReport.Document.DataSources.Single().Enabled = true;
+    scripts.Clear();
+    autoReply = true;
+    using (controller = new(largeDataReport, "https://artsreport.example", "message=>post(message)", Execute,
+        () => Task.FromResult<string?>(null), statuses.Add, () => saved++, default))
+    {
+        Check(!await controller.OpenAsync(_ => Task.FromResult(false)), "拒绝仅编辑时应终止打开。");
+        Check(scripts.Count == 0, "拒绝时不可发送模板和保存授权。");
+        Check(await controller.OpenAsync(_ => Task.FromResult(true)), "同意仅编辑后应能打开。");
+        Check(scripts.Count == 2 && scripts[0].Contains("artsReportHost.open(", StringComparison.Ordinal)
+            && scripts[0].Contains("ProductName", StringComparison.Ordinal), "仅编辑应保留字段字典并启用保存。");
+        Check(!scripts.Any(script => script.Contains("DO_NOT_SEND_THIS_ROW", StringComparison.Ordinal)),
+            "超限时不能向设计器传递截短的业务记录。");
+    }
+}
+
 // 通过真实共享控制器验证原生端只发一次配对打开，不分两步获取别的文档scope。
 using (ArtsReport.Integration.Report paired = await ArtsReport.Integration.Report.FromStringAsync("{\"pages\":[{}]}"))
 {
@@ -142,6 +174,52 @@ using (var blank = HostProtocol.Parse("{\"version\":1}"))
     await HostProtocol.LoadAsync(empty, blank.RootElement, true, default);
     await Reject(() => { _ = empty.Document; return Task.CompletedTask; }, "空白请求不能暗中提交模型。");
     await Reject(() => HostProtocol.LoadAsync(empty, blank.RootElement, false, default), "预览必须提供模板。");
+}
+// 原生窗口的业务数据和 F5 样本各自授权。用同一实例再次加载，确认不会继承上一次预览权限。
+using (var nativePreview = new ProductReport())
+{
+    const string template = """
+        {"parameters":[{"name":"Caption","defaultValue":"销售清单"}],"pages":[{}],
+         "dataSources":[{"name":"Items","kind":"Object","enabled":true,"fields":[{"name":"Name","dataType":"String"}]}]}
+        """;
+    var data = new { Items = new[] { new { Name = "精装笔记本" } } };
+    var request = new Dictionary<string, object>
+    {
+        ["version"] = 1, ["templateFileName"] = "sales.json", ["template"] = template,
+        ["data"] = data, ["parameters"] = new { Caption = "仅运行期使用" }, ["useDataForDesigner"] = true
+    };
+    using var authorized = HostProtocol.Parse(JsonSerializer.Serialize(request));
+    await Reject(() => HostProtocol.LoadAsync(nativePreview, authorized.RootElement, false, default), "非设计入口不接受设计样本授权。");
+    await HostProtocol.LoadAsync(nativePreview, authorized.RootElement, true, default);
+    var input = await nativePreview.GetDesignerInputAsync(default);
+    using var preview = JsonDocument.Parse(input.PreviewDataContent ?? throw new InvalidOperationException("授权的样本没有进入设计器。"));
+    Check(preview.RootElement.GetProperty("dataSources").GetProperty("Items")[0].GetProperty("Name").GetString() == "精装笔记本",
+        "F5 必须接收原生客户端提供的 Items 行。");
+    Check(!preview.RootElement.TryGetProperty("parameters", out _) && Equals(nativePreview.GetParameterValue("Caption"), "仅运行期使用"),
+        "设计样本只授权数据行，不能转发宿主运行参数。");
+    Check((await nativePreview.GetDesignerTemplateContentAsync(default)) == input.TemplateContent, "样本不得修改模板正文。");
+
+    request["useDataForDesigner"] = false;
+    await HostProtocol.LoadAsync(nativePreview, JsonSerializer.SerializeToElement(request), true, default);
+    Check((await nativePreview.GetDesignerInputAsync(default)).PreviewDataContent is null, "显式关闭后不得沿用旧样本。");
+    request.Remove("useDataForDesigner");
+    await HostProtocol.LoadAsync(nativePreview, JsonSerializer.SerializeToElement(request), true, default);
+    Check((await nativePreview.GetDesignerInputAsync(default)).PreviewDataContent is null, "旧版 Design 调用不会自动分享业务数据。");
+
+    request["useDataForDesigner"] = "true";
+    await Reject(() => HostProtocol.LoadAsync(nativePreview, JsonSerializer.SerializeToElement(request), true, default), "授权必须为布尔值。");
+    request["useDataForDesigner"] = true;
+    request.Remove("data");
+    await Reject(() => HostProtocol.LoadAsync(nativePreview, JsonSerializer.SerializeToElement(request), true, default), "不得在没有 data 的情况下启用预览。");
+    request["data"] = new { Other = data.Items };
+    try
+    {
+        await HostProtocol.LoadAsync(nativePreview, JsonSerializer.SerializeToElement(request), true, default);
+        throw new InvalidOperationException("未声明的数据源不能授权给设计器。");
+    }
+    catch (ArtsReport.Data.ReportDataSourceException) { checks++; }
+    await Reject(() => HostProtocol.LoadAsync(nativePreview, JsonSerializer.SerializeToElement(new { version = 1, data, useDataForDesigner = true }), true, default),
+        "空白设计不得借用先前模板的授权。");
 }
 using (MemoryStream framed = new(Encoding.UTF8.GetBytes("{\"version\":1}\n")))
     Check(HostProtocol.ReadFrame(framed) == "{\"version\":1}" && HostProtocol.ReadFrame(framed) is null, "帧与正常EOF应分离。");

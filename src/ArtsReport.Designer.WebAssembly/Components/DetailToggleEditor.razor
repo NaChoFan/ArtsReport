@@ -1,0 +1,49 @@
+@inject DesignerState State
+@{ var choices = State.GetDetailToggleChoices(Check); }
+
+@if (choices.Details.Length > 0 || !string.IsNullOrEmpty(Check.DetailBandName))
+{
+    <label>联动明细带
+        <select value="@_band" @onchange="e => _band = e.Value?.ToString()">
+            <option value="">普通复选框</option>
+            @foreach (var band in choices.Details)
+            {
+                <option value="@band.Name">@band.Name · @band.DataSourceName</option>
+            }
+        </select>
+    </label>
+    @if (!string.IsNullOrEmpty(_band))
+    {
+        <label>主行唯一键
+            <select @bind="_field">
+                <option value="">请选择主表字段</option>
+                @foreach (string key in choices.Keys)
+                {
+                    <option value="@key">@key</option>
+                }
+            </select>
+        </label>
+        <small class="property-hint">预览时按加减号展开或收起明细，键相同的行同步切换。打印当前预览会保留展开状态。</small>
+    }
+    <button type="button" disabled="@(!string.IsNullOrEmpty(_band) && !choices.Keys.Contains(_field))"
+            @onclick="() => State.SetDetailToggle(Check, _band, _field)">应用明细设置</button>
+}
+else if (State.SelectedBand?.Kind == ReportBandKind.Data)
+{
+    <small class="property-hint">先在数据带添加关联明细带，即可用复选框控制逐行展开。</small>
+}
+
+@code {
+    /// <summary>单独放在数据带上的复选框，组件实例随选区切换重建。</summary>
+    [Parameter, EditorRequired] public CheckBoxObject Check { get; set; } = default!;
+
+    private string? _band;
+    private string? _field;
+
+    /// <summary>在本次编辑开始时加载既有绑定，修改期间保持草稿，点击应用后一次提交。</summary>
+    protected override void OnInitialized()
+    {
+        _band = Check.DetailBandName;
+        _field = Check.DetailKeyField;
+    }
+}

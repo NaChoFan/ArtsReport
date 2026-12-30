@@ -19,4 +19,7 @@ public enum PrintJobContentKind
     /// HTML 文件。
     /// </summary>
     Html,
+
+    /// <summary>已完成分页和打印筛选的报表布局，无需中间文件。</summary>
+    Layout,
 }

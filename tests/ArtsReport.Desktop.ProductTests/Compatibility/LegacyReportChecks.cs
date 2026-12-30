@@ -13,9 +13,19 @@ namespace ArtsReport.Desktop.ProductTests.Compatibility;
 /// <summary>按旧宿主顺序在真实 STA 调度上下文运行同步 API，只替换窗口交互和打印队列。</summary>
 internal static class LegacyReportChecks
 {
-    /// <summary>将调度死锁转为有界测试失败。线程为后台线程，不阻止失败进程退出。</summary>
+    /// <summary>在同一个界面调度线程运行兼容性检查。</summary>
     /// <returns>兼容检查全部结束或出现原始异常的任务。</returns>
-    internal static Task RunAsync()
+    internal static Task RunAsync() => RunOnStaAsync(() =>
+    {
+        RunReceipt();
+        LegacyPrintingChecks.Run();
+        LegacyContinuationChecks.Run();
+    });
+
+    /// <summary>将调度死锁转为有界测试失败。线程为后台线程，不阻止失败进程退出。</summary>
+    /// <param name="action">仅在调度线程运行的测试或测量。</param>
+    /// <returns>操作完成或抛出原始异常的任务。</returns>
+    internal static Task RunOnStaAsync(Action action)
     {
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
@@ -24,9 +34,7 @@ internal static class LegacyReportChecks
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
             try
             {
-                RunReceipt();
-                LegacyPrintingChecks.Run();
-                LegacyContinuationChecks.Run();
+                action();
                 done.SetResult();
             }
             catch (Exception error) { done.SetException(error); }

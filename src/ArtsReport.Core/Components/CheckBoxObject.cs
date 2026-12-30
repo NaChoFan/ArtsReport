@@ -26,6 +26,12 @@ public sealed class CheckBoxObject : ReportComponent
 
     /// <summary>获取或设置查看器是否允许用户切换选中状态；设计器仅保存该运行时元数据。</summary>
     public bool Editable { get; set; }
+
+    /// <summary>获取或设置由当前行的加减号控制的直接明细带名称。留空时使用普通布尔复选框。</summary>
+    public string? DetailBandName { get; set; }
+
+    /// <summary>获取或设置区分主记录的字段路径。用户临时展开的键由运行参数提供，不写入模板。</summary>
+    public string? DetailKeyField { get; set; }
 }
 
 /// <summary>指定复选框处于选中状态时绘制的商业版兼容符号。</summary>

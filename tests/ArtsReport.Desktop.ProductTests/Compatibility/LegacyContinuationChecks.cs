@@ -16,7 +16,7 @@ using ProductReport = ArtsReport.Wpf.Report;
 
 namespace ArtsReport.Desktop.ProductTests.Compatibility;
 
-/// <summary>在已有 STA 上离线验证断打，真实绘制预览和打印图像，以内存接收器代替系统打印队列。</summary>
+/// <summary>在已有 STA 上离线验证断打，检查预览像素及打印矢量图形，以内存接收器代替系统打印队列。</summary>
 internal static class LegacyContinuationChecks
 {
     private const string Template = """
@@ -65,7 +65,8 @@ internal static class LegacyContinuationChecks
         report.PrintSettings.Submit = (_, prompt, pages, _) =>
         {
             Check(prompt, "断打改变了对话框设置。");
-            CheckMarker(PrintBitmap(pages), ++calls == 1 ? 17 : 0);
+            pages.VerifySubmission();
+            CheckPrintMarker(pages, ++calls == 1 ? 17 : 0);
             return new PrintResult(true, "模拟已提交。");
         };
         PrintContinuation settings = new() { SkipRows = 2, StartRow = 3, TopMillimeters = 5, RowHeightMillimeters = 6 };
@@ -90,7 +91,8 @@ internal static class LegacyContinuationChecks
         {
             Submit = (_, _, pages, _) =>
             {
-                CheckMarker(PrintBitmap(pages), 17);
+                pages.VerifySubmission();
+                CheckPrintMarker(pages, 17);
                 calls++;
                 return new PrintResult(true, "模拟已提交。");
             },
@@ -103,6 +105,7 @@ internal static class LegacyContinuationChecks
         await model.ReplaceAsync(full, default);
         Check(report.Windows is ArtsReport.Wpf.Services.ReportWindowService { UseWindowsPrintDialog: true }
             && model.CanContinue && model.CanPrint, "默认 WPF 预览未启用打印和断打。");
+        await ArtsReport.Desktop.ProductTests.Preview.PreviewPageCacheChecks.RunAsync(path, data);
         await CheckToolbarAsync(report, full);
         await CheckWithoutPrinterAsync(report, full);
         Check(model.ExportFormats.SequenceEqual(Enum.GetValues<RenderFormat>()) && model.ExportSettings.Format == RenderFormat.Pdf,
@@ -124,7 +127,7 @@ internal static class LegacyContinuationChecks
         var labels = rows.SelectMany(row => row.Components).Where(item => item.SourceName == "Value")
             .Select(item => ((TextLayoutContent)item.Content!).Text);
         Check(labels.SequenceEqual(["C", "D"]) && Math.Abs(rows[0].Bounds.Top - 17) < .001, "记录过滤或实际行号错误。");
-        CheckMarker((BitmapSource)model.SelectedPage!.Image, 17);
+        CheckMarker((BitmapSource)model.SelectedPage!.Image!, 17);
         Check(calls == 0 && ReferenceEquals(report.PreparedPages, full), "预览期间触发了打印或覆盖原始准备页。");
         await CheckExportAsync(model, ["C", "D"]);
         await ExecuteAsync(model, model.PrintCommand);
@@ -138,7 +141,7 @@ internal static class LegacyContinuationChecks
         Check(!model.IsEditing && ReferenceEquals(preview, model.CurrentLayout), "取消设置丢失原断打布局。");
         await ExecuteAsync(model, model.RestoreCommand);
         Check(!model.IsContinuation && ReferenceEquals(full, model.CurrentLayout), "恢复整单重复取数或保留断打参数。");
-        CheckMarker((BitmapSource)model.SelectedPage!.Image, 0);
+        CheckMarker((BitmapSource)model.SelectedPage!.Image!, 0);
         await CheckExportAsync(model, ["A", "B", "C", "D"]);
 
         model.EditCommand.Execute(null);
@@ -150,7 +153,7 @@ internal static class LegacyContinuationChecks
         await ExecuteAsync(model, model.ApplyCommand);
         Check(model.IsContinuation && model.CurrentLayout!.Pages.Single().Bands.Count(b => b.Kind == ReportBandKind.Data) == 4,
             "按毫米定位时误跳过了新增记录。" + model.Status);
-        CheckMarker((BitmapSource)model.SelectedPage!.Image, 14.5);
+        CheckMarker((BitmapSource)model.SelectedPage!.Image!, 14.5);
         model.EditCommand.Execute(null);
         model.Draft!.PrintedRows = "4";
         await ExecuteAsync(model, model.ApplyCommand);
@@ -199,7 +202,7 @@ internal static class LegacyContinuationChecks
     /// <param name="model">已完成排版的窗口模型。</param>
     /// <param name="expected">当前布局可见的明细文本，按物理页顺序排列。</param>
     /// <returns>导出命令和回读检查全部完成的任务。</returns>
-    private static async Task CheckExportAsync(PreviewModel model, string[] expected)
+    internal static async Task CheckExportAsync(PreviewModel model, string[] expected)
     {
         string path = Path.Combine(AppContext.BaseDirectory, $"preview-{Guid.NewGuid():N}.json");
         try
@@ -236,7 +239,8 @@ internal static class LegacyContinuationChecks
         model.ConfirmHostPrint = _ => false;
         await ExecuteAsync(model, model.PrintCommand);
         Check(printer.Calls == 0 && model.Status == "已取消打印。", "未确认就调用了宿主打印服务。");
-        model.ConfirmHostPrint = prompt => prompt.Contains("整单", StringComparison.Ordinal);
+        model.ConfirmHostPrint = prompt => prompt.Contains("整单", StringComparison.Ordinal)
+            && prompt.Contains("1 份", StringComparison.Ordinal) && prompt.Contains("打印机", StringComparison.Ordinal);
         await ExecuteAsync(model, model.PrintCommand);
         Check(printer.Calls == 1 && model.Status.Contains("模拟拒绝", StringComparison.Ordinal),
             "未尊重宿主提交回执。" + model.Status);
@@ -261,6 +265,30 @@ internal static class LegacyContinuationChecks
                 && window.ContinuationButton.Command == model.EditCommand && window.ContinuationButton.IsEnabled,
                 "业务预览工具栏缺少可执行的导出、打印或断打操作。");
             Check(window.RestoreButton.Visibility == Visibility.Collapsed, "整单状态提前显示了恢复入口。");
+            Check(window.Icon is not null, "预览窗体缺少默认图标。");
+            Check(model.SelectedPage?.ToString() == "第 1 页", "页码项 ToString 暴露了默认记录调试文本。");
+            Check(window.PageSelectorBox.Items.Count == model.Pages.Count, "页码下拉框未正确绑定页面集合。");
+            Check(Math.Abs(model.ZoomPercent - 100) < 0.01 && model.ZoomText == "100%", "默认缩放比例应为 100%。");
+            model.ZoomInCommand.Execute(null);
+            Check(model.ZoomPercent == 125, "放大按钮未按预设档位切换至 125%。");
+            model.ZoomOutCommand.Execute(null);
+            Check(model.ZoomPercent == 100, "缩小按钮未按预设档位返回 100%。");
+            model.SetZoomPercent(999);
+            Check(model.ZoomPercent == 400, "缩放上限未钳制在 400%。");
+            model.SetZoomPercent(1);
+            Check(model.ZoomPercent == 25, "缩放下限未钳制在 25%。");
+            model.ResetZoomCommand.Execute(null);
+            Check(model.ZoomPercent == 100, "重置缩放未恢复 100%。");
+            if (model.Pages.Count > 1)
+            {
+                Check(!model.PreviousPageCommand.CanExecute(null) && model.NextPageCommand.CanExecute(null),
+                    "首页翻页命令可用性不正确。");
+                model.NextPageCommand.Execute(null);
+                Check(model.CurrentPageIndex == 1 && model.PreviousPageCommand.CanExecute(null),
+                    "下一页命令未正确切换页码。");
+                model.PreviousPageCommand.Execute(null);
+                Check(model.CurrentPageIndex == 0, "上一页命令未正确返回首页。");
+            }
         }
         finally { window.Close(); }
     }
@@ -276,18 +304,25 @@ internal static class LegacyContinuationChecks
         return model.PendingOperation;
     }
 
-    /// <summary>从测试提交的分页器中取第一张 300 DPI 图片，绕过全部实体打印设施。</summary>
+    /// <summary>检查明细起点在打印图形树中的真实位置，断打时上方区域不允许有其它有色图形。</summary>
     /// <param name="pages">实际打印使用的固定布局分页器。</param>
-    /// <returns>已载入内存的打印位图。</returns>
-    private static BitmapSource PrintBitmap(DocumentPaginator pages)
+    /// <param name="expected">明细标记距纸顶的毫米数。</param>
+    private static void CheckPrintMarker(DocumentPaginator pages, double expected)
     {
         using var page = pages.GetPage(0);
-        var image = ((DrawingVisual)page.Visual).Drawing.Children.OfType<ImageDrawing>().Single();
-        return (BitmapSource)image.ImageSource;
+        var graphics = PrintPageDrawings.Read(page).ToArray();
+        Check(graphics.All(item => item.Item is not ImageDrawing), "断打文字和明细背景被转成了位图。");
+        var ink = graphics.Where(item => item.Item is GeometryDrawing { Brush: SolidColorBrush brush }
+            && brush.Color != Colors.White).ToArray();
+        double top = ink.Where(item => item.Item is GeometryDrawing { Brush: SolidColorBrush brush }
+            && brush.Color == Colors.Red).Min(item => item.Bounds.Top);
+        double millimeters = top * 25.4 / 96;
+        Check(Math.Abs(expected - millimeters) < .02, $"断打预期起点为 {expected} 毫米，实际为 {millimeters} 毫米。");
+        Check(ink.All(item => item.Bounds.Top >= expected * 96 / 25.4 - .01), "断打起点以上存在有色图形。");
     }
 
     /// <summary>独立按页面高度换算毫米位置，逐行检查首个红色像素，不依赖布局声明。</summary>
-    /// <param name="image">预览或打印实际生成的图像。</param>
+    /// <param name="image">预览实际生成的图像。</param>
     /// <param name="expected">红色明细起点距纸顶的毫米数。</param>
     private static void CheckMarker(BitmapSource image, double expected)
     {

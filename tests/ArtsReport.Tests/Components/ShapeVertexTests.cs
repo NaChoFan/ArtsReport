@@ -20,6 +20,38 @@ public sealed class ShapeVertexTests
 {
     private static readonly string Sample = Path.Combine(AppContext.BaseDirectory, "Samples", "FastReport", "custom-vertices.frx");
 
+    /// <summary>原生纯色限定在几何轮廓内；折线保持开口，边界上的闭合多边形描边不能被双重裁剪。</summary>
+    /// <returns>对 FRX 读写后的 HTML 预览执行几何和颜色断言。</returns>
+    [Fact]
+    public async Task NativeFillColorStaysInsideShapeAndPreservesEdgeStrokes()
+    {
+        const string xml = """
+            <Report><ReportPage Name="P"><ReportTitleBand Name="Title" Height="170">
+              <PolygonObject Name="Panel" Fill.Color="Orange" Width="100" Height="80"
+                  PolyPoints="0\0\0|0\-80\1|100\-80\1|100\0\1" CenterX="0" CenterY="80"/>
+              <ShapeObject Name="Mark" Shape="Diamond" Width="28" Height="28" Fill.Color="MediumSeaGreen" Border.Color="White"/>
+              <PolyLineObject Name="Line" Fill.Color="Orange" Width="100" Height="80"
+                  PolyPoints="0\0\0|0\80\1|100\80\1" CenterX="0" CenterY="0"/>
+            </ReportTitleBand></ReportPage></Report>
+            """;
+        using var input = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        var serializer = new FrxReportTemplateSerializer();
+        var report = await serializer.ReadAsync(input, new() { RejectUnsupportedContent = true });
+        using var saved = new MemoryStream();
+        await serializer.WriteAsync(report, saved, new());
+        saved.Position = 0;
+        var reopened = await serializer.ReadAsync(saved, new() { RejectUnsupportedContent = true });
+        var shapes = reopened.Pages[0].Bands[0].Components.OfType<ShapeObject>().ToArray();
+        Assert.Equal(new string?[] { "#ffa500", "#3cb371", null }, shapes.Select(shape => shape.FillColor));
+        Assert.All(shapes, shape => Assert.Null(shape.Background));
+        var layout = await new ReportLayoutEngine().LayoutAsync(reopened, new());
+        var html = Encoding.UTF8.GetString((await new HtmlReportRenderer().RenderAsync(new() { LayoutDocument = layout })).Content);
+        Assert.Contains("polygon points='0,100 0,0 100,0 100,100' fill=\"#ffa500\"", html);
+        Assert.Contains("polygon points='50,1 99,50 50,99 1,50' fill=\"#3cb371\"", html);
+        Assert.DoesNotContain("background-color:#3cb371", html);
+        Assert.Contains(".report-component.shape-object,.shape-object>svg{overflow:visible}", html);
+    }
+
     /// <summary>小尺寸视口边界点须跟随 FRX 的三位小数舍入，重开时仍然位于右下角。</summary>
     [Fact]
     public async Task RoundedViewportRetainsBoundaryPoints()
@@ -163,10 +195,50 @@ public sealed class ShapeVertexTests
         }
     }
 
-    /// <summary>原生贝塞尔控制柄和损坏坐标不能静默转换为直线或默认矩形。</summary>
+    /// <summary>多边形闭合段应用末点出柄和首点入柄，开放折线单侧缺省用弦长三分之一补齐。</summary>
+    /// <returns>校验原视口下曲线中点、直线锚点及 FRX 重开的任务。</returns>
+    [Fact]
+    public async Task NativeCurveHandlesRespectViewportAndClosingEdge()
+    {
+        const string xml = """
+            <Report><ReportPage><ReportTitleBand Width="700" Height="200">
+              <PolygonObject Name="Closed" Width="100" Height="100" CenterX="50" CenterY="50"
+                  PolyPoints_v2="-50/-50/L/0/100|0/-25|50/-50/R/0/100"/>
+              <PolyLineObject Name="Open" Width="100" Height="100" PolyPoints_v2="0/0/R/0/80|100/0"/>
+            </ReportTitleBand></ReportPage></Report>
+            """;
+        using var source = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        var serializer = new FrxReportTemplateSerializer();
+        var options = new ReportLoadOptions { RejectUnsupportedContent = true };
+        var document = await serializer.ReadAsync(source, options);
+        using var saved = new MemoryStream();
+        await serializer.WriteAsync(document, saved, new ReportSaveOptions());
+        saved.Position = 0;
+        var reopened = await serializer.ReadAsync(saved, options);
+        foreach (var report in new[] { document, reopened })
+        {
+            var objects = report.Pages[0].Bands[0].Components;
+            var closed = Assert.IsType<ShapeObject>(objects[0]);
+            Assert.Equal(0, closed.Points[0].X);
+            Assert.Equal(25, closed.Points[1].Y, 5);
+            Assert.Equal(100, closed.Points[2].X);
+            Assert.Equal(75, closed.Points.Max(point => point.Y), 5);
+            var open = Assert.IsType<ShapeObject>(objects[1]);
+            var midpoint = open.Points[open.Points.Count / 2];
+            Assert.Equal(37.5, midpoint.X, 5);
+            Assert.Equal(30, midpoint.Y, 5);
+            Assert.Equal(100, open.Points[^1].X);
+        }
+    }
+
+    /// <summary>损坏的控制柄、非有限或越界坐标不能静默转换为直线或默认矩形。</summary>
     /// <param name="points">不属于支持范围的原生点串。</param>
     [Theory]
-    [InlineData("0/0|10/20/R/1/2|30/10")]
+    [InlineData("0/0|10/20/R/1|30/10")]
+    [InlineData("0/0|10/20/X/1/2|30/10")]
+    [InlineData("0/0|10/20/L/1/2/L/2/1|30/10")]
+    [InlineData("0/0|10/20/R/1/NaN|30/10")]
+    [InlineData("0/0|10/20/R/1/1e200|30/10")]
     [InlineData("0/0|NaN/10|10/5")]
     [InlineData("0/0|50/5|10/5")]
     [InlineData("0/0|10/5")]

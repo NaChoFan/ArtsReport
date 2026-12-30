@@ -1,21 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0-windows</TargetFramework>
     <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="ArtsReport.WinForms" Version="$(ArtsReportPackageVersion)" />
-    <Content Include="templates/*.json" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="../templates/sales.*" Link="templates/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <EmbeddedResource Include="Examples/DesktopReportExamples.cs" LogicalName="DesktopReportExamples.Source.cs" />
-  </ItemGroup>
-  <ItemGroup>
-    <Compile Update="Views/DemoForm.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Update="Views/DemoForm.Designer.cs">
-      <DependentUpon>DemoForm.cs</DependentUpon>
-    </Compile>
+    <PackageReference Include="ArtsReport.WinForms" Version="0.1.0-preview.10" />
+    <None Update="hello.artsreport.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="blank.artsreport.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Update="Views/DemoForm.cs" SubType="Form" />
+    <Compile Update="Views/DemoForm.Designer.cs" DependentUpon="DemoForm.cs" />
+    <EmbeddedResource Update="Views/DemoForm.resx" DependentUpon="DemoForm.cs" />
   </ItemGroup>
 </Project>

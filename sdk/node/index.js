@@ -1,5 +1,5 @@
-const ffi = require("ffi-napi");
-const ref = require("ref-napi");
+const koffi = require("koffi");
+const libraries = new Map();
 
 const FA_SUCCESS = 0;
 const FA_BUFFER_TOO_SMALL = 3;
@@ -14,13 +14,16 @@ class NativeCallError extends Error {
 
 class ArtsReportNativeClient {
   constructor(libraryPath) {
-    this.library = ffi.Library(libraryPath || defaultLibraryName(), {
-      fa_get_printers: ["int", ["char *", "int"]],
-      fa_print_pdf: ["int", ["string", "string", "string"]],
-      fa_render_preview_html: ["int", ["string", "string", "string", "string"]],
-      fa_export_pdf: ["int", ["string", "string", "string", "string"]],
-      fa_last_error: ["int", ["char *", "int"]],
-    });
+    const file = libraryPath || defaultLibraryName();
+    if (!libraries.has(file)) libraries.set(file, koffi.load(file));
+    const lib = libraries.get(file);
+    this.library = {
+      fa_get_printers: lib.func("int fa_get_printers(void *buffer, int size)"),
+      fa_print_pdf: lib.func("int fa_print_pdf(const char *path, const char *printer, const char *options)"),
+      fa_render_preview_html: lib.func("int fa_render_preview_html(const char *templateText, const char *rows, const char *path, const char *options)"),
+      fa_export_pdf: lib.func("int fa_export_pdf(const char *templateText, const char *rows, const char *path, const char *options)"),
+      fa_last_error: lib.func("int fa_last_error(void *buffer, int size)"),
+    };
   }
 
   getPrintersJson() {
@@ -62,7 +65,7 @@ class ArtsReportNativeClient {
       const buffer = Buffer.alloc(size);
       const result = action(buffer, size);
       if (result === FA_SUCCESS) {
-        return ref.readCString(buffer, 0);
+        return buffer.toString("utf8", 0, buffer.indexOf(0));
       }
       if (result !== FA_BUFFER_TOO_SMALL) {
         this.#throwIfFailed(result);

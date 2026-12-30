@@ -8,17 +8,19 @@ else
         @foreach (var part in _parts.Components.OfType<ShapeObject>())
         {
             string paint = DesignerComponentVisualBuilder.NormalizeColor(part.StrokeColor, "#176B9F");
+            string fill = DesignerComponentVisualBuilder.NormalizeColor(part.FillColor, "none");
+            string stroke = Number(part.StrokeWidth * 96 / 72);
             <svg x="@Number(part.Left)" y="@Number(part.Top)" width="@Number(part.Width)" height="@Number(part.Height)" viewBox="0 0 100 100" preserveAspectRatio="none">
                 @switch (part.Kind)
                 {
                     case ShapeKind.Polyline:
-                        <polyline points="@ShapeGeometry.ToSvgPoints(part.Points)" stroke="@paint" stroke-width="1.5" fill="none" />
+                        <polyline points="@ShapeGeometry.ToSvgPoints(part.Points)" stroke="@paint" stroke-width="@stroke" vector-effect="non-scaling-stroke" fill="none" />
                         break;
                     case ShapeKind.Polygon:
-                        <polygon points="@ShapeGeometry.ToSvgPoints(part.Points)" fill="@paint" />
+                        <polygon points="@ShapeGeometry.ToSvgPoints(part.Points)" fill="@fill" stroke="@paint" stroke-width="@stroke" vector-effect="non-scaling-stroke" />
                         break;
                     case ShapeKind.Ellipse:
-                        <circle cx="50" cy="50" r="50" fill="@paint" />
+                        <ellipse cx="50" cy="50" rx="49" ry="49" fill="@fill" stroke="@paint" stroke-width="@stroke" vector-effect="non-scaling-stroke" />
                         break;
                     case ShapeKind.Triangle:
                         <polygon points="0,100 50,0 100,100" fill="@paint" />
@@ -29,7 +31,15 @@ else
                 }
             </svg>
         }
-        <text x="50%" y="94%" text-anchor="middle" fill="@DesignerComponentVisualBuilder.NormalizeColor(Gauge.AccentColor, "#176B9F")" font-size="@Number(Gauge.Height * .18)">@(string.IsNullOrWhiteSpace(Gauge.Expression) ? Gauge.Value.ToString("0.##", CultureInfo.InvariantCulture) : "F5 预览")</text>
+        @foreach (var label in _parts.Components.OfType<TextObject>())
+        {
+            <g>
+                <text x="@Number(label.Left + label.Width / 2)" y="@Number(label.Top + label.Height / 2)"
+                      text-anchor="middle" dominant-baseline="central" font-family="@label.FontFamily"
+                      fill="@DesignerComponentVisualBuilder.NormalizeColor(label.Foreground, "#000000")"
+                      font-size="@Number((label.FontSize ?? 9) * 25.4 / 72)" font-weight="@(label.Bold == true ? "bold" : "normal")">@label.Text</text>
+            </g>
+        }
     </svg>
 }
 

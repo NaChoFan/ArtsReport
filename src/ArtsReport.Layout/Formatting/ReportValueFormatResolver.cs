@@ -23,6 +23,11 @@ internal static class ReportValueFormatResolver
         if (display.Kind == ReportValueFormatKind.Boolean)
             return value is bool boolean ? (boolean ? display.TrueText : display.FalseText) : value?.ToString() ?? string.Empty;
         if (value is TimeSpan span && TryGetTimeSpanClock(span, out DateTime time)) value = time;
+        // 浏览器 ICU 的简体中文长日期附带星期，Windows 报表的日期控件只显示年月日。
+        // 限定到此区域和原生 Date 的标准长格式，不改变自定义格式、其他语言或宿主显式配置。
+        if (OperatingSystem.IsBrowser() && display.Kind == ReportValueFormatKind.Date && display.Format == "D"
+            && CultureInfo.CurrentCulture.Name.Equals("zh-CN", StringComparison.OrdinalIgnoreCase))
+            return string.Format(CultureInfo.CurrentCulture, "{0:yyyy年M月d日}", value);
         try { return string.Format(CultureInfo.CurrentCulture, "{0:" + display.Format + "}", value); }
         catch (FormatException) { throw new ReportLayoutException($"原生{display.Kind}显示格式“{display.Format}”不适用于当前表达式值。"); }
     }

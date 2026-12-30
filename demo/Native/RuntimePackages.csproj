@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 仅用于还原发行包和 SDK。原生宿主不编译此工程，不引用任何托管项目。 -->
+  <PropertyGroup>
+    <RuntimeVersion>0.1.0-preview.9</RuntimeVersion>
+    <NativeRuntimeVersion Condition="'$(NativeRuntimeVersion)' == ''">$(RuntimeVersion)</NativeRuntimeVersion>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ArtsReport.Runtime.WinX64" Version="[$(NativeRuntimeVersion)]" ExcludeAssets="all" />
+    <PackageReference Include="ArtsReport.Designer.Assets" Version="[$(RuntimeVersion)]" ExcludeAssets="all" />
+    <PackageReference Include="ArtsReport.Integration" Version="[$(RuntimeVersion)]" ExcludeAssets="all" Condition="'$(InstallScriptHost)' == 'true'" />
+  </ItemGroup>
+</Project>

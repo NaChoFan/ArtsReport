@@ -1,9 +1,11 @@
 using System.Text;
 using ArtsReport.Core;
 using ArtsReport.Scripting.DisplayRules;
+#if !ARTSREPORT_NO_SCRIPTS
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+#endif
 
 namespace ArtsReport.Scripting;
 
@@ -201,6 +203,14 @@ public static class ReportScriptInspector
     public static IReadOnlyList<ReportScriptMethodInfo> ExtractMethods(string? scriptCode, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(scriptCode)) return [];
+#if ARTSREPORT_NO_SCRIPTS
+        throw new PlatformNotSupportedException(CSharpReportScriptEngine.DynamicScriptUnavailable);
+    }
+
+    /// <summary>静态版不能用空诊断冒充脚本语法检查成功。</summary>
+    private static IReadOnlyList<ReportScriptSyntaxIssue> ExtractSyntaxIssues(string scriptCode, CancellationToken cancellationToken) =>
+        throw new PlatformNotSupportedException(CSharpReportScriptEngine.DynamicScriptUnavailable);
+#else
         SyntaxTree tree = ParseTree(scriptCode, cancellationToken);
         CompilationUnitSyntax root = tree.GetCompilationUnitRoot(cancellationToken);
         List<ReportScriptMethodInfo> methods = [];
@@ -262,6 +272,7 @@ public static class ReportScriptInspector
         return CSharpSyntaxTree.ParseText(scriptCode, options, cancellationToken: cancellationToken);
     }
 
+#endif
     private static List<ReportScriptEventUsage> CollectEventUsages(
         ReportDocument report,
         Dictionary<string, ReportScriptMethodInfo> methods,
@@ -318,14 +329,16 @@ public static class ReportScriptInspector
         bool hasDisplay = NativeDisplayRules.Create(report, cancellationToken) is not null;
         bool hasRow = NativeRowAppearanceRules.Create(report, cancellationToken, out ImageCacheDeclaration? images) is not null;
         bool hasImage = images is not null;
+        bool hasDirection = NativeRowDirectionRules.Create(report, cancellationToken) is not null;
 
-        if (hasDisplay || hasRow || hasImage)
+        if (hasDisplay || hasRow || hasImage || hasDirection)
         {
             List<string> matched = [];
             if (hasDisplay) matched.Add("分类汇总/复选框显示规则");
             if (hasRow) matched.Add("逐行文字颜色/线条显隐规则");
+            if (hasDirection) matched.Add("逐行文字阅读方向规则");
             if (hasImage) matched.Add("明细图片字典规则");
-            return new ReportScriptRuleStatus(hasDisplay, hasRow, hasImage,
+            return new ReportScriptRuleStatus(hasDisplay, hasRow || hasDirection, hasImage,
                 $"已识别只读声明（{string.Join("、", matched)}），设计器预览与默认打印无需开启脚本执行即可自动生效。");
         }
         return new ReportScriptRuleStatus(false, false, false,
@@ -385,6 +398,9 @@ public static class ReportScriptInspector
         if (string.IsNullOrWhiteSpace(current))
             return $"{DefaultReportScriptHeader}\n{methodBlock}\n    }}\n}}";
 
+#if ARTSREPORT_NO_SCRIPTS
+        throw new PlatformNotSupportedException(CSharpReportScriptEngine.DynamicScriptUnavailable);
+#else
         SyntaxTree tree = ParseTree(current, CancellationToken.None);
         ClassDeclarationSyntax? reportClass = tree.GetCompilationUnitRoot()
             .DescendantNodes()
@@ -402,6 +418,7 @@ public static class ReportScriptInspector
 
         string trimmed = current.TrimEnd('\r', '\n');
         return $"{trimmed}\n\n{methodBlock}\n";
+#endif
     }
 
     /// <summary>将任意文本清理为合法的 C# 标识符（非法字符替换为下划线，数字开头补前导下划线）。</summary>

@@ -15,8 +15,17 @@
            Text="打包设计器前请将 ArtsReportDesignerWwwRoot 指向已发布的 wwwroot 目录，须包含 index.html 和 _framework/blazor.boot.json。" />
     <ItemGroup>
       <_ArtsReportDesignerFile Include="$(ArtsReportDesignerWwwRoot)/**/*" />
+      <!-- 仅显式制作 Avalonia 精简资源时启用。保留启动清单和没有 Brotli 副本的文件，Web 发行包默认不变。 -->
+      <_ArtsReportBrotli Include="$(ArtsReportDesignerWwwRoot)/_framework/**/*.br"
+                         Exclude="$(ArtsReportDesignerWwwRoot)/_framework/**/blazor.boot.json.br"
+                         Condition="'$(ArtsReportCompactDesigner)' == 'true'" />
+      <_ArtsReportDesignerFile Remove="@(_ArtsReportBrotli->'%(RootDir)%(Directory)%(Filename)');$(ArtsReportDesignerWwwRoot)/_framework/**/*.gz;$(ArtsReportDesignerWwwRoot)/_framework/**/blazor.boot.json.br"
+                               Condition="'$(ArtsReportCompactDesigner)' == 'true'" />
       <None Include="@(_ArtsReportDesignerFile)" Pack="true"
-            PackagePath="tools/designer/%(_ArtsReportDesignerFile.RecursiveDir)%(_ArtsReportDesignerFile.Filename)%(_ArtsReportDesignerFile.Extension)" />
+            PackagePath="tools/designer/%(_ArtsReportDesignerFile.RecursiveDir)%(_ArtsReportDesignerFile.Filename)%(_ArtsReportDesignerFile.Extension)">
+        <!-- NuGet 将无扩展名的 PackagePath 视为目录。许可证按相对目录和原名归档。 -->
+        <PackagePath Condition="'%(_ArtsReportDesignerFile.Extension)' == ''">tools/designer/</PackagePath>
+      </None>
     </ItemGroup>
   </Target>
 </Project>

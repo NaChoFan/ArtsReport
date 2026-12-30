@@ -10,7 +10,7 @@ internal readonly record struct SkiaBarcodePaintStyle(SKColor Color, float Units
 internal static class SkiaBarcodePainter
 {
     /// <summary>绘制模块并返回可选说明文字区域；二维码等比居中，极矮条码不产生倒置矩形。</summary>
-    internal static SKRect? DrawModules(SKCanvas canvas, SKRect bounds, BarcodeLayoutContent barcode, SkiaBarcodePaintStyle style)
+    internal static SKRect? DrawModules(DrawingCanvas canvas, SKRect bounds, BarcodeLayoutContent barcode, SkiaBarcodePaintStyle style)
     {
         BarcodeDrawingGeometry geometry = new(barcode, bounds.Width, bounds.Height, style.UnitsPerPoint);
         if (barcode.Modules.Count == 0 || bounds.Width <= 0 || bounds.Height <= 0) return null;

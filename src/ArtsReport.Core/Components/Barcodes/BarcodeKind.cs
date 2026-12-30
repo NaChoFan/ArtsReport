@@ -90,4 +90,43 @@ public enum BarcodeKind
 
     /// <summary>GS1 DataBar Truncated，采用与全向码相同的商品号和条空图案，按 96 × 13 模块固定长宽比。</summary>
     Gs1DataBarTruncated = 25,
+
+    /// <summary>工业二五码。</summary>
+    Industrial2Of5 = 26,
+
+    /// <summary>矩阵二五码。</summary>
+    Matrix2Of5 = 27,
+
+    /// <summary>德国邮政 Identcode。</summary>
+    DeutscheIdentcode = 28,
+
+    /// <summary>德国邮政 Leitcode。</summary>
+    DeutscheLeitcode = 29,
+
+    /// <summary>MSI 库存码。</summary>
+    Msi = 30,
+
+    /// <summary>Plessey 条码。</summary>
+    Plessey = 31,
+
+    /// <summary>美国邮政 PostNet。</summary>
+    PostNet = 32,
+
+    /// <summary>美国邮政 Intelligent Mail。</summary>
+    UspsIntelligentMail = 33,
+
+    /// <summary>日本邮政四态码。</summary>
+    JapanPost = 34,
+
+    /// <summary>MaxiCode 二维码。</summary>
+    MaxiCode = 35,
+
+    /// <summary>Aztec 二维码。</summary>
+    Aztec = 36,
+
+    /// <summary>全 ASCII Code 39。</summary>
+    Code39Extended = 37,
+
+    /// <summary>全 ASCII Code 93。</summary>
+    Code93Extended = 38,
 }

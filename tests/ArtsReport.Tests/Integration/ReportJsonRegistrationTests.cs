@@ -95,27 +95,17 @@ public sealed class ReportJsonRegistrationTests
         Assert.Contains("预注册订单", await HtmlAsync(report));
     }
 
-    /// <summary>注册JSON贯通PDF打印编排；仅注入离线接收器，不访问系统打印机。</summary>
+    /// <summary>验证注册 JSON 中的订单直接进入打印布局。仅注入离线接收器，不访问系统打印机。</summary>
     [Fact]
-    public async Task RegisteredJsonReachesPdfPrintAdapter()
+    public async Task RegisteredJsonReachesLayoutPrintAdapter()
     {
-        OfflinePrinter printer = new();
+        var printer = new LayoutPrintRecorder();
         using Report report = new(printing: printer); await report.LoadContentAsync(Template, "sql.json");
         report.RegisterJsonData("Orders", "[{\"Name\":\"离线打印订单\",\"Amount\":12.5}]");
         PrintResult result = await report.PrintAsync(new() { PrinterName = "离线测试后端" });
-        Assert.True(result.Success); Assert.Equal(1, printer.Calls);
-    }
-
-    private sealed class OfflinePrinter : IPrintService
-    {
-        internal int Calls { get; private set; }
-        public Task<IReadOnlyList<PrinterInfo>> GetPrintersAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<PrinterInfo>>([]);
-        public async Task<PrintResult> PrintAsync(PrintJob job, CancellationToken cancellationToken = default)
-        {
-            byte[] pdf = await File.ReadAllBytesAsync(job.FilePath, cancellationToken);
-            Assert.True(pdf.AsSpan().StartsWith("%PDF"u8)); Assert.Equal("离线测试后端", job.Options.PrinterName);
-            Calls++; return new PrintResult(true, "仅离线接收PDF，没有提交系统打印。");
-        }
+        Assert.True(result.Success);
+        Assert.Equal("离线测试后端", printer.SingleJob.Options.PrinterName);
+        Assert.Contains("离线打印订单", printer.Text);
     }
 
     private static async Task<string> HtmlAsync(Report report) => Encoding.UTF8.GetString((await report.RenderAsync(RenderFormat.Html)).Content);

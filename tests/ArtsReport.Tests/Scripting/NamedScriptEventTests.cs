@@ -70,7 +70,8 @@ public sealed class NamedScriptEventTests
     public async Task NativeEventsRoundTripAndExecuteInOrder(string extension, string header)
     {
         using Report original = await CreateAsync();
-        string script = header + "\n" + ScriptBody;
+        // 固定输入脚本的换行，避免 Windows 检出源码时给原始字符串引入 CRLF，影响 FRX 的 XML 往返。
+        string script = (header + "\n" + ScriptBody).ReplaceLineEndings("\n");
         original.Document.ScriptCode = script;
         original.StartReportEvent = "Started";
         original.FinishReportEvent = "Ended";

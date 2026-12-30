@@ -5,6 +5,17 @@
     <div class="table-actions">
         <button type="button" @onclick="() => State.InsertCellObject(Table, Cell, DesignerToolKind.Text)">插入格内文本</button>
         <button type="button" @onclick="() => State.InsertCellObject(Table, Cell, DesignerToolKind.CheckBox)">插入格内复选框</button>
+        <button type="button" @onclick="() => State.InsertCellObject(Table, Cell, DesignerToolKind.Barcode)">插入格内条码</button>
+    </div>
+    <div class="table-cell-editor">
+        <label>图片来源字段<input list="cell-picture-fields" placeholder="Data1.Photo" @bind="_pictureField" /></label>
+        <datalist id="cell-picture-fields">
+            @foreach (string path in State.GetAvailableQualifiedFields())
+            {
+                <option value="@path"></option>
+            }
+        </datalist>
+        <button type="button" @onclick="() => State.InsertCellObject(Table, Cell, DesignerToolKind.Picture, _pictureField)">插入格内图片</button>
     </div>
     @if (Cell.Components.Count > 0)
     {
@@ -13,14 +24,14 @@
             {
                 <button type="button" @key="item" class="@(item == State.SelectedCellObject ? "selected" : null)"
                         @onclick="() => State.SelectCellObject(Table, Cell, item)">
-                    @(item is CheckBoxObject ? "复选框" : "文本") · @item.Name
+                    @(item switch { CheckBoxObject => "复选框", PictureObject => "图片", BarcodeObject => "条码", _ => "文本" }) · @item.Name
                 </button>
             }
         </div>
     }
     @if (State.SelectedCellObject is { } child)
     {
-        var context = State.GetSelectedRowExpressionContext();
+        var context = State.GetTableCellExpressionContext(Table);
         <div class="table-actions">
             <button type="button" @onclick="() => State.SelectCellObject(Table, Cell, null)">返回单元格</button>
             <button type="button" disabled="@child.IsLocked" @onclick="() => State.RemoveCellObject(child)">删除格内对象</button>
@@ -46,6 +57,32 @@
             {
                 <CheckBoxSettingsEditor Check="check" Change="edit => State.EditCellObject(check, edit)" />
             }
+            else if (child is PictureObject picture)
+            {
+                <label>图片字段<input list="cell-picture-fields" value="@picture.Source" placeholder="表名.字段名" @onchange="args => SetField(picture, args)" /></label>
+                <label>图片缩放<select value="@picture.SizeMode" @onchange="args => SetSizeMode(picture, args)">
+                    @foreach (var mode in Enum.GetValues<PictureSizeMode>())
+                    {
+                        <option value="@mode">@mode</option>
+                    }
+                </select></label>
+            }
+            else if (child is BarcodeObject barcode)
+            {
+                <label>条码值<input value="@barcode.Value" @onchange="args => State.EditCellObject(barcode, () => barcode.Value = args.Value?.ToString() ?? string.Empty)" /></label>
+                <small>条码表达式优先于固定值。按记录生成时可输入 [Data1.Code]。</small>
+                <ExpressionEditor Value="@barcode.Expression" DataSourceName="@context.DataSourceName" ContextDescription="@context.Description"
+                                  ValueChanged="value => State.EditCellObject(barcode, () => barcode.Expression = value)" />
+                <label>条码类型<select value="@barcode.Kind" @onchange="args => SetBarcodeKind(barcode, args)">
+                    @foreach (var kind in Enum.GetValues<BarcodeKind>())
+                    {
+                        <option value="@kind">@kind</option>
+                    }
+                </select></label>
+                <label><input type="checkbox" checked="@barcode.ShowText" @onchange="args => State.EditCellObject(barcode, () => barcode.ShowText = args.Value is true)" /> 显示条码文字</label>
+                <ColorEditor Label="条码颜色" Value="@barcode.Foreground" Changed="args => State.EditCellObject(barcode, () => barcode.Foreground = args.Value?.ToString())" />
+                <ColorEditor Label="背景颜色" Value="@barcode.Background" Changed="args => State.EditCellObject(barcode, () => barcode.Background = args.Value?.ToString())" />
+            }
             <ScriptEventEditor @key="child" Component="child" />
         </div>
     }
@@ -57,15 +94,50 @@
     /// <summary>单格选区中的有效单元格，不包含合并范围的被覆盖格。</summary>
     [Parameter, EditorRequired] public TableCell Cell { get; set; } = default!;
 
+    private string _pictureField = "";
+
+    /// <summary>保存去除首尾空白后的对象名称，空值不覆盖原名称。</summary>
+    /// <param name="child">当前选中的格内对象。</param>
+    /// <param name="args">名称编辑器的输入。</param>
     private void Rename(ReportComponent child, ChangeEventArgs args)
     {
         if (args.Value?.ToString()?.Trim() is { Length: > 0 } name && name != child.Name)
             State.EditCellObject(child, () => child.Name = name);
     }
 
+    /// <summary>更新格内文本的水平对齐方式。</summary>
+    /// <param name="text">目标文本对象。</param>
+    /// <param name="args">水平对齐下拉框中的枚举名称。</param>
     private void Align(TextObject text, ChangeEventArgs args)
     {
         if (Enum.TryParse<TextHorizontalAlignment>(args.Value?.ToString(), out var value))
             State.EditCellObject(text, () => text.HorizontalAlignment = value);
+    }
+
+    /// <summary>仅更新有效的字段绑定，空输入不得将单元格图片保存为缺失来源的外部图片。</summary>
+    /// <param name="picture">当前选择的格内图片。</param>
+    /// <param name="args">输入框中的新字段名。</param>
+    private void SetField(PictureObject picture, ChangeEventArgs args)
+    {
+        if (args.Value?.ToString()?.Trim() is { Length: > 0 } field && State.ValidCellPictureField(field))
+            State.EditCellObject(picture, () => picture.Source = field);
+    }
+
+    /// <summary>在撤销事务中更改字段图片的缩放方式，丢弃过期或非法选项。</summary>
+    /// <param name="picture">当前格内图片。</param>
+    /// <param name="args">缩放下拉框的值。</param>
+    private void SetSizeMode(PictureObject picture, ChangeEventArgs args)
+    {
+        if (Enum.TryParse<PictureSizeMode>(args.Value?.ToString(), out var value) && Enum.IsDefined(value))
+            State.EditCellObject(picture, () => picture.SizeMode = value);
+    }
+
+    /// <summary>通过单元格编辑事务修改码制，条码内容由预览时的原有码制校验器判断。</summary>
+    /// <param name="barcode">当前格内条码。</param>
+    /// <param name="args">码制列表中的新选择。</param>
+    private void SetBarcodeKind(BarcodeObject barcode, ChangeEventArgs args)
+    {
+        if (Enum.TryParse<BarcodeKind>(args.Value?.ToString(), out var value) && Enum.IsDefined(value))
+            State.EditCellObject(barcode, () => barcode.Kind = value);
     }
 }

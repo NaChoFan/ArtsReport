@@ -1,12 +1,11 @@
 using System.Text;
 using ArtsReport.Integration;
 using ArtsReport.Layout;
-using ArtsReport.Printing.Core;
 using ArtsReport.Rendering;
 
 namespace ArtsReport.Tests.Integration;
 
-/// <summary>持续页数上限的三格式/组合/追加与状态测试，设备只能使用显式文件替身。</summary>
+/// <summary>持续页数上限的三格式、组合、追加与状态测试，仅通过内存布局检查实际打印页数。</summary>
 public sealed class ReportMaxPagesTests
 {
     private const string Template = """
@@ -145,14 +144,17 @@ public sealed class ReportMaxPagesTests
         report.Dispose(); Assert.Throws<ObjectDisposedException>(() => report.MaxPages); Assert.Throws<ObjectDisposedException>(() => report.MaxPages = 1);
     }
 
-    /// <summary>普通Render和Print也经过同一预算；后端只检查临时PDF，绝不查设备或提交打印。</summary>
+    /// <summary>普通渲染和打印经过同一页数预算，直接核对后端收到的物理页数。</summary>
     [Fact]
     public async Task RenderAndPrintUsePersistentBudget()
     {
-        FilePrinter printer = new(); using Report report = new(printing: printer);
+        var printer = new LayoutPrintRecorder();
+        using Report report = new(printing: printer);
         await report.LoadFromStringAsync(Template); report.MaxPages = 2;
         await report.RenderAsync(RenderFormat.Html); Assert.Equal(2, report.PreparedPages!.Pages.Count);
-        Assert.True((await report.PrintAsync()).Success); Assert.Equal(2, report.PreparedPages!.Pages.Count); Assert.Equal(1, printer.Calls);
+        Assert.True((await report.PrintAsync()).Success);
+        Assert.Equal(2, report.PreparedPages!.Pages.Count);
+        Assert.Equal(2, printer.SingleJob.Layout!.Pages.Count);
     }
 
     /// <summary>设计器编辑使用已有撤销核心，三个格式保存后模型上限不丢失；不是桌面鼠标验收。</summary>
@@ -168,16 +170,5 @@ public sealed class ReportMaxPagesTests
         await state.RedoAsync(); Assert.Equal(2, state.Report.MaxPages);
         using Report reopened = await Report.FromStringAsync(await state.SaveTemplateAsync("limit." + format), "limit." + format);
         Assert.Equal(2, reopened.MaxPages); Assert.Equal(2, (await reopened.PrepareAsync()).Pages.Count);
-    }
-
-    private sealed class FilePrinter : IPrintService
-    {
-        internal int Calls;
-        public Task<IReadOnlyList<PrinterInfo>> GetPrintersAsync(CancellationToken cancellationToken = default) => throw new InvalidOperationException("测试禁止设备查询。");
-        public async Task<PrintResult> PrintAsync(PrintJob job, CancellationToken cancellationToken = default)
-        {
-            Calls++; byte[] bytes = await File.ReadAllBytesAsync(job.FilePath, cancellationToken);
-            Assert.True(bytes.AsSpan().StartsWith("%PDF-"u8)); return new(true, "仅检查文件");
-        }
     }
 }

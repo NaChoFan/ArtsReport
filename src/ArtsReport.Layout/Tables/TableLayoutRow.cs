@@ -11,6 +11,8 @@ public sealed class TableLayoutRow
     internal int? MatrixSubtotalLevel { get; set; }
     /// <summary>Matrix明细完整路径或原生内层汇总所属父路径；普通小计/总计为空，不进入导出或模板。</summary>
     internal IReadOnlyList<string>? MatrixRowHeaderPath { get; set; }
+    /// <summary>当前分组的原始行维度值，仅供交叉表条件与明细跳转在分页前读取。</summary>
+    internal IReadOnlyList<object?> MatrixDimensionValues { get; set; } = [];
     /// <summary>
     /// 获取或设置行高，单位为毫米。
     /// </summary>

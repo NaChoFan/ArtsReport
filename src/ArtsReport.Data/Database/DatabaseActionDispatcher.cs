@@ -48,7 +48,7 @@ public sealed class DatabaseProxyRequest
 public sealed record DatabaseProxyResponse<T>(bool Success, T? Data, string? Error);
 
 /// <summary>
-/// 统一分发设计器的数据库代理动作（test / tables / columns / preview），供 Web Server API 与桌面宿主消息桥共用唯一核心逻辑。
+/// 统一分发设计器的数据库代理动作（providers / test / tables / columns / preview），供 Web Server API 与桌面宿主消息桥共用唯一核心逻辑。
 /// </summary>
 public sealed class DatabaseActionDispatcher
 {
@@ -67,7 +67,7 @@ public sealed class DatabaseActionDispatcher
     }
 
     /// <summary>按动作名称和 JSON 载荷执行对应数据库操作，并返回统一 JSON 响应。</summary>
-    /// <param name="action">动作名称：<c>test</c>、<c>tables</c>、<c>columns</c> 或 <c>preview</c>。</param>
+    /// <param name="action">动作名称：<c>providers</c>、<c>test</c>、<c>tables</c>、<c>columns</c> 或 <c>preview</c>。</param>
     /// <param name="payloadJson">序列化后的 <see cref="DatabaseProxyRequest"/> JSON 字符串。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>包含执行结果或中文错误信息的 JSON 响应正文。</returns>
@@ -88,7 +88,7 @@ public sealed class DatabaseActionDispatcher
     }
 
     /// <summary>按动作名称和强类型请求对象执行对应数据库操作，并返回统一 JSON 响应。</summary>
-    /// <param name="action">动作名称：<c>test</c>、<c>tables</c>、<c>columns</c> 或 <c>preview</c>。</param>
+    /// <param name="action">动作名称：<c>providers</c>、<c>test</c>、<c>tables</c>、<c>columns</c> 或 <c>preview</c>。</param>
     /// <param name="request">强类型请求对象。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>序列化后的 JSON 响应。</returns>
@@ -99,6 +99,12 @@ public sealed class DatabaseActionDispatcher
         {
             switch (action?.Trim().ToLowerInvariant())
             {
+                case "providers":
+                {
+                    IReadOnlyList<DatabaseProviderInfo> providers = _metadata.ListProviders();
+                    return JsonSerializer.Serialize(new DatabaseProxyResponse<IReadOnlyList<DatabaseProviderInfo>>(
+                        true, providers, null), JsonContext.ProvidersResponse);
+                }
                 case "test":
                 {
                     DatabaseConnectionTestResult result = await _metadata.TestConnectionAsync(

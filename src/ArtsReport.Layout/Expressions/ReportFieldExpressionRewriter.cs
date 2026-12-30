@@ -58,6 +58,7 @@ public sealed class ReportFieldExpressionRewriter
                 band.ParentKeyExpression = RewriteExpression(band.ParentKeyExpression, null);
                 band.FilterExpression = RewriteExpression(band.FilterExpression, source);
                 band.GroupExpression = RewriteExpression(band.GroupExpression, source);
+                band.OutlineExpression = RewriteExpression(band.OutlineExpression, source);
                 band.SortExpression = RewriteExpression(band.SortExpression, source);
                 foreach (var sort in band.Sorts) sort.Expression = RewriteExpression(sort.Expression, source);
                 foreach (var component in band.Components) RewriteComponent(component, source);
@@ -123,6 +124,8 @@ public sealed class ReportFieldExpressionRewriter
                 matrix.FilterExpression = RewriteExpression(matrix.FilterExpression, matrix.DataSourceName);
                 matrix.RowExpression = RewriteExpression(matrix.RowExpression, matrix.DataSourceName);
                 matrix.ColumnExpression = RewriteExpression(matrix.ColumnExpression, matrix.DataSourceName);
+                if (matrix.Advanced is { } advanced)
+                    advanced.SecondaryExpression = RewriteExpression(advanced.SecondaryExpression, matrix.DataSourceName);
                 matrix.ValueExpression = RewriteExpression(matrix.ValueExpression, matrix.DataSourceName);
                 foreach (var item in matrix.RowDimensions.Concat(matrix.ColumnDimensions))
                     item.Expression = RewriteExpression(item.Expression, matrix.DataSourceName);
@@ -147,6 +150,12 @@ public sealed class ReportFieldExpressionRewriter
             series.ValueExpression = RewriteExpression(series.ValueExpression, own);
         }
         chart.CategoryExpression = RewriteExpression(chart.CategoryExpression, mixed ? null : source);
+        if (chart.FilterExpression is not null)
+        {
+            bool local = chart.Series.All(series => string.Equals(source,
+                ReportChartExpressionReferences.GetRequestedDataSource(chart, series), StringComparison.OrdinalIgnoreCase));
+            chart.FilterExpression = RewriteExpression(chart.FilterExpression, local ? source : null);
+        }
         chart.ValueExpression = RewriteExpression(chart.ValueExpression, source);
     }
 

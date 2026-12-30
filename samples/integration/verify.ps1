@@ -49,7 +49,7 @@ if ($svg.DocumentElement.LocalName -ne 'svg') { throw 'SVG根节点不符。' }
 # 失败也必须是真实验证：不存在的源、坏正文、坏模板、后缀和参数错误均不能产生新文件。
 foreach ($case in @(
     @{ Template = $template; Data = $data; Source = 'NotRegistered'; Name = 'unknown-source.pdf' },
-    @{ Template = $template; Data = (Join-Path $PSScriptRoot 'Program.cs'); Source = 'Items'; Name = 'bad-data.pdf' },
+    @{ Template = $template; Data = (Join-Path $PSScriptRoot 'README.md'); Source = 'Items'; Name = 'bad-data.pdf' },
     @{ Template = $data; Data = $data; Source = 'Items'; Name = 'bad-template.pdf' },
     @{ Template = $template; Data = $data; Source = 'Items'; Name = 'unsupported.zip' }
 )) {

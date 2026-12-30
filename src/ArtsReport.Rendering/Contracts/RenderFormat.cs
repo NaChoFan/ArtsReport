@@ -41,7 +41,7 @@ public enum RenderFormat
     /// <summary>OpenDocument Text (ODF 1.3) 原生文字文档输出格式。</summary>
     Odt = 9,
 
-    /// <summary>SpreadsheetML 报表 XML 表格输出格式（对标 FastReport 2027.1 报表 XML 导出，区别于模板 XML）。</summary>
+    /// <summary>SpreadsheetML 报表 XML 表格输出格式（区别于模板 XML）。</summary>
     Xml = 10,
 
     /// <summary>按准备页、报表带和组件导出已求值的 JSON 数据，与模板 JSON 分开。</summary>

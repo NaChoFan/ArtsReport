@@ -2,7 +2,7 @@
 @inject DesignerState State
 @inject IJSRuntime JS
 
-<dialog class="file-tools-dialog report-wizard" aria-label="报表向导" @ref="_window">
+<dialog class="file-tools-dialog report-wizard" aria-label="报表向导" @ref="_window" @onclose="ClearDraft">
     <form method="dialog"><strong>报表向导</strong><button type="submit" aria-label="关闭报表向导">关闭</button></form>
     @if (_draft is { } draft)
     {
@@ -12,6 +12,8 @@
         </div>
         @if (_step == 1)
         {
+            @if (draft.Sources.Count > 0)
+            {
             <label>数据源
                 <select aria-label="向导数据源" @onchange="Choose">
                     @foreach (var source in draft.Sources)
@@ -20,9 +22,29 @@
                     }
                 </select>
             </label>
+            }
+            <button type="button" disabled="@_loading" @onclick="() => ConfigureSources.InvokeAsync()">添加或配置数据源</button>
+            @if (draft.Sources.Count == 0)
+            {
+                <section class="wizard-import">
+                    <strong>或粘贴一张表的样本</strong>
+                    <label>表名 <input @bind="_sourceName" maxlength="80" /></label>
+                    <label>JSON 样本
+                        <textarea rows="5" @bind="_json" @bind:event="oninput" @bind:after="ResetConfirmation" maxlength="1048576" placeholder="粘贴 JSON 对象数组"></textarea>
+                    </label>
+                    <label><input type="checkbox" @bind="_confirmed" />仅使用脱敏或模拟数据。样本用于本次预览，保存时只保留字段和版式。</label>
+                    <div>
+                        <button type="button" @onclick="FillExample">填入销售示例</button>
+                        <button type="button" disabled="@(_loading || !_confirmed || string.IsNullOrWhiteSpace(_json))" @onclick="ReadSampleAsync">识别字段</button>
+                    </div>
+                </section>
+            }
             @if (draft.Available.Count == 0)
             {
-                <p>请先在“数据”面板设置数据源和字段。内嵌 JSON 可直接识别简单字段名。</p>
+                @if (draft.Sources.Count > 0)
+                {
+                    <p>这张表还没有可选字段。请点“添加或配置数据源”补充字段，或选择其他表。</p>
+                }
             }
             else
             {
@@ -51,6 +73,20 @@
                 <label>标题<input aria-label="报表标题" @bind="draft.Title" maxlength="120" /></label>
                 <label>布局<select aria-label="报表布局" value="@(draft.Cards ? "cards" : "table")" @onchange='e => draft.Cards = (string?)e.Value == "cards"'><option value="table">明细表</option><option value="cards">标签卡片</option></select></label>
                 <label>纸张<select aria-label="向导纸张" value="@(draft.Landscape ? "landscape" : "portrait")" @onchange='e => draft.Landscape = (string?)e.Value == "landscape"'><option value="portrait">A4 纵向</option><option value="landscape">A4 横向</option></select></label>
+                @if (draft.GetDetailRelations(State.Report) is { Count: > 0 } relations)
+                {
+                    <label>关联明细表<select value="@(draft.DetailRelation?.Name ?? "")" @onchange="args => draft.DetailRelation = relations.FirstOrDefault(item => item.Name == args.Value?.ToString())">
+                        <option value="">仅主表</option>
+                        @foreach (var relation in relations)
+                        {
+                            <option value="@relation.Name">@relation.ChildDataSourceName · @relation.Name</option>
+                        }
+                    </select></label>
+                    @if (draft.DetailRelation is not null)
+                    {
+                        <small>每条主记录下方显示匹配的明细，优先排入前 6 个业务字段。</small>
+                    }
+                }
                 <label>分组及升序排序<select aria-label="分组字段" @bind="draft.GroupBy"><option value="">不分组</option>
                     @foreach (var field in draft.Selected) { <option value="@field">@draft.Caption(field)</option> }
                 </select></label>
@@ -80,6 +116,14 @@
 </dialog>
 
 @code {
+    /// <summary>请求宿主打开数据源设置，关闭后由宿主通知当前向导重新读取数据字典。</summary>
+    [Parameter] public EventCallback ConfigureSources { get; set; }
+
+    private string _sourceName = "Items";
+    private string _json = "";
+    private bool _confirmed;
+    private bool _loading;
+
     private ElementReference _window;
     private ReportWizardModel? _draft;
     private int _step;
@@ -89,10 +133,58 @@
     /// <returns>浏览器打开模态对话框的任务。</returns>
     internal async Task OpenAsync()
     {
-        _draft = new(State.Report) { ReplaceBlank = State.CanUseBlankPage && !State.HasUnsavedChanges };
-        Go(1);
-        StateHasChanged();
+        ClearDraft();
+        await RefreshSourcesAsync();
         await JS.InvokeVoidAsync("artsReportFiles.showDialog", _window);
+    }
+
+    /// <summary>在原对话框内重新读取数据字典，不跨越模板复用字段和临时记录。</summary>
+    /// <returns>回到选列步骤并刷新当前窗口的任务。</returns>
+    internal Task RefreshSourcesAsync()
+    {
+        var previous = _draft?.Source;
+        _confirmed = false;
+        _draft = new(State.Report) { ReplaceBlank = State.CanUseBlankPage && !State.HasUnsavedChanges };
+        if (previous is not null && _draft.Sources.Contains(previous)) _draft.Choose(previous);
+        if (_draft.Sources.Count > 0) _json = "";
+        Go(1);
+        return InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>关闭或切换来源时释放临时样本，防止下一次打开沿用上次的授权。</summary>
+    private void ClearDraft()
+    {
+        _draft = null;
+        _sourceName = "Items";
+        _json = "";
+        _confirmed = _loading = false;
+    }
+
+    /// <summary>修改样本后重新确认，避免沿用内置示例的默认授权。</summary>
+    private void ResetConfirmation() => _confirmed = false;
+
+    /// <summary>填入两行合成销售数据，不改动当前报告。</summary>
+    private void FillExample()
+    {
+        _json = """[{"商品":"笔记本","数量":2,"金额":30},{"商品":"签字笔","数量":3,"金额":12}]""";
+        _confirmed = true;
+        _problem = "";
+    }
+
+    /// <summary>确认样本并识别字段，过期请求不替换新草稿。</summary>
+    /// <returns>完成临时数据校验的任务。</returns>
+    private async Task ReadSampleAsync()
+    {
+        if (!_confirmed || _loading || _draft is not { } draft) return;
+        _loading = true;
+        try
+        {
+            string error = await draft.ReadSampleAsync(_sourceName.Trim(), _json);
+            if (!ReferenceEquals(draft, _draft)) return;
+            _problem = error;
+            if (error.Length == 0) _json = "";
+        }
+        finally { if (ReferenceEquals(draft, _draft)) _loading = false; }
     }
 
     /// <summary>选用当前草稿中已登记的源，避免传入任意数据连接。</summary>

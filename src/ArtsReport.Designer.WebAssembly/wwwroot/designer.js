@@ -197,6 +197,17 @@ window.artsReportDesigner = {
         // 等设计器快捷键在一次拖动或缩放后立即可用。
         if (element && element.focus) element.focus({ preventScroll: true });
     },
+    revealValidationSelection: function (panel) {
+        // 只在发起定位的设计器中寻找渲染完成的实际选区，模板名称不参与 CSS 选择器拼接。
+        const canvas = panel?.closest(".designer-root")?.querySelector(".canvas-host");
+        if (!canvas) return;
+        const target = canvas.querySelector(".primary-selected .selected-table-cell") ||
+            canvas.querySelector(".primary-selected") || canvas.querySelector(".band-surface.selected") ||
+            canvas.querySelector(".page-surface");
+        if (!target) return;
+        target.scrollIntoView({ block: "nearest", inline: "nearest" });
+        canvas.focus({ preventScroll: true });
+    },
     getScrollViewport: function (element) {
         const bounds = element.getBoundingClientRect();
         return {
@@ -501,6 +512,35 @@ window.artsReportDesigner = {
         const empty = element.querySelector(":scope > .property-filter-empty");
         if (empty) empty.hidden = (!normalized && selectedCategory === "all") || visibleCount > 0;
     },
+    // 仅处理本次预览已内嵌的位图。在渲染 HTML 前生成独立 PNG，打印无需再访问画布或执行脚本。
+    previewColorKey: async function (source, color) {
+        const match = /^#?([0-9a-f]{6})$/i.exec(color);
+        if (!match || !/^data:image\/(?:png|bmp|gif|jpe?g|webp);base64,/i.test(source)) return null;
+        const image = new Image();
+        image.src = source;
+        try {
+            await image.decode();
+            if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth * image.naturalHeight > 16000000) return null;
+            const keyed = window.artsReportDesigner.keyedCanvas(image, parseInt(match[1], 16));
+            return keyed.toDataURL("image/png");
+        } catch (_) { return null; }
+    },
+    keyedCanvas: function (image, key) {
+        const keyRed = (key >> 16) & 255;
+        const keyGreen = (key >> 8) & 255;
+        const keyBlue = key & 255;
+        const keyed = document.createElement("canvas");
+        keyed.width = Math.max(1, image.naturalWidth);
+        keyed.height = Math.max(1, image.naturalHeight);
+        const keyedContext = keyed.getContext("2d", { willReadFrequently: true });
+        keyedContext.drawImage(image, 0, 0);
+        const pixels = keyedContext.getImageData(0, 0, keyed.width, keyed.height);
+        for (let index = 0; index < pixels.data.length; index += 4) {
+            if (pixels.data[index] === keyRed && pixels.data[index + 1] === keyGreen && pixels.data[index + 2] === keyBlue) pixels.data[index + 3] = 0;
+        }
+        keyedContext.putImageData(pixels, 0, 0);
+        return keyed;
+    },
     renderPictureColorKeys: function (root) {
         if (!root) return;
         for (const canvas of root.querySelectorAll("canvas.designer-picture-color-key")) {
@@ -513,23 +553,11 @@ window.artsReportDesigner = {
             const match = /^#?([0-9a-f]{6})$/i.exec(color);
             if (!match) continue;
             const key = parseInt(match[1], 16);
-            const keyRed = (key >> 16) & 255;
-            const keyGreen = (key >> 8) & 255;
-            const keyBlue = key & 255;
             const image = new Image();
             if (/^https?:/i.test(source)) image.crossOrigin = "anonymous";
             image.onload = () => {
                 try {
-                    const keyed = document.createElement("canvas");
-                    keyed.width = Math.max(1, image.naturalWidth);
-                    keyed.height = Math.max(1, image.naturalHeight);
-                    const keyedContext = keyed.getContext("2d", { willReadFrequently: true });
-                    keyedContext.drawImage(image, 0, 0);
-                    const pixels = keyedContext.getImageData(0, 0, keyed.width, keyed.height);
-                    for (let index = 0; index < pixels.data.length; index += 4) {
-                        if (pixels.data[index] === keyRed && pixels.data[index + 1] === keyGreen && pixels.data[index + 2] === keyBlue) pixels.data[index + 3] = 0;
-                    }
-                    keyedContext.putImageData(pixels, 0, 0);
+                    const keyed = window.artsReportDesigner.keyedCanvas(image, key);
                     const context = canvas.getContext("2d");
                     if (tiled) {
                         const ratio = window.devicePixelRatio || 1;

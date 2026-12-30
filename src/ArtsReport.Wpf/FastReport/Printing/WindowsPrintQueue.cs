@@ -1,7 +1,6 @@
 using System.Printing;
 using System.Runtime.ExceptionServices;
 using System.Windows.Controls;
-using System.Windows.Documents;
 using ArtsReport.Printing.Core;
 using PrintException = ArtsReport.Printing.Core.PrintException;
 
@@ -16,7 +15,7 @@ internal static class WindowsPrintQueue
     /// <param name="pages">按需绘制的准备页。</param>
     /// <param name="name">队列显示的作业名。</param>
     /// <returns>写入完成的回执；用户取消返回空。驱动拒绝和写入失败直接向上抛出。</returns>
-    internal static PrintResult? Submit(PrintOptions options, bool showDialog, DocumentPaginator pages, string name)
+    internal static PrintResult? Submit(PrintOptions options, bool showDialog, PreparedPaginator pages, string name)
     {
         using var server = new LocalPrintServer();
         using var initial = string.IsNullOrWhiteSpace(options.PrinterName)
@@ -42,7 +41,7 @@ internal static class WindowsPrintQueue
     /// <param name="pages">已完成布局的页面。</param>
     /// <param name="name">当前作业名称。</param>
     /// <returns>系统写入完成回执，不能证明物理设备已经出纸。</returns>
-    private static PrintResult Write(PrintQueue queue, PrintTicket ticket, DocumentPaginator pages, string name)
+    private static PrintResult Write(PrintQueue queue, PrintTicket ticket, PreparedPaginator pages, string name)
     {
         queue.Refresh();
         if (queue.IsOffline || queue.IsPaused || queue.IsInError || queue.IsNotAvailable)
@@ -51,6 +50,8 @@ internal static class WindowsPrintQueue
         if ((validated.CopyCount ?? 1) != (ticket.CopyCount ?? 1))
             throw new PrintException($"打印机“{queue.FullName}”无法按指定份数提交作业。");
 
+        // 系统对话框可能重入刷新或关窗，驱动票据确认后仍须核对原整单和断打来源。
+        pages.VerifySubmission();
         queue.CurrentJobSettings.Description = name;
         var writer = PrintQueue.CreateXpsDocumentWriter(queue);
         // XPS 写入器也能通过事件报告取消和失败。用户已确认后的驱动取消不能冒充成功。

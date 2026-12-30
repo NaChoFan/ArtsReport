@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace ArtsReport.Core;
 
 /// <summary>离线专题地图。按空间属性与报表数据分组关联，或直接从表的经纬度列生成点图。不会读取外部文件。</summary>
@@ -47,4 +49,36 @@ public sealed class MapObject : ReportComponent
 
     /// <summary>分析值最大时的颜色，格式为六位十六进制 RGB。</summary>
     public string HighColor { get; set; } = "#125989";
+
+    /// <summary>按图层边界等比缩放并以左上角定位，关闭时沿用居中留白模式。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool FitLayer { get; set; }
+
+    /// <summary>获取或设置图层相对左边界的偏移，单位为毫米。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double MapOffsetX { get; set; }
+
+    /// <summary>获取或设置图层相对上边界的偏移，单位为毫米。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double MapOffsetY { get; set; }
+
+    /// <summary>无分析列时使用的分区调色板，Pastel 表示循环使用柔和的分类颜色。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RegionPalette { get; set; }
+
+    /// <summary>区域间的分隔线颜色，与外侧地图边框分开设置。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RegionBorderColor { get; set; }
+
+    /// <summary>分析色阶的中点颜色，未设置时使用起止色的线性插值。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RangeMiddleColor { get; set; }
+
+    /// <summary>等距分级数量，零表示连续色阶。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int RangeCount { get; set; }
+
+    /// <summary>区域数值显示格式。C 表示当地货币并按两位小数显示。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? MapLabelFormat { get; set; }
 }

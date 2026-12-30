@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Data;
 using System.Reflection;
+using ArtsReport.Core;
 using ArtsReport.Designer.WebAssembly.State;
 using ArtsReport.Integration;
 
@@ -9,6 +10,44 @@ namespace ArtsReport.Tests.Designer;
 /// <summary>直接验证产品实际设计草稿入口的架构传递，不物化业务记录或仅检查中间模型。</summary>
 public sealed class DesignerRegisteredSchemaTests
 {
+    /// <summary>仅注册空数据集时，拖动第二张表的同名列应绑定该表，保存重开后仍保留字段和表达式。</summary>
+    /// <returns>完成宿主草稿传递、字段拖放和模板往返检查的任务。</returns>
+    [Fact]
+    public async Task EmptyDataSetSupportsFieldDragAndReopenWithoutPreviewRows()
+    {
+        using Report report = await Report.FromStringAsync("""
+            {"pages":[{"bands":[{"name":"Details","kind":"Data","height":30}]}]}
+            """);
+        using DataSet data = new("Sales");
+        data.Tables.Add("Catalog").Columns.Add("UnitPrice", typeof(decimal));
+        data.Tables.Add("Items").Columns.Add("UnitPrice", typeof(decimal));
+        report.RegisterData(data, "Sales", enableAllTables: true);
+
+        DesignerState state = await OpenActualDraftAsync(report);
+        Assert.Equal(2, state.Report.DataSources.Count);
+        Assert.All(state.Report.DataSources, source => Assert.True(source.Enabled));
+        var items = Assert.Single(state.Report.DataSources, source => source.ReferenceName == "Sales.Items");
+        var field = Assert.Single(items.Fields);
+        Assert.Equal("UnitPrice", field.Name);
+        Assert.True(field.Enabled);
+        var band = Assert.Single(state.Report.Pages[0].Bands);
+        Assert.True(string.IsNullOrEmpty(band.DataSourceName));
+
+        state.BeginDataFieldDrag(items, field);
+        state.DropDataField(band, 5, 5);
+        Assert.Equal("Items", band.DataSourceName);
+        Assert.Equal("[Items.UnitPrice]", Assert.IsType<TextObject>(Assert.Single(band.Components)).Expression);
+
+        DesignerState reopened = new();
+        await reopened.OpenTemplateAsync(await state.CaptureSavePointAsync(), "sales.artsreport.json");
+        Assert.Null(reopened.ErrorMessage);
+        var savedItems = Assert.Single(reopened.Report.DataSources, source => source.ReferenceName == "Sales.Items");
+        Assert.Equal("UnitPrice", Assert.Single(savedItems.Fields).Name);
+        var savedBand = Assert.Single(reopened.Report.Pages[0].Bands);
+        Assert.Equal("Items", savedBand.DataSourceName);
+        Assert.Equal("[Items.UnitPrice]", Assert.IsType<TextObject>(Assert.Single(savedBand.Components)).Expression);
+    }
+
     /// <summary>空ADO表依然携带类型架构，进入WASM状态后可发现并插入字段。</summary>
     [Fact]
     public async Task EmptyDataTableSchemaReachesDesigner()

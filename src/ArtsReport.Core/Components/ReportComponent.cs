@@ -45,6 +45,14 @@ namespace ArtsReport.Core;
 [XmlInclude(typeof(ContainerObject))]
 public abstract class ReportComponent
 {
+    /// <summary>获取或设置组件背景的内嵌位图纹理；为空时沿用颜色填充。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ReportTextureFill? TextureFill { get; set; }
+
+    /// <summary>获取或设置正文笔画使用的独立纹理；为空时沿用文字颜色。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ReportTextureFill? TextTextureFill { get; set; }
+
     /// <summary>
     /// 获取或设置组件唯一标识。
     /// </summary>
@@ -79,6 +87,10 @@ public abstract class ReportComponent
     /// 获取或设置组件是否参与预览、打印和导出；设计器仍以占位轮廓显示隐藏组件。
     /// </summary>
     public bool IsVisible { get; set; } = true;
+
+    /// <summary>获取或设置是否仅在换页后重复的组头或表头中显示此组件。首次出现的原带不显示续页标记。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RepeatedBandOnly { get; set; }
 
     /// <summary>获取或设置逐行求值的可见条件。空白时沿用 IsVisible，非空时须返回布尔值，再应用条件格式。</summary>
     public string? VisibleExpression { get; set; }
@@ -137,6 +149,10 @@ public abstract class ReportComponent
 
     /// <summary>获取或设置组件内联背景填充色。</summary>
     public string? Background { get; set; }
+
+    /// <summary>获取或设置玻璃填充上半部的白色混合比例。零表示纯色填充。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double GlassBlend { get; set; }
 
     /// <summary>获取或设置组件内联加粗状态；为空时继承命名样式。</summary>
     public bool? Bold { get; set; }

@@ -8,6 +8,35 @@ namespace ArtsReport.Data;
 /// <summary>宿主明确提供的临时预览数据，不属于模板；只接受JSON正文，不自动读取业务对象、文件或数据库。</summary>
 public sealed class ReportPreviewData
 {
+    /// <summary>为单表授权样本生成标准预览信封。先验证完整正文，防止附加属性混入其他表或参数。</summary>
+    /// <param name="name">唯一启用数据源的内部名称。</param>
+    /// <param name="json">宿主允许设计人员查看的 JSON 对象或数组。</param>
+    /// <returns>保持数字原文的版本一信封，后续仍使用统一协议校验。</returns>
+    internal static string SingleTable(string name, string json)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(json);
+        if (json.Length > MaxContentBytes || Encoding.UTF8.GetByteCount(json) > MaxContentBytes)
+            throw new ReportDataSourceException("预览会话数据超过1MiB上限。");
+        try
+        {
+            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 32 });
+            return "{\"version\":1,\"dataSources\":{\"" + JsonEncodedText.Encode(name) + "\":" +
+                document.RootElement.GetRawText() + "}}";
+        }
+        catch (JsonException)
+        {
+            throw new ReportDataSourceException("预览样本必须是有效的 JSON 正文。");
+        }
+    }
+
+    /// <summary>桌面宿主构造快照与设计器接收信封共用的 UTF-8 字节上限。</summary>
+    internal const int MaxContentBytes = 1024 * 1024;
+    /// <summary>宿主传入的每个数组允许的最大记录数。</summary>
+    internal const int MaxRows = 1000;
+    /// <summary>单次预览允许的最大数据源数量。</summary>
+    internal const int MaxSources = 32;
+
     private readonly string _parameterJson;
     private readonly string[] _parameterNames;
 
@@ -21,15 +50,39 @@ public sealed class ReportPreviewData
     /// <summary>获取按内部源名存储的JSON正文，只读视图不允许调用方删掉绑定后回退外部源。</summary>
     public IReadOnlyDictionary<string, string> DataSources { get; }
 
+    /// <summary>只覆盖本次查询已声明且获准使用的参数，保留显式空值和数字原文，类型转换交给 SQL 绑定器。</summary>
+    /// <param name="values">按报表参数名索引的本次试运行默认值，不修改报表定义。</param>
+    /// <param name="allowed">提供快照时该查询已经引用的参数名，不含其他预览字段或参数。</param>
+    internal void ApplySqlParameterOverrides(Dictionary<string, object?> values, IReadOnlySet<string> allowed)
+    {
+        if (_parameterNames.Length == 0 || allowed.Count == 0) return;
+        using JsonDocument json = JsonDocument.Parse(_parameterJson);
+        foreach (JsonProperty property in json.RootElement.EnumerateObject())
+        {
+            if (!values.ContainsKey(property.Name) || !allowed.Contains(property.Name)) continue;
+            values[property.Name] = property.Value.ValueKind == JsonValueKind.Null ? null : property.Value.ToString();
+        }
+    }
+
     /// <summary>验证版本1信封并创建独立只读快照；失败不修改模板或运行绑定。</summary>
     /// <param name="report">当前报告的源/参数架构，不读取业务行。</param>
     /// <param name="content">含version、dataSources和可选parameters的JSON信封，UTF8最多1MiB。</param>
     /// <returns>仅在宿主明确持有期间使用的预览数据；不得写入模板、日志或草稿。</returns>
     public static ReportPreviewData Parse(ReportDocument report, string content)
+        => ParseEnvelope(report, content, MaxRows);
+
+    /// <summary>解析由用户在本机文件选择器明确选择的预览记录。只扩大各表顶层的记录数，嵌套数组及总字节上限不变。</summary>
+    /// <param name="report">当前报表的数据字典。</param>
+    /// <param name="content">用户已确认用于测试的文件正文，最多 1 MiB。</param>
+    /// <returns>校验通过的临时数据，不保留文件路径。</returns>
+    public static ReportPreviewData ParseLocalFile(ReportDocument report, string content)
+        => ParseEnvelope(report, content, 4096);
+
+    private static ReportPreviewData ParseEnvelope(ReportDocument report, string content, int rowLimit)
     {
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(content);
-        if (content.Length > 1024 * 1024 || Encoding.UTF8.GetByteCount(content) > 1024 * 1024)
+        if (content.Length > MaxContentBytes || Encoding.UTF8.GetByteCount(content) > MaxContentBytes)
             throw new ReportDataSourceException("预览会话数据超过1MiB上限。");
         try
         {
@@ -43,13 +96,13 @@ public sealed class ReportPreviewData
                 throw new ReportDataSourceException("预览会话信封版本或字段无效。");
             RequireObject(sourceObject);
             var sourceProperties = ReadProperties(sourceObject);
-            if (sourceProperties.Count > 32) throw new ReportDataSourceException("预览会话最多提供32个数据源。");
+            if (sourceProperties.Count > MaxSources) throw new ReportDataSourceException($"预览会话最多提供{MaxSources}个数据源。");
             Dictionary<string, string> sources = new(StringComparer.OrdinalIgnoreCase);
             foreach (var (name, value) in sourceProperties)
             {
                 if (value.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array))
                     throw new ReportDataSourceException("预览数据源必须为JSON对象或数组，不能提供文件路径或接口地址。");
-                ValidateArrays(value);
+                ValidateArrays(value, rowLimit);
                 sources.Add(name, value.GetRawText());
             }
             JsonElement parameters = properties.GetValueOrDefault("parameters");
@@ -125,11 +178,11 @@ public sealed class ReportPreviewData
     }
 
     /// <summary>限制所有嵌套数组长度，避免Query包装绕过单源记录上限；类型/重复字段仍由正式解析器处理。</summary>
-    private static void ValidateArrays(JsonElement element)
+    private static void ValidateArrays(JsonElement element, int limit = MaxRows)
     {
         if (element.ValueKind == JsonValueKind.Array)
         {
-            if (element.GetArrayLength() > 1000) throw new ReportDataSourceException("预览会话任一数组最多1000项。");
+            if (element.GetArrayLength() > limit) throw new ReportDataSourceException($"预览数据的当前数组最多{limit}项。");
             foreach (var item in element.EnumerateArray()) ValidateArrays(item);
         }
         else if (element.ValueKind == JsonValueKind.Object)

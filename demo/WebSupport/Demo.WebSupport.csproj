@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
- <ItemGroup>
-  <FrameworkReference Include="Microsoft.AspNetCore.App" />
-  <PackageReference Include="ArtsReport.Integration" Version="$(ArtsReportPackageVersion)" />
-  <PackageReference Include="ArtsReport.Designer.Assets" Version="$(ArtsReportPackageVersion)" />
-  <InternalsVisibleTo Include="Demo.Integration.Tests" />
-  <Content Include="../Web/wwwroot/design-session.*" Link="wwwroot/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
- </ItemGroup>
-</Project>

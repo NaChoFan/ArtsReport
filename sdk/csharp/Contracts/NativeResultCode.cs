@@ -24,4 +24,7 @@ public static class NativeResultCode
     /// 表示调用方提供的输出缓冲区过小。
     /// </summary>
     public const int BufferTooSmall = 3;
+
+    /// <summary>调用的运行时未安装相应的可选功能。</summary>
+    public const int FeatureUnavailable = 4;
 }

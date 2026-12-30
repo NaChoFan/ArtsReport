@@ -15,6 +15,7 @@
   <Project Path="../src/ArtsReport.Application/ArtsReport.Application.csproj" />
   <Project Path="../src/ArtsReport.Printing.Core/ArtsReport.Printing.Core.csproj" />
   <Project Path="../src/ArtsReport.Printing.Platform/ArtsReport.Printing.Platform.csproj" />
+  <Project Path="../src/ArtsReport.AspNetCore/ArtsReport.AspNetCore.csproj" />
   <Project Path="../src/ArtsReport.Integration/ArtsReport.Integration.csproj" />
   <Project Path="../src/ArtsReport.Viewer.Web/ArtsReport.Viewer.Web.csproj" />
   <Project Path="../src/ArtsReport.WinForms/ArtsReport.WinForms.csproj" />

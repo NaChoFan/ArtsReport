@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using ArtsReport.Core;
+using ArtsReport.Layout.Tables.ManualBuild;
 
 namespace ArtsReport.Layout;
 
@@ -37,12 +38,13 @@ internal sealed class ReportComponentLayoutFactory
     private LayoutComponent CreateCore(ReportComponent component, double bandTop, ReportLayoutOptions options, int subreportDepth)
     {
         options.RuntimeCancellationToken.ThrowIfCancellationRequested();
+        var expansion = component is TableObject sourceTable ? ManualTableExpansion.Create(sourceTable, options) : null;
         LayoutComponent layoutComponent = component switch
         {
             ZipCodeObject zipCodeObject => CreateZipCode(zipCodeObject, bandTop, options),
             TextObject textObject => CreateText(textObject, bandTop, options),
             PictureObject pictureObject => CreatePicture(pictureObject, bandTop, options),
-            TableObject tableObject => CreateTable(tableObject, bandTop, options),
+            TableObject tableObject => CreateTable(expansion?.Output ?? tableObject, bandTop, options, expansion),
             MatrixObject matrixObject => CreateMatrix(matrixObject, bandTop, options),
             BarcodeObject barcodeObject => CreateBarcode(barcodeObject, bandTop, options),
             MapObject map => CreateMap(map, bandTop, options, subreportDepth),
@@ -76,6 +78,9 @@ internal sealed class ReportComponentLayoutFactory
         }
         layoutComponent.IsVisible = ResolveOutputCondition(component.VisibleExpression, layoutComponent.IsVisible, options, nameof(component.VisibleExpression));
         ApplyConditionalFormats(component, layoutComponent, options);
+        // 圆盘外圈由仪表几何描边，不再由通用容器补画四方框。
+        if (component is GaugeObject { DetailedScale: true, Kind: GaugeKind.Radial })
+            layoutComponent.BorderLines = ReportBorderLines.None;
         if (component is PictureObject { Source.Length: 0, ImageSourceExpression.Length: 0 } picture
             && layoutComponent.Content is PictureLayoutContent contentPicture
             && options.ResolveDisplayValue?.Invoke(picture, options.ExecutionContext) is string image)
@@ -102,14 +107,24 @@ internal sealed class ReportComponentLayoutFactory
         if (component is MatrixObject matrix && layoutComponent.Content is TableLayoutContent table
             && (matrix.AutoSize || table.MatrixColumnSizes.Any(size => size?.AutoSize == true) || table.Rows.Any(row => row.MatrixAppearance?.AutoSize == true)))
             MatrixAutoSizeResolver.Apply(table, layoutComponent, matrix, options);
+        if (component is MatrixObject { Advanced: { } advanced } && layoutComponent.Content is TableLayoutContent grid
+            && (advanced.ShowTrend || advanced.ShowProgress))
+            MatrixInlineGraphics.Apply(grid, layoutComponent.Bounds.Width, advanced, options.RuntimeCancellationToken);
         if (component is TableObject autoTable)
         {
+            options.MatrixPreview?.AttachSortButton(options.TableContext.Report, autoTable, (TableLayoutContent)layoutComponent.Content!);
+            autoTable = expansion?.Output ?? autoTable;
             var content = (TableLayoutContent)layoutComponent.Content!;
             var designWidths = TableCellComponentLayout.NeedsArrangement(autoTable)
                 ? content.ResolveColumnWidths(layoutComponent.Bounds.Width) : null;
+            // 先求原始列宽，再判断整表能否容纳或是否按页宽等比收窄。两条分支必须以同一次度量为准。
+            content.MeasureFittedCells = expansion?.MeasureFieldCells == true;
             TableAutoColumnWidthResolver.Apply(autoTable, layoutComponent, options);
+            expansion?.FitWidth(layoutComponent);
             if (autoTable.HeaderColumnCount < 0 || !Enum.IsDefined(autoTable.PageOrder)) throw new ReportLayoutException("固定列数必须为非负整数，分页顺序必须有效。");
-            if (autoTable.HorizontalPagination && autoTable.PageOrder == ReportTablePageOrder.Wrapped) throw new ReportLayoutException("普通Table的Wrapped同页绕排尚未实现，请保留原模板或明确选择其他分页顺序。");
+            if (autoTable.HorizontalPagination && autoTable.PageOrder == ReportTablePageOrder.Wrapped
+                && (expansion?.HasDynamicColumns != true || !double.IsFinite(autoTable.WrappedGap) || autoTable.WrappedGap < 0))
+                throw new ReportLayoutException("Wrapped 同页绕排仅支持按列构建的动态表格，且间距必须为有限非负数。");
             int columns = content.ResolveColumnWidths(layoutComponent.Bounds.Width).Count;
             content.HeaderColumnCount = autoTable.RepeatHeader || autoTable.RepeatRowHeaders ? Math.Min(autoTable.HeaderColumnCount, Math.Max(0, columns - 1)) : 0;
             if (autoTable.HorizontalPagination)
@@ -438,6 +453,10 @@ internal sealed class ReportComponentLayoutFactory
         target.FontSize = source.FontSize ?? target.FontSize;
         target.Foreground = source.Foreground ?? target.Foreground;
         target.Background = source.Background ?? target.Background;
+        target.GlassBlend = Math.Clamp(source.GlassBlend, 0, 1);
+        target.TextureFill = source.TextureFill;
+        target.TextTextureFill = source.TextTextureFill;
+        target.Editable = source is TextObject { Editable: true } or CheckBoxObject { Editable: true };
         target.Bold = source.Bold ?? target.Bold;
         target.Italic = source.Italic ?? target.Italic;
         // ReportComponent 的无边框是历史默认值，并不能区分“未设置”和“显式清除”。
@@ -489,12 +508,34 @@ internal sealed class ReportComponentLayoutFactory
 
     private static LayoutComponent CreateText(TextObject textObject, double bandTop, ReportLayoutOptions options)
     {
-        string text = ResolveText(textObject, options, out ResolvedTextValue resolved);
+        // 只处理完整的副本名占位符，不从业务数据、静态文本或模板脚本的输出中查找替换标记。
+        string? expression = string.IsNullOrWhiteSpace(textObject.Expression) ? textObject.Text : textObject.Expression;
+        bool copyLabel = textObject.GetType() == typeof(TextObject) && textObject.AllowExpressions &&
+            (string.Equals(expression, "[CopyName#]", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(textObject.Expression, "CopyName#", StringComparison.OrdinalIgnoreCase));
+        ResolvedTextValue resolved = new(null, null, null, true);
+        string text = copyLabel ? options.CopyNames?[0] ?? string.Empty : ResolveText(textObject, options, out resolved);
+        string? markup = textObject.HtmlTags && textObject.GetType() == typeof(TextObject) && !copyLabel ? text : null;
+        if (markup is not null)
+            text = RichTextPlainTextConverter.ToPlainText(new RichTextLayoutContent { Content = markup, IsHtml = true });
         bool legacy = options.UseLegacyTextLayout && textObject is not CellularTextObject;
+        // 两端对齐依赖明确的软换行。设计器还需为自动增高段落的回退字体留足行高，普通 SDK 保留原换行策略。
+        bool measureParagraph = textObject is not CellularTextObject && textObject.WordWrap
+            && (textObject.HorizontalAlignment == TextHorizontalAlignment.Justify || (options.PremeasureParagraphs && textObject.CanGrow));
         // 末尾分隔符结束当前段落。仅移去一个行结束符，保留内部空行、显式附加的空行和模板原文。
         if (legacy && text.Length != 0 && text[^1] is '\r' or '\n')
             text = text.EndsWith("\r\n", StringComparison.Ordinal) ? text[..^2] : text[..^1];
 
+        LayoutRectangle bounds = CreateBounds(textObject, bandTop);
+        if (textObject.RowStepX != 0)
+        {
+            // 从原始位置和绝对行号求值，试排、分页和双遍重算不能重复累加。
+            int index = Math.Max(0, options.ExecutionContext.RowNumbers.Absolute - 1);
+            double left = bounds.Left + index * textObject.RowStepX;
+            if (!double.IsFinite(left))
+                throw new ReportLayoutException($"文本 {textObject.Name} 的横向步长导致坐标溢出。");
+            bounds = bounds with { Left = left };
+        }
         return new LayoutComponent
         {
             SourceName = textObject.Name,
@@ -502,19 +543,23 @@ internal sealed class ReportComponentLayoutFactory
             // 旧版普通文本未写 Font 时以 Arial 为主字体。后续命名样式、内联字体和条件格式仍优先。
             FontFamily = legacy && textObject.GetType() == typeof(TextObject) ? "Arial" : null,
             FormatString = !string.IsNullOrWhiteSpace(textObject.FormatString) ? textObject.FormatString : resolved.ExcelFormat,
-            Bounds = CreateBounds(textObject, bandTop),
+            Bounds = bounds,
             Content = new TextLayoutContent
             {
                 Text = text,
+                FormattedHtml = markup,
+                CopyNames = copyLabel ? options.CopyNames : null,
                 NumericValue = resolved.Numeric,
                 DateTimeValue = resolved.Date,
                 TimeSpanValue = resolved.Time,
                 PreserveText = resolved.PreserveText,
                 WordWrap = textObject.WordWrap,
-                UseLegacyFontMetrics = legacy && textObject.Angle == 0 && options.TextMeasurer is IReportFontMetricsProvider,
+                UseLegacyFontMetrics = (legacy || measureParagraph) && textObject.Angle == 0
+                    && options.TextMeasurer is IReportFontMetricsProvider,
                 Underline = textObject.ResolveUnderline(null),
                 Padding = ReportPaddingGeometry.Copy(textObject.Padding),
                 ClipToObjectBounds = legacy && textObject.Angle == 0,
+                RightToLeft = options.ResolveRightToLeft?.Invoke(textObject, options.ExecutionContext) == true,
                 HorizontalAlignment = textObject.HorizontalAlignment,
                 VerticalAlignment = textObject.VerticalAlignment,
                 Angle = textObject.Angle,
@@ -596,48 +641,20 @@ internal sealed class ReportComponentLayoutFactory
     {
         if (source is not CellularTextObject cellular || target.Content is not TextLayoutContent content) return;
         target.ComponentKind = nameof(CellularTextObject);
-        double fontMillimeters = Math.Max(1, target.FontSize ?? 10) * .3527777778;
-        double cellWidth = cellular.CellWidth > 0 ? cellular.CellWidth : Math.Max(1, fontMillimeters * .8);
-        double cellHeight = cellular.CellHeight > 0 ? cellular.CellHeight : Math.Max(1, fontMillimeters * 1.2);
-        double horizontalSpacing = Math.Max(0, cellular.HorizontalSpacing);
-        double verticalSpacing = Math.Max(0, cellular.VerticalSpacing);
-        int columns = Math.Max(1, (int)Math.Floor((target.Bounds.Width + horizontalSpacing) / (cellWidth + horizontalSpacing)));
-        int rows = Math.Max(1, (int)Math.Floor((target.Bounds.Height + verticalSpacing) / (cellHeight + verticalSpacing)));
-
-        List<List<string>> visualRows = CreateCellularRows(content.Text, columns, rows);
-        for (int row = 0; row < rows; row++)
+        content.CellBorderStyle = cellular.CellBorderStyle;
+        CellularTextGrid grid = new(cellular, target.Bounds.Width, target.Bounds.Height, target.FontSize ?? 10);
+        var cells = grid.Arrange(content.Text, content.WordWrap, content.HorizontalAlignment);
+        for (int row = 0; row < grid.Rows; row++)
         {
-            List<string> characters = row < visualRows.Count ? visualRows[row] : [];
-            int firstColumn = content.HorizontalAlignment switch
+            for (int column = 0; column < grid.Columns; column++)
             {
-                TextHorizontalAlignment.Center => Math.Max(0, (columns - characters.Count) / 2),
-                TextHorizontalAlignment.Right => Math.Max(0, columns - characters.Count),
-                _ => 0,
-            };
-            for (int column = 0; column < columns; column++)
-            {
-                int characterIndex = column - firstColumn;
                 content.Cells.Add(new CellularTextLayoutCell
                 {
-                    Bounds = new LayoutRectangle(column * (cellWidth + horizontalSpacing), row * (cellHeight + verticalSpacing), cellWidth, cellHeight),
-                    Text = characterIndex >= 0 && characterIndex < characters.Count ? characters[characterIndex] : string.Empty,
+                    Bounds = new LayoutRectangle(column * (grid.Width + grid.GapX), row * (grid.Height + grid.GapY), grid.Width, grid.Height),
+                    Text = cells[row * grid.Columns + column],
                 });
             }
         }
-    }
-
-    /// <summary>按显式换行和格阵列数把 Unicode 字符拆成视觉行。</summary>
-    private static List<List<string>> CreateCellularRows(string text, int columns, int rowLimit)
-    {
-        List<List<string>> rows = [];
-        foreach (string paragraph in text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n'))
-        {
-            List<string> runes = paragraph.EnumerateRunes().Select(rune => rune.ToString()).ToList();
-            if (runes.Count == 0) rows.Add([]);
-            for (int offset = 0; offset < runes.Count; offset += columns) rows.Add(runes.Skip(offset).Take(columns).ToList());
-            if (rows.Count >= rowLimit) break;
-        }
-        return rows.Take(rowLimit).ToList();
     }
 
     /// <summary>地图仅使用已解析的报表数据表，绝不根据模板路径或图层名称自行打开外部资源。</summary>
@@ -646,8 +663,25 @@ internal sealed class ReportComponentLayoutFactory
         ReportDataTable? table = null;
         if (!string.IsNullOrWhiteSpace(map.DataSourceName) && !options.ExecutionContext.TryGetTable(map.DataSourceName, out table))
             throw new ReportLayoutException($"地图 {map.Name} 的数据源 {map.DataSourceName} 不存在。");
-        var geometry = Maps.MapGeometry.Create(map, table, options.RuntimeCancellationToken);
-        return CreateContainer(geometry, bandTop, options, depth);
+        var link = map.Hyperlink;
+        Dictionary<string, (string Key, string Label)>? bindings = link is
+            { Kind: ReportHyperlinkKind.DetailPage or ReportHyperlinkKind.DetailReport, DetailTarget.Length: > 0 }
+            ? new(StringComparer.Ordinal) : null;
+        var geometry = Maps.MapGeometry.CreateLayer(map, table, options.RuntimeCancellationToken, bindings);
+        var layout = CreateContainer(geometry, bandTop, options, depth);
+        var container = (ContainerLayoutContent)layout.Content!;
+        container.IsMap = true;
+        if (bindings is null || link is null) return layout;
+        foreach (var item in container.Components)
+        {
+            if (!bindings.TryGetValue(item.SourceName, out var region)) continue;
+            item.HyperlinkKind = link.Kind;
+            item.DetailTarget = link.DetailTarget;
+            item.DetailParameterName = link.DetailParameterName;
+            item.HyperlinkValue = region.Key;
+            item.MapRegionLabel = region.Label;
+        }
+        return layout;
     }
 
     /// <summary>只在准备当前行时求值，失败时明确指出仪表名称。复用普通容器的分层输出与快照。</summary>
@@ -738,10 +772,8 @@ internal sealed class ReportComponentLayoutFactory
         return "application/octet-stream";
     }
 
-    private LayoutComponent CreateTable(TableObject tableObject, double bandTop, ReportLayoutOptions options)
+    private LayoutComponent CreateTable(TableObject tableObject, double bandTop, ReportLayoutOptions options, ManualTableExpansion? expansion)
     {
-        if (tableObject.ScriptEvents.Any(binding => string.Equals(binding.EventName, "ManualBuild", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(binding.Code)))
-            throw new ReportLayoutException($"表格“{tableObject.Name}”包含原生ManualBuild构建事件，当前尚未实现PrintRow/PrintColumn构建协议，不能把设计行列作为最终报表输出。");
         if (tableObject.HeaderRowCount < 0) throw new ReportLayoutException("固定表头行数必须为非负整数。");
         int headerCount = tableObject.GetEffectiveHeaderRowCount();
         // 重复区域与明细区域之间的纵向合并不能在续页被复制半个；表头内部的合并仍完整重复。
@@ -766,8 +798,10 @@ internal sealed class ReportComponentLayoutFactory
                 HorizontalPagination = tableObject.HorizontalPagination,
                 RepeatTextAcrossHorizontalSpans = tableObject.HorizontalPagination,
                 HorizontalPageOrder = tableObject.PageOrder,
+                WrappedGap = tableObject.WrappedGap,
+                HasDynamicColumns = expansion?.HasDynamicColumns == true,
                 ColumnWidths = tableObject.Columns.Select(column => column.Width).ToList(),
-                Rows = CreateTableRows(tableObject, headerCount, options),
+                Rows = CreateTableRows(tableObject, headerCount, options, expansion),
             },
         };
     }
@@ -789,6 +823,15 @@ internal sealed class ReportComponentLayoutFactory
     {
         string value = ResolveText(barcodeObject.Value, barcodeObject.Expression, options);
         BarcodeLayoutContent content = ReportPrimitiveContentFactory.CreateBarcode(barcodeObject, value);
+        if (options.EncodeBarcodeImage is not null && !string.IsNullOrWhiteSpace(value))
+        {
+            var image = options.EncodeBarcodeImage(barcodeObject, value);
+            if (image?.StartsWith("data:image/png;base64,", StringComparison.Ordinal) == true)
+            {
+                content.EncodedImage = image;
+                content.DiagnosticMessage = null;
+            }
+        }
         LayoutRectangle bounds = CreateBounds(barcodeObject, bandTop);
         if (BarcodeModuleMetrics.GetQrAutoSize(barcodeObject, content.MatrixSize) is { } size)
         {
@@ -820,7 +863,7 @@ internal sealed class ReportComponentLayoutFactory
                 Series = series,
                 // 保留首系列 Points，兼容尚未识别多系列的旧输出器和第三方调用方。
                 Points = series.FirstOrDefault()?.Points.ToList() ?? [],
-                DiagnosticMessage = CreateChartDiagnostic(chartObject, options),
+                DiagnosticMessage = series.Count == 0 ? CreateChartDiagnostic(chartObject, options) : null,
                 ShowLegend = chartObject.ShowLegend,
                 LegendPosition = chartObject.LegendPosition,
                 CategoryAxisTitle = chartObject.CategoryAxisTitle,
@@ -844,7 +887,10 @@ internal sealed class ReportComponentLayoutFactory
     private static LayoutComponent CreateCheckBox(CheckBoxObject source, double bandTop, ReportLayoutOptions options)
     {
         bool isChecked = source.IsChecked;
-        if (options.ResolveDisplayValue?.Invoke(source, options.ExecutionContext) is bool selected)
+        string? key = DetailToggle.ReadKey(source, options.ExecutionContext.CurrentRow);
+        if (!string.IsNullOrWhiteSpace(source.DetailBandName))
+            isChecked = !DetailToggle.IsExpanded(options.ExecutionContext, source, key);
+        else if (options.ResolveDisplayValue?.Invoke(source, options.ExecutionContext) is bool selected)
             isChecked = selected;
         else if (!string.IsNullOrWhiteSpace(source.Expression) && options.EvaluateExpression is not null)
         {
@@ -857,12 +903,14 @@ internal sealed class ReportComponentLayoutFactory
                 _ => bool.TryParse(Convert.ToString(value, CultureInfo.InvariantCulture), out bool parsed) && parsed,
             };
         }
+        var content = ReportPrimitiveContentFactory.CreateCheckBox(source, isChecked);
+        content.DetailKey = key;
         return new LayoutComponent
         {
             SourceName = source.Name,
             ComponentKind = nameof(CheckBoxObject),
             Bounds = CreateBounds(source, bandTop),
-            Content = ReportPrimitiveContentFactory.CreateCheckBox(source, isChecked),
+            Content = content,
         };
     }
 
@@ -902,13 +950,17 @@ internal sealed class ReportComponentLayoutFactory
             return Convert.ToString(value, CultureInfo.CurrentCulture) ?? string.Empty;
         }
         if (options.EvaluateExpression is null || !source.Content.Contains('[', StringComparison.Ordinal)) return source.Content;
+        if (source.Formats is null || source.Formats.Any(item => item is null))
+            throw new ReportLayoutException("富文本表达式格式集合及其子项不能为空。");
         int ordinal = 0;
         return ReportRtfExpressionParser.Replace(source.Content, match =>
         {
             int current = ordinal++;
             try
             {
-                string value = Convert.ToString(options.EvaluateExpression(match.Expression, options.ExecutionContext), CultureInfo.CurrentCulture) ?? string.Empty;
+                object? evaluated = options.EvaluateExpression(match.Expression, options.ExecutionContext);
+                ReportExpressionFormat? format = source.Formats.Count > current ? source.Formats[current] : source.Formats.FirstOrDefault();
+                string value = ReportValueFormatResolver.Format(evaluated, format?.NumberFormat, format?.ValueFormat);
                 string escaped = EscapeRtfText(value);
                 // plain 仅重置当前分组中的字符样式；外层分组结束后原有格式会自然恢复。
                 return source.KeepExpressionFormat ? escaped : $"{{\\plain {escaped}}}";
@@ -1008,7 +1060,7 @@ internal sealed class ReportComponentLayoutFactory
         if (!string.IsNullOrWhiteSpace(subreportObject.ReportPageName) &&
             page.Bands.Any(band => band.Kind == ReportBandKind.Data &&
                 (!string.IsNullOrWhiteSpace(band.DataSourceName) || band.RowCount > 1)))
-            return ReportLayoutEngine.LayoutSubreportPage(subreport, options, subreportDepth + 1);
+            return ReportLayoutEngine.LayoutSubreportPage(subreport, options, subreportDepth + 1, subreportObject.PrintOnParent);
 
         List<LayoutComponent> components = [];
         double bandTop = 0;
@@ -1035,7 +1087,7 @@ internal sealed class ReportComponentLayoutFactory
     private static List<ChartLayoutSeries> CreateChartSeries(ChartObject chartObject, ReportLayoutOptions options)
     {
         IReadOnlyList<ChartSeriesDefinition> definitions = GetEffectiveChartSeries(chartObject);
-        if (definitions.Count == 0) return [];
+        if (definitions.Count == 0) return ChartSeriesGrouping.StaticSeries(chartObject);
         // 只在观察启用时发现模板位置；与预检共用有效系列/分类继承规则，不按对象IndexOf猜重复系列下标。
         var references = options.ChartExpressionFailure is null ? null : ReportChartExpressionReferences.Find(chartObject);
 
@@ -1063,14 +1115,22 @@ internal sealed class ReportComponentLayoutFactory
                     Color = string.IsNullOrWhiteSpace(definition.Color) ? GetDefaultChartSeriesColor(definitionIndex) : definition.Color,
                     MarkerStyle = definition.MarkerStyle,
                 };
-                foreach (ReportDataRow row in table.Rows)
+                foreach (ReportDataRow row in ChartSeriesGrouping.Rows(definition, (previousDataSourceName, previousRow), table))
                 {
                     options.ExecutionContext.CurrentRow = row;
                     string category;
                     object? rawValue;
-                    string property = references?[definitionIndex * 2].Property ?? string.Empty;
+                    string property = nameof(chartObject.FilterExpression);
                     try
                     {
+                        if (!string.IsNullOrWhiteSpace(chartObject.FilterExpression))
+                        {
+                            options.RuntimeCancellationToken.ThrowIfCancellationRequested();
+                            if (options.EvaluateExpression?.Invoke(chartObject.FilterExpression, options.ExecutionContext) is not bool matches)
+                                throw new ReportLayoutException($"图表 {chartObject.Name} 的筛选表达式必须返回布尔值。");
+                            if (!matches) continue;
+                        }
+                        property = references?[definitionIndex * 2].Property ?? string.Empty;
                         category = Convert.ToString(ResolveText(string.Empty, categoryExpression, options), CultureInfo.CurrentCulture) ?? string.Empty;
                         property = references?[definitionIndex * 2 + 1].Property ?? string.Empty;
                         rawValue = options.EvaluateExpression is null ? definition.ValueExpression : options.EvaluateExpression(definition.ValueExpression, options.ExecutionContext);
@@ -1081,8 +1141,10 @@ internal sealed class ReportComponentLayoutFactory
                         throw;
                     }
                     if (!TryConvertToDouble(rawValue, out double numericValue)) continue;
-                    series.Points.Add(new ChartLayoutPoint { Category = string.IsNullOrWhiteSpace(category) ? $"#{series.Points.Count + 1}" : category, Value = numericValue });
+                    series.Points.Add(new ChartLayoutPoint { Category = string.IsNullOrWhiteSpace(category) ? $"#{series.Points.Count + 1}" : category,
+                        Value = numericValue });
                 }
+                ChartSeriesGrouping.Apply(definition, series);
                 if (series.Points.Count > 0) result.Add(series);
             }
         }
@@ -1151,7 +1213,7 @@ internal sealed class ReportComponentLayoutFactory
     }
 
     /// <summary>物化普通表行并消除保留组内的嵌套声明；原始模型不变，各输出端共用有效行组。</summary>
-    private List<TableLayoutRow> CreateTableRows(TableObject table, int headerCount, ReportLayoutOptions options)
+    private List<TableLayoutRow> CreateTableRows(TableObject table, int headerCount, ReportLayoutOptions options, ManualTableExpansion? expansion)
     {
         List<TableLayoutRow> rows = [];
         int keepEnd = -1, atomicEnd = -1;
@@ -1169,21 +1231,23 @@ internal sealed class ReportComponentLayoutFactory
             if (keep > 1) keepEnd = index + keep - 1;
             int span = table.CanBreak ? 1 : row.Cells.Select(cell => Math.Max(1, cell.RowSpan)).DefaultIfEmpty(1).Max();
             atomicEnd = Math.Max(atomicEnd, Math.Max(index + span - 1, keepEnd));
-            TableLayoutRow result = CreateTableRow(table, row, options);
+            TableLayoutRow result = CreateTableRow(table, index, options, expansion);
             result.KeepRows = keep;
             rows.Add(result);
         }
         return rows;
     }
 
-    private TableLayoutRow CreateTableRow(TableObject table, TableRow row, ReportLayoutOptions options)
+    private TableLayoutRow CreateTableRow(TableObject table, int index, ReportLayoutOptions options, ManualTableExpansion? expansion)
     {
+        TableRow row = table.Rows[index];
         return new TableLayoutRow
         {
             Height = row.Height,
             MaximumHeight = row.MaxHeight,
             PageBreak = row.PageBreak,
-            Cells = row.Cells.Select(cell => CreateOwnedTableCell(table, cell, options)).ToList(),
+            Cells = expansion is null ? row.Cells.Select(cell => CreateOwnedTableCell(table, cell, options)).ToList()
+                : row.Cells.Select((cell, ordinal) => expansion.Render(index, ordinal, () => CreateOwnedTableCell(table, cell, options))).ToList(),
         };
     }
 
@@ -1195,7 +1259,7 @@ internal sealed class ReportComponentLayoutFactory
             var result = CreateTableCell(cell, options, table);
             if (cell.Components is { Count: 0 }) return result;
             if (cell.Components is null || !cell.Components.TrueForAll(TableCell.SupportsComponent))
-                throw new ReportLayoutException($"表格“{table.Name}”单元格“{cell.Name}”仅支持内嵌 TextObject 和 CheckBoxObject。");
+                throw new ReportLayoutException($"表格“{table.Name}”单元格“{cell.Name}”仅支持内嵌普通文本、复选框、条码和字段图片。");
 
             // 数据行切换前复用普通组件求值、条件与样式管线。事件绑定仍为模板元数据，布局不解释脚本。
             var children = cell.Components.Select(child => Create(child, 0, options)).ToList();

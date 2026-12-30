@@ -1,0 +1,110 @@
+{
+  "name": "销售订单明细",
+  "parameters": [
+    { "name": "OrderId", "displayName": "订单号", "dataType": "Int32", "defaultValue": "1001" },
+    { "name": "MinQuantity", "displayName": "最少数量", "dataType": "Int32", "defaultValue": "1" }
+  ],
+  "dataConnections": [
+    { "name": "Sales", "provider": "SQLiteDataConnection", "connectionString": "Data Source=sales.db;Mode=ReadOnly" }
+  ],
+  "dataSources": [{
+    "name": "Items", "kind": "Sql", "enabled": true, "connectionName": "Sales",
+    "query": "SELECT Name, Quantity, Quantity * UnitPriceCents / 100.0 AS Amount\nFROM OrderItems\nWHERE OrderId = @OrderId AND Quantity >= @MinQuantity\nORDER BY LineNo",
+    "parameters": [
+      { "name": "@OrderId", "dataType": "Int32", "expression": "[Parameters.OrderId]" },
+      { "name": "@MinQuantity", "dataType": "Int32", "expression": "[Parameters.MinQuantity]" }
+    ],
+    "fields": [
+      { "name": "Name", "displayName": "商品名称", "dataType": "String" },
+      { "name": "Quantity", "displayName": "数量", "dataType": "Int32" },
+      { "name": "Amount", "displayName": "金额（元）", "dataType": "Decimal" }
+    ]
+  }],
+  "totals": [
+    { "name": "Lines", "totalType": "Count", "evaluatorBandName": "Details", "printOnBandName": "Summary" },
+    { "name": "Pieces", "totalType": "Sum", "expression": "[Items.Quantity]", "evaluatorBandName": "Details", "printOnBandName": "Summary" },
+    { "name": "SalesAmount", "totalType": "Sum", "expression": "[Items.Amount]", "evaluatorBandName": "Details", "printOnBandName": "Summary" }
+  ],
+  "pages": [{
+    "name": "Page1",
+    "settings": { "width": 210, "height": 148, "leftMargin": 14, "rightMargin": 14, "topMargin": 14, "bottomMargin": 14 },
+    "bands": [
+      {
+        "name": "Title", "kind": "ReportTitle", "height": 40,
+        "components": [
+          {
+            "$type": "text", "name": "Heading", "width": 96, "height": 14,
+            "text": "销售订单明细", "fontSize": 20, "bold": true,
+            "foreground": "#153B46", "verticalAlignment": "Center"
+          },
+          {
+            "$type": "text", "name": "OrderNumber", "left": 96, "width": 86, "height": 14,
+            "text": "订单号  [Parameters.OrderId]", "fontSize": 13, "bold": true,
+            "foreground": "#087569", "verticalAlignment": "Center", "horizontalAlignment": "Right"
+          },
+          {
+            "$type": "text", "name": "Minimum", "top": 14, "width": 182, "height": 9,
+            "text": "仅列出数量不少于 [Parameters.MinQuantity] 件的商品", "fontSize": 10,
+            "foreground": "#506575", "verticalAlignment": "Center"
+          },
+          {
+            "$type": "text", "name": "NameHeading", "top": 27, "width": 96, "height": 12,
+            "text": "商品名称", "bold": true, "foreground": "#153B46", "background": "#E5F3F0",
+            "verticalAlignment": "Center", "padding": { "left": 4 }
+          },
+          {
+            "$type": "text", "name": "QuantityHeading", "top": 27, "left": 96, "width": 36, "height": 12,
+            "text": "数量（件）", "bold": true, "foreground": "#153B46", "background": "#E5F3F0",
+            "verticalAlignment": "Center", "horizontalAlignment": "Right", "padding": { "right": 4 }
+          },
+          {
+            "$type": "text", "name": "AmountHeading", "top": 27, "left": 132, "width": 50, "height": 12,
+            "text": "金额（元）", "bold": true, "foreground": "#153B46", "background": "#E5F3F0",
+            "verticalAlignment": "Center", "horizontalAlignment": "Right", "padding": { "right": 4 }
+          }
+        ]
+      },
+      {
+        "name": "Details", "kind": "Data", "dataSourceName": "Items", "height": 15,
+        "components": [
+          {
+            "$type": "text", "name": "ItemName", "width": 96, "height": 15,
+            "expression": "[Items.Name]", "fontSize": 11,
+            "verticalAlignment": "Center", "padding": { "left": 4 }
+          },
+          {
+            "$type": "text", "name": "Quantity", "left": 96, "width": 36, "height": 15,
+            "expression": "[Items.Quantity]", "fontSize": 11,
+            "verticalAlignment": "Center", "horizontalAlignment": "Right", "padding": { "right": 4 }
+          },
+          {
+            "$type": "text", "name": "Amount", "left": 132, "width": 50, "height": 15,
+            "expression": "[Items.Amount]", "fontSize": 11, "numberFormat": { "decimalDigits": 2 },
+            "verticalAlignment": "Center", "horizontalAlignment": "Right", "padding": { "right": 4 }
+          }
+        ]
+      },
+      {
+        "name": "Summary", "kind": "ReportSummary", "height": 18,
+        "components": [
+          {
+            "$type": "text", "name": "TotalLabel", "top": 2, "width": 96, "height": 15,
+            "text": "合计    [Totals.Lines] 条明细", "bold": true, "background": "#153B46", "foreground": "#FFFFFF",
+            "verticalAlignment": "Center", "padding": { "left": 4 }
+          },
+          {
+            "$type": "text", "name": "TotalQuantity", "top": 2, "left": 96, "width": 36, "height": 15,
+            "expression": "[Totals.Pieces]", "bold": true, "background": "#153B46", "foreground": "#FFFFFF",
+            "verticalAlignment": "Center", "horizontalAlignment": "Right", "padding": { "right": 4 }
+          },
+          {
+            "$type": "text", "name": "TotalAmount", "top": 2, "left": 132, "width": 50, "height": 15,
+            "expression": "[Totals.SalesAmount]", "bold": true, "numberFormat": { "decimalDigits": 2 },
+            "background": "#153B46", "foreground": "#FFFFFF",
+            "verticalAlignment": "Center", "horizontalAlignment": "Right", "padding": { "right": 4 }
+          }
+        ]
+      }
+    ]
+  }]
+}

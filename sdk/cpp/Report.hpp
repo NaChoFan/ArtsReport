@@ -30,10 +30,12 @@ public:
     void ExportHtml(const std::filesystem::path& path) const;
     // path 是模板副本路径，扩展名必须与当前模板一致。
     void SaveTemplate(const std::filesystem::path& path) const;
-    // printer 为空时使用默认队列，否则指定队列；成功仅表示后端接受调用。
+    // 按模板布局直接打印。printer 为空时先取模板默认队列，再取系统默认队列。
     void Print(const std::wstring& printer = L"") const;
     // 打开产品设计窗口；只有收到产品保存回执才更新模板。
     void Design();
+    /// <summary>允许本次设计器 F5 使用已登记的 Items 样本。运行参数不随样本传入，保存时不写入样本。</summary>
+    void DesignWithPreviewData();
     // 打开产品自带预览窗口，调用方不绘制窗体。
     void Show();
     // 后台验证真实产品窗口协议和数据渲染，不显示窗口或查询设备。
@@ -49,12 +51,11 @@ private:
     friend struct ProductWindowTestAccess;
 #endif
     using RenderFunction = int(__cdecl*)(const char*, const char*, const char*, const char*);
-    using PrintFunction = int(__cdecl*)(const char*, const char*, const char*);
     using BufferFunction = int(__cdecl*)(char*, int);
     HMODULE library_{};
     RenderFunction exportPdf_{};
     RenderFunction exportHtml_{};
-    PrintFunction print_{};
+    RenderFunction printReport_{};
     BufferFunction error_{};
     BufferFunction printers_{};
     std::filesystem::path temporary_;
@@ -66,6 +67,7 @@ private:
     std::map<std::string, std::string> parameters_;
     std::string Options() const;
     void Check(int code) const;
-    std::string CallWindow(const wchar_t* mode) const;
+    std::string CallWindow(const wchar_t* mode, bool useDataForDesigner = false) const;
+    void DesignCore(bool useDataForDesigner);
 };
 }

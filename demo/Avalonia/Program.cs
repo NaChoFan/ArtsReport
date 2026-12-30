@@ -1,13 +1,13 @@
-using Demo.Avalonia.Verification;
 using Avalonia;
+
 namespace Demo.Avalonia;
+
+/// <summary>启动 Avalonia 桌面报表示例。</summary>
 internal static class Program
 {
+    /// <summary>按当前操作系统初始化桌面窗口。</summary>
+    /// <param name="args">传给 Avalonia 的启动参数。</param>
     [STAThread]
-    private static void Main(string[] args)
-    {
-        // 验证分支不建立 UI 上下文，独立检查本程序的图形和脚本运行依赖。
-        if (args is ["--verify"]) { Environment.ExitCode = DemoVerification.RunAsync().GetAwaiter().GetResult(); return; }
+    private static void Main(string[] args) =>
         AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
-    }
 }

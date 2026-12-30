@@ -55,9 +55,11 @@ public sealed partial class FrxReportTemplateSerializer
     private static void WritePageCommercialAttributes(XElement element, ReportPage page)
     {
         if (page.Settings.UnlimitedHeight) element.SetAttributeValue("UnlimitedHeight", true);
+        if (page.Settings.UnlimitedWidth) element.SetAttributeValue("UnlimitedWidth", true);
         if (page.Settings.MirrorMargins) element.SetAttributeValue("MirrorMargins", true);
         if (page.Settings.Duplex != PageDuplex.Default) element.SetAttributeValue("Duplex", page.Settings.Duplex.ToString());
         if (!page.TitleBeforeHeader) element.SetAttributeValue("TitleBeforeHeader", false);
+        if (page.PrintOnPreviousPage) element.SetAttributeValue("PrintOnPreviousPage", true);
         if (!page.Visible) element.SetAttributeValue("Visible", false);
         AddAttribute(element, "OutlineExpression", ToFrxExpression(page.OutlineExpression));
 
@@ -80,6 +82,7 @@ public sealed partial class FrxReportTemplateSerializer
     private static void ReadPageCommercialAttributes(XElement pageElement, ReportPage page)
     {
         page.Settings.UnlimitedHeight = GetBool(pageElement, "UnlimitedHeight", false);
+        page.Settings.UnlimitedWidth = GetBool(pageElement, "UnlimitedWidth", false);
         page.Settings.MirrorMargins = GetBool(pageElement, "MirrorMargins", false);
         if (Enum.TryParse(GetString(pageElement, "Duplex"), true, out PageDuplex duplex))
         {
@@ -87,6 +90,7 @@ public sealed partial class FrxReportTemplateSerializer
         }
         // FRX 缺省先输出报表标题，显式关闭时才把首个页眉置于标题之前。
         page.TitleBeforeHeader = GetBool(pageElement, "TitleBeforeHeader", true);
+        page.PrintOnPreviousPage = GetBool(pageElement, "PrintOnPreviousPage", false);
         page.Visible = GetBool(pageElement, "Visible", true);
         page.OutlineExpression = NormalizeLocalExpression(pageElement, GetString(pageElement, "OutlineExpression"));
 

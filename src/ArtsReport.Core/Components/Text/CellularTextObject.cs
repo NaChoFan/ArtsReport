@@ -5,6 +5,10 @@ namespace ArtsReport.Core;
 /// </summary>
 public sealed class CellularTextObject : TextObject
 {
+    /// <summary>获取或设置每个字格的边框线型，独立于组件外框。</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public ReportBorderStyle CellBorderStyle { get; set; }
+
     /// <summary>获取或设置单格宽度，单位为毫米；零表示根据最终字体自动计算。</summary>
     public double CellWidth { get; set; }
 

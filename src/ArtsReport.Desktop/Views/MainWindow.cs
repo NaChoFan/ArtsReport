@@ -23,7 +23,14 @@ public sealed class MainWindow : Window
         Height = 820;
         MinWidth = 960;
         MinHeight = 640;
+        Icon = LoadDefaultIcon();
         Content = CreateLayout();
+    }
+
+    private static WindowIcon? LoadDefaultIcon()
+    {
+        using Stream? stream = typeof(MainWindow).Assembly.GetManifestResourceStream("ArtsReport.Icon.ico");
+        return stream is null ? null : new WindowIcon(stream);
     }
 
     private static Control CreateLayout()

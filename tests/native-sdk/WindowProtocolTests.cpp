@@ -11,6 +11,32 @@ struct ProductWindowTestAccess {
         report.content_ = std::string(256 * 1024, 'x');
     }
     static const std::string& Content(const Report& report) { return report.content_; }
+
+    // 替换 DLL 函数指针，只检查参数传递和调用次数。任何 PDF 导出都会使本测试失败。
+    static void VerifyReportPrint(Report& report) {
+        static int calls = 0;
+        report.fileName_ = "native.frx";
+        report.content_ = "<Report/>";
+        report.RegisterData("[{}]");
+        report.SetParameter("Title", "打印标题");
+        report.exportPdf_ = [](const char*, const char*, const char*, const char*) -> int {
+            throw std::runtime_error("报表打印不应导出 PDF");
+        };
+        report.printReport_ = [](const char* content, const char* data, const char* printer, const char* options) {
+            std::string json(options);
+            if (std::string(content) != "<Report/>" || std::string(data) != "[{}]" ||
+                json.find("\"templateFileName\":\"native.frx\"") == std::string::npos ||
+                json.find("\"Title\":\"打印标题\"") == std::string::npos ||
+                (calls == 0 ? printer != nullptr : !printer || std::string(printer) != "指定队列"))
+                throw std::runtime_error("原生报表打印参数错误");
+            ++calls;
+            return 0;
+        };
+        report.Print();
+        report.Print(L"指定队列");
+        if (calls != 2 || std::filesystem::exists(report.TemporaryDirectory()))
+            throw std::runtime_error("未按每次调用一个内存作业打印");
+    }
 };
 }
 int wmain(int argc, wchar_t** argv) {
@@ -18,6 +44,10 @@ int wmain(int argc, wchar_t** argv) {
     winrt::init_apartment(winrt::apartment_type::multi_threaded);
     try {
         int checks = 0;
+        {
+            artsreport::Report report(argv[1]);
+            artsreport::ProductWindowTestAccess::VerifyReportPrint(report);
+        }
         for (const wchar_t* name : {L"not-reading", L"late-eof", L"early-exit", L"broken", L"ready-only", L"duplicate-final", L"exit-mismatch", L"saved-failed", L"saved-unavailable", L"saved-canceled"}) {
             artsreport::Report report(argv[1]);
             artsreport::ProductWindowTestAccess::Configure(report, std::filesystem::path(argv[2]) / name / L"FakeHost.exe");

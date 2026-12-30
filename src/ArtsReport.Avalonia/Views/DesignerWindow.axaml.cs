@@ -1,6 +1,5 @@
 using ArtsReport.Avalonia.Hosting;
 using Avalonia.Controls;
-using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using ArtsReport.Desktop.Runtime.Designer;
@@ -17,10 +16,39 @@ internal partial class DesignerWindow:Window
     private bool _closed,_allowClose,_checking;
     internal Exception? Failure{get;private set;}
     internal Task Completion=>Task.WhenAll(_initializing,_closing,_controller?.PendingSave??Task.CompletedTask);
-    public DesignerWindow()=>AvaloniaXamlLoader.Load(this);
+    /// <summary>加载编译后的布局，在打开和关闭事件触发前绑定当前窗口的 WebView 与状态栏。</summary>
+    public DesignerWindow()
+    {
+        InitializeComponent();
+        Icon ??= WindowIconProvider.DefaultIcon;
+    }
     internal DesignerWindow(Integration.Report report,Action saved,CancellationToken token):this()
     { _report=report;_saved=saved;_windowLifetime.Dispose();_windowLifetime=CancellationTokenSource.CreateLinkedTokenSource(token);Opened+=(_,_)=>_initializing=InitializeAsync(); }
-    private void SetStatus(string value){if(!_closed)this.FindControl<TextBlock>("Status")!.Text=value;}
+    /// <summary>仅在设计窗口仍打开时更新本次会话的提示。</summary>
+    /// <param name="value">设计器反馈的操作状态。</param>
+    private void SetStatus(string value)
+    {
+        if (!_closed) Status.Text = value;
+    }
+    /// <summary>原生宿主常安装在只读目录。按当前用户和宿主隔离浏览器数据，允许应用显式指定绝对路径。</summary>
+    internal void ConfigureNativeWebView()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string? folder = Environment.GetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER");
+        if (string.IsNullOrWhiteSpace(folder) || !Path.IsPathFullyQualified(folder))
+        {
+            string host = Path.GetFileName(Environment.ProcessPath) ?? "NativeHost";
+            folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "ArtsReport", "WebView2", host);
+        }
+        Directory.CreateDirectory(folder);
+        Browser.EnvironmentRequested += (_, args) =>
+        {
+            if (args is global::Avalonia.Platform.WindowsWebView2EnvironmentRequestedEventArgs windows)
+                windows.UserDataFolder = folder;
+        };
+    }
+
     private async Task InitializeAsync()
     {
         try
@@ -39,7 +67,11 @@ internal partial class DesignerWindow:Window
             Browser.NavigationCompleted+=Navigated;
             try{Browser.Source=_server.Address;await loaded.Task.WaitAsync(TimeSpan.FromSeconds(120),_token);}
             finally{Browser.NavigationCompleted-=Navigated;}
-            await _controller.OpenAsync();
+            if (!await _controller.OpenAsync(message => new SchemaOnlyConfirmation { DataContext = message }.ShowDialog<bool>(this)))
+            {
+                _allowClose = true;
+                if (!_closed) Close();
+            }
         }
         catch(OperationCanceledException)when(_token.IsCancellationRequested||_closed){ }
         catch(Exception error){Failure=error;_allowClose=true;if(!_closed)Close();}
@@ -63,7 +95,7 @@ internal partial class DesignerWindow:Window
     }
     private async Task CheckCloseAsync()
     {
-        try{if(await _controller!.CanCloseAsync(()=>new CloseConfirmation().ShowDialog<CloseChoice>(this))){_allowClose=true;Dispatcher.UIThread.Post(Close);}}
+        try{if(await _controller!.CanCloseAsync(()=>CloseConfirmation.AskAsync(this))){_allowClose=true;Dispatcher.UIThread.Post(Close);}}
         catch(OperationCanceledException)when(_token.IsCancellationRequested||_closed){ }
         catch(Exception error){SetStatus("暂未关闭："+error.Message);}
         finally{_checking=false;}

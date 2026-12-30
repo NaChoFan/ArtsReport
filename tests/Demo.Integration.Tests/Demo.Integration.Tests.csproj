@@ -5,11 +5,21 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
+    <PackageReference Include="ArtsReport.Integration" Version="0.1.0-preview.10" />
+    <PackageReference Include="ArtsReport.Data.Providers" Version="0.1.0-preview.10" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.7" />
     <PackageReference Include="xunit" Version="2.5.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />
     <ProjectReference Include="../../demo/Web/Demo.Web.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>
-  <ItemGroup><ProjectReference Include="../../demo/WebSupport/Demo.WebSupport.csproj" /></ItemGroup>
- <ItemGroup><Content Include="../../demo/templates/*" Link="templates/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <!-- 直接使用示例的数据和模板，不引入桌面框架。 -->
+  <ItemGroup>
+    <Compile Include="../../demo/WinForms/Data/SalesData.cs" Link="Desktop/SalesData.cs" />
+    <None Include="../../demo/WinForms/hello.artsreport.json" Link="desktop.artsreport.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../demo/WinForms/blank.artsreport.json" Link="blank.artsreport.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../demo/SqlParameters/Data/*.cs" Link="SqlParameters/Data/%(Filename)%(Extension)" />
+    <None Include="../../demo/SqlParameters/sales.db" Link="sales.db" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../demo/SqlParameters/orders.artsreport.json" Link="orders.artsreport.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

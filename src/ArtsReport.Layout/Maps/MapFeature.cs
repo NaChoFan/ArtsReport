@@ -7,4 +7,6 @@ namespace ArtsReport.Layout.Maps;
 /// <param name="Label">只用作静态文本的名称。</param>
 /// <param name="Value">可空的分析结果，无值区域以灰色显示。</param>
 /// <param name="Points">按绘制次序排列的二维投影点。</param>
-internal sealed record MapFeature(ShapeKind Kind, string Label, double? Value, List<(double X, double Y)> Points);
+/// <param name="SourceIndex">原始地物序号，同一多部件区域的岛屿共用索引。</param>
+/// <param name="SpatialKey">当前地物的原始空间键，仅供当前布局的明细跳转。</param>
+internal sealed record MapFeature(ShapeKind Kind, string Label, double? Value, List<(double X, double Y)> Points, int SourceIndex, string SpatialKey);

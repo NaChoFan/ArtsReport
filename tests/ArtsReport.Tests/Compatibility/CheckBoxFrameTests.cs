@@ -10,6 +10,27 @@ namespace ArtsReport.Tests.Compatibility;
 /// <summary>按相同物理位置核对独立复选框，约束 PNG 与 PDF 不重复绘制边框并正确区分空白和勾选。</summary>
 public sealed class CheckBoxFrameTests
 {
+    /// <summary>独立符号在原生路径中也应保留命名颜色，并随组件短边放大。</summary>
+    /// <param name="pdf">使用 PDF 组件绘制入口或 PNG 导出器。</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NamedInkCoversCenterAndBothArms(bool pdf)
+    {
+        LayoutComponent component = new()
+        {
+            ComponentKind = nameof(CheckBoxObject),
+            Bounds = new(2.032, 2.032, 5.08, 5.08),
+            Content = new CheckBoxLayoutContent
+            {
+                IsChecked = true, CheckedSymbol = CheckBoxCheckedSymbol.Plus, CheckColor = "DarkOrange",
+            },
+        };
+        using var bitmap = await PaintAsync(component, pdf);
+        foreach (var (x, y) in new[] { (54, 54), (38, 54), (70, 54), (54, 38), (54, 70) })
+            Assert.Equal(SKColors.DarkOrange, bitmap.GetPixel(x, y));
+    }
+
     /// <summary>在三百 DPI 下分别统计标记中心、边线和二者之间的像素，避免错误内框被勾选像素掩盖。</summary>
     /// <param name="pdf">真时使用 PDF 的实际组件绘制入口，否则解码位图导出结果。</param>
     /// <param name="border">模板是否指定四条边。</param>

@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Compile Include="../../src/ArtsReport.Avalonia/Preview/PrinterSelection.cs" Link="Printing/PrinterSelection.cs" />
   </ItemGroup>
 
   <ItemGroup>

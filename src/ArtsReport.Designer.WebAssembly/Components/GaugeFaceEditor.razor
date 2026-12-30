@@ -1,0 +1,74 @@
+@inject DesignerState State
+
+@if (Gauge.Kind != GaugeKind.Progress)
+{
+    <label><input type="checkbox" checked="@Gauge.DetailedScale" @onchange="e => Edit(g => g.DetailedScale = e.Value is true)" /> 使用带标值刻度的表盘</label>
+}
+@if (Gauge.DetailedScale || Gauge.Kind == GaugeKind.Progress)
+{
+    <label>旋转角度（°）<input type="number" step="any" value="@Number(Gauge.Rotation)" @onchange="e => Set(e, v => Gauge.Rotation = v, -3600, 3600)" /></label>
+    @if (Gauge.Kind == GaugeKind.Radial)
+    {
+        <label>表盘扫角（°）<input type="number" min="1" max="360" value="@Number(Gauge.SweepAngle)" @onchange="e => Set(e, v => Gauge.SweepAngle = v, 1, 360)" /></label>
+        <small class="property-hint">半圆为 180°，开放式圆盘为 270°。旋转角度可调整开口方向。</small>
+    }
+    @if (Gauge.Kind == GaugeKind.Progress)
+    {
+        <label><input type="checkbox" checked="@Gauge.SmallPointer" @onchange="e => Edit(g => g.SmallPointer = e.Value is true)" /> 使用定宽滑块</label>
+    }
+    else
+    {
+        <label>主刻度区间数<input type="number" min="0" max="100" value="@Gauge.MajorDivisions" @onchange="e => Count(e, v => Gauge.MajorDivisions = v, 100)" /></label>
+        <label>每区间分段数<input type="number" min="0" max="20" value="@Gauge.MinorDivisions" @onchange="e => Count(e, v => Gauge.MinorDivisions = v, 20)" /></label>
+        <label>主刻度颜色<input type="color" value="@Gauge.MajorTickColor" @onchange="e => Edit(g => g.MajorTickColor = e.Value!.ToString()!)" /></label>
+        <label>次刻度颜色<input type="color" value="@Gauge.MinorTickColor" @onchange="e => Edit(g => g.MinorTickColor = e.Value!.ToString()!)" /></label>
+        <label>主刻度线宽（px）<input type="number" min="0" step="any" value="@Number(Gauge.MajorTickWidth)" @onchange="e => Set(e, v => Gauge.MajorTickWidth = v)" /></label>
+        <label>次刻度线宽（px）<input type="number" min="0" step="any" value="@Number(Gauge.MinorTickWidth)" @onchange="e => Set(e, v => Gauge.MinorTickWidth = v)" /></label>
+        <label>主刻度长度（mm）<input type="number" min="0" step="any" value="@Number(Gauge.MajorTickLength)" @onchange="e => Set(e, v => Gauge.MajorTickLength = v)" /></label>
+        <label>次刻度长度（mm）<input type="number" min="0" step="any" value="@Number(Gauge.MinorTickLength)" @onchange="e => Set(e, v => Gauge.MinorTickLength = v)" /></label>
+        <label>刻度字体<input value="@Gauge.FontFamily" placeholder="Segoe UI" @onchange="e => Edit(g => g.FontFamily = e.Value?.ToString())" /></label>
+        <label>刻度字号（pt）<input type="number" min="1" step="any" value="@Number(Gauge.FontSize ?? 9)" @onchange="e => Set(e, v => Gauge.FontSize = v, 1)" /></label>
+    }
+    @if (Gauge.Kind is GaugeKind.Linear or GaugeKind.Radial || (Gauge.Kind == GaugeKind.Progress && Gauge.SmallPointer))
+    {
+        <label>指针宽度（mm）<input type="number" min="0" step="any" value="@Number(Gauge.PointerWidth)" @onchange="e => Set(e, v => Gauge.PointerWidth = v)" /></label>
+    }
+    <label>指针高度（mm）<input type="number" min="0" step="any" value="@Number(Gauge.PointerHeight)" @onchange="e => Set(e, v => Gauge.PointerHeight = v)" /></label>
+    <label><input type="checkbox" checked="@(Gauge.PointerBorderColor is not null)" @onchange="ToggleOutline" /> 指针描边</label>
+    @if (Gauge.PointerBorderColor is not null)
+    {
+        <label>描边颜色<input type="color" value="@Gauge.PointerBorderColor" @onchange="e => Edit(g => g.PointerBorderColor = e.Value?.ToString())" /></label>
+    }
+    @if (Gauge.Kind != GaugeKind.Simple)
+    {
+        <label>标签文字<input value="@Gauge.LabelText" @onchange="e => Edit(g => g.LabelText = e.Value?.ToString())" /></label>
+        <label>标签字体<input value="@Gauge.LabelFontFamily" placeholder="继承刻度字体" @onchange="e => Edit(g => g.LabelFontFamily = string.IsNullOrWhiteSpace(e.Value?.ToString()) ? null : e.Value.ToString())" /></label>
+        <label>标签字号（pt）<input type="number" min="1" step="any" value="@Number(Gauge.LabelFontSize)" @onchange="e => Set(e, v => Gauge.LabelFontSize = v, 1)" /></label>
+    }
+    <small class="property-hint">区间数、刻度长度和指针尺寸为 0 时自动计算。进度条百分比根据实际读数更新。</small>
+}
+
+@code {
+    /// <summary>获取或设置当前属性面板中的仪表。</summary>
+    [Parameter, EditorRequired] public GaugeObject Gauge { get; set; } = default!;
+
+    private static string Number(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
+
+    private void Edit(Action<GaugeObject> change) => State.EditGauge(Gauge, change);
+
+    private void ToggleOutline(ChangeEventArgs args) =>
+        Edit(g => g.PointerBorderColor = args.Value is true ? g.AccentColor : null);
+
+    private void Set(ChangeEventArgs e, Action<double> update, double min = 0, double max = 1000)
+    {
+        if (double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+            && double.IsFinite(value) && value >= min && value <= max)
+            Edit(_ => update(value));
+    }
+
+    private void Count(ChangeEventArgs e, Action<int> update, int max)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var value) && value >= 0 && value <= max)
+            Edit(_ => update(value));
+    }
+}

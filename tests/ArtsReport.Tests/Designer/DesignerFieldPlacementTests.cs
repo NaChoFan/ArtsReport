@@ -6,6 +6,44 @@ namespace ArtsReport.Tests.Designer;
 /// <summary>字段拖放应直接生成可通过名称和内容区边界校验的文本框。</summary>
 public sealed class DesignerFieldPlacementTests
 {
+    /// <summary>连续单击先横排再换行，空间已满时不添加也不新增空撤销节点。</summary>
+    [Fact]
+    public async Task ClicksFlowWithinThePrintableAreaAndStopWhenFull()
+    {
+        var (state, band, source, field) = Create();
+        band.Components.Clear();
+        band.Height = 18;
+        var settings = state.Report.Pages[0].Settings;
+        settings.Width = settings.LeftMargin + settings.RightMargin + 92;
+        for (int i = 0; i < 4; i++) state.AddDataFieldText(source, field);
+        Assert.Equal(4, band.Components.Count);
+        var first = band.Components[0];
+        Assert.True(band.Components[1].Left >= first.Left + first.Width);
+        Assert.True(band.Components[2].Top >= first.Top + first.Height);
+        state.AddDataFieldText(source, field);
+        Assert.Equal(4, band.Components.Count);
+        Assert.Contains("空间", state.ErrorMessage);
+        await state.UndoAsync();
+        Assert.Equal(3, state.Report.Pages[0].Bands.Single(b => b.Kind == ReportBandKind.Data).Components.Count);
+    }
+
+    /// <summary>容器使用局部范围，拖放仍精确放在用户给出的坐标。</summary>
+    [Fact]
+    public void ClicksRespectContainerAndDoNotOverrideManualDrop()
+    {
+        var (state, band, source, field) = Create();
+        var box = new ContainerObject { Name = "Card", Width = 40, Height = 18 };
+        band.Components.Add(box);
+        state.SelectComponent(box);
+        state.AddDataFieldText(source, field);
+        state.AddDataFieldText(source, field);
+        Assert.Equal(2, box.Components.Count);
+        Assert.True(box.Components[1].Top >= box.Components[0].Top + box.Components[0].Height);
+        state.BeginDataFieldDrag(source, field);
+        state.DropDataField(band, box, 5, 5);
+        Assert.Equal((5d, 5d), (box.Components[2].Left, box.Components[2].Top));
+    }
+
     /// <summary>删除前一个文本框后，保留的文本框及其他报表带不应再与新增字段同名。</summary>
     [Fact]
     public void NewFieldsAvoidNamesRemainingAfterDeletionAndInOtherBands()

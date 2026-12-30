@@ -40,7 +40,7 @@ public enum WatermarkImageSize
 }
 
 /// <summary>
-/// 表示报表页面的文字或图片水印配置，对标 FastReport Watermark。
+/// 表示报表页面的文字或图片水印配置。
 /// </summary>
 public sealed class ReportWatermark
 {

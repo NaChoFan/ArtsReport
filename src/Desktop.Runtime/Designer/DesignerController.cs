@@ -28,21 +28,26 @@ internal sealed class DesignerController : IDisposable
         _pageNumbers=pageNumbers;
         _lifetime=CancellationTokenSource.CreateLinkedTokenSource(token);
     }
-    internal async Task OpenAsync()
+    /// <summary>打开本次模板并启用保存，确认只编辑字段时省略整份自动快照。</summary>
+    /// <param name="confirmSchemaOnly">宿主的容量确认入口。无交互调用保持超限错误。</param>
+    /// <returns>文档已就绪时返回真。用户取消时返回假，不向浏览器传递任何模板或样本。</returns>
+    internal async Task<bool> OpenAsync(Func<string, Task<bool>>? confirmSchemaOnly = null)
     {
-        var input=await _report.GetDesignerInputAsync(Token);
+        var input = await _report.GetInteractiveDesignerInputAsync(confirmSchemaOnly, Token);
+        if (input is null) return false;
         // 一个调用同时配对模板/数据；缺少新版桥接时明确失败，不静默回退模板取数。
         string open=input.PreviewDataContent is null
-            ? $"open({JsonSerializer.Serialize(input.TemplateContent)}, 'report.artsreport.json')"
-            : $"openWithPreviewData({JsonSerializer.Serialize(input.TemplateContent)}, 'report.artsreport.json', {JsonSerializer.Serialize(input.PreviewDataContent)})";
+            ? $"open({DesignerBridgeProtocol.EncodeString(input.TemplateContent)}, 'report.artsreport.json')"
+            : $"openWithPreviewData({DesignerBridgeProtocol.EncodeString(input.TemplateContent)}, 'report.artsreport.json', {DesignerBridgeProtocol.EncodeString(input.PreviewDataContent)})";
         // 仅旧版 WPF 窗口显式传入页码文字。JSON 序列化对语言资源转义，普通宿主继续使用原有的打开请求。
         string preview = _pageNumbers is null ? "" :
-            $"await window.artsReportHost.configureLegacyPreview({JsonSerializer.Serialize(_pageNumbers.Page)}, {JsonSerializer.Serialize(_pageNumbers.PageOf)}); ";
+            $"await window.artsReportHost.configureLegacyPreview({DesignerBridgeProtocol.EncodeString(_pageNumbers.Page)}, {DesignerBridgeProtocol.EncodeString(_pageNumbers.PageOf)}); ";
         var opened=await CallAsync($"await window.artsReportHost.ready; {preview}return await window.artsReportHost.{open};");
         if(opened.ValueKind!=JsonValueKind.True) throw new InvalidOperationException("设计器未接受当前模板。");
         await CallAsync($"await window.artsReportHost.enableSaving('{_session}', {_post}); return true;");
         Token.ThrowIfCancellationRequested(); _ready=true;
         _status(_report.FileName is { } path ? "保存将写入模板文件：" + path : "新模板保存到程序目录 ReportTemp。");
+        return true;
     }
     /// <summary>一次解析后分发保存请求和脚本回执，忽略未知来源和已结束的请求。</summary>
     /// <param name="source">当前窗口报告的消息来源。</param>
@@ -103,7 +108,7 @@ internal sealed class DesignerController : IDisposable
         try
         {
             if (!_lifetime.IsCancellationRequested)
-                await _execute($"window.artsReportHost.finishDatabase('{_session}','{request.Id}',{JsonSerializer.Serialize(responseJson)},{JsonSerializer.Serialize(error)});");
+                await _execute($"window.artsReportHost.finishDatabase('{_session}','{request.Id}',{DesignerBridgeProtocol.EncodeString(responseJson)},{DesignerBridgeProtocol.EncodeString(error)});");
         }
         catch (Exception failure)
         {
@@ -135,7 +140,7 @@ internal sealed class DesignerController : IDisposable
         }
         catch(OperationCanceledException) when(_lifetime.IsCancellationRequested) { }
         catch(Exception failure) { error=failure.Message; _status("保存失败，编辑内容保留，可重试："+error); }
-        try { if(!_lifetime.IsCancellationRequested) await _execute($"window.artsReportHost.finishSave('{_session}','{request.Id}',{JsonSerializer.Serialize(status)},{JsonSerializer.Serialize(error)},{JsonSerializer.Serialize(filePath)});"); }
+        try { if(!_lifetime.IsCancellationRequested) await _execute($"window.artsReportHost.finishSave('{_session}','{request.Id}',{DesignerBridgeProtocol.EncodeString(status)},{DesignerBridgeProtocol.EncodeString(error)},{DesignerBridgeProtocol.EncodeString(filePath)});"); }
         catch(Exception failure) { if(!_lifetime.IsCancellationRequested) _status("保存回执未送达，请核对报表后重试："+failure.Message); }
         finally { _saving=false; }
     }

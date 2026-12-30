@@ -11,4 +11,10 @@ public sealed class MatrixCellExecutionContext
     public int ColumnIndex { get; init; }
     /// <summary>获取或初始化未格式化的实际聚合值，无记录结果为空。</summary>
     public double? AggregateValue { get; init; }
+
+    /// <summary>获取当前行分组原值，按外层到内层排列。小计只包含所属父级，总计为空。</summary>
+    public IReadOnlyList<object?> RowValues { get; init; } = [];
+
+    /// <summary>获取当前列分组原值，按外层到内层排列。小计只包含所属父级，总计为空。</summary>
+    public IReadOnlyList<object?> ColumnValues { get; init; } = [];
 }

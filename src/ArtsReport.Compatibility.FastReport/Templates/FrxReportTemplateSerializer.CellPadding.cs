@@ -23,9 +23,12 @@ public sealed partial class FrxReportTemplateSerializer
     private static void WritePadding(XElement element, ReportPadding? padding)
     {
         if (padding is null) element.SetAttributeValue("ArtsReport.LegacyPadding", true);
-        else element.SetAttributeValue("Padding", string.Join(", ",
-            new[] { padding.Left, padding.Top, padding.Right, padding.Bottom }.Select(value => ToFastReportUnits(value).ToString("R", CultureInfo.InvariantCulture))));
+        else element.SetAttributeValue("Padding", FormatNativePadding(padding));
     }
+
+    /// <summary>文本、表格和按角色独立设置的矩阵标题统一使用左上右下的原生单位。</summary>
+    private static string FormatNativePadding(ReportPadding padding) => string.Join(", ",
+        new[] { padding.Left, padding.Top, padding.Right, padding.Bottom }.Select(value => ToFastReportUnits(value).ToString("R", CultureInfo.InvariantCulture)));
 
     /// <summary>显式单格Padding按原生左上右下四值换算；不套图片历史容错，非法输入不能变成零留白。</summary>
     private static ReportPadding? ParseCellPadding(XElement cell, bool restoreNativeCellPadding)

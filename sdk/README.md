@@ -1,6 +1,20 @@
 # ArtsReport 原生 SDK
 
-[公共 C 头文件](c/include/artsreport_native.h) 定义了打印机枚举、PDF 打印、HTML 预览、PDF 导出和错误查询接口。各语言封装和示例都使用这组接口。
+## 双运行时 ArtsReport.Runtime
+
+[公共头文件](c/include/artsreport_runtime.h) 定义 14 个 `ar_*` 入口。用 [销售清单 Demo](../demo/Native/README.md) 体验预览、设计、导出、打印和可选脚本。每份报表独占一个句柄，UTF-8 参数按字节传递，调用方负责释放句柄。详见[运行时与授权](../docs/native-runtime.md)。
+
+| 语言 | 接入文件 |
+| --- | --- |
+| C、C++、Rust | [C 头文件](c/include/artsreport_runtime.h) · [Runtime.hpp](cpp/Runtime.hpp) · [Runtime.rs](rust/Runtime.rs) |
+| C# | [NativeReport](csharp/Interop/NativeReport.cs)，由 ArtsReport.NativeSdk 单独提供 |
+| Python、Node.js | [ctypes](python/artsreport_native/runtime.py) · [Koffi](node/runtime.js) |
+| Java、Go | [JDK 21 FFM](java/README.md) · [Go syscall](go/README.md) |
+| Delphi、易语言 | [Delphi Win64](delphi/ArtsReport.pas) · [易语言 x86 JIT](../demo/Native/Eyuyan/README.md) |
+
+## 兼容接口 ArtsReportPrint
+
+[公共 C 头文件](c/include/artsreport_native.h) 定义了打印机枚举、PDF 打印、HTML 预览、PDF 导出和错误查询接口。下表保留原有的 fa_* 调用方式。
 
 | 语言 | 入口 |
 | --- | --- |

@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
@@ -9,6 +9,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="ArtsReport.Integration" />
+    <InternalsVisibleTo Include="ArtsReport.Layout" />
+    <InternalsVisibleTo Include="ArtsReport.Scripting" />
   </ItemGroup>
 
 </Project>

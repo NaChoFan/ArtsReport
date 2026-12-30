@@ -16,6 +16,46 @@ namespace ArtsReport.Tests.Matrices;
 /// <summary>验证交叉表显示格式与Excel原始数值分离，百分比、货币和四舍五入不改变结构化汇总。</summary>
 public sealed class MatrixValueFormatTests
 {
+    /// <summary>同一个金额格内先按十进制求和，再按货币规则显示到分。显示舍入不得污染结构化原值。</summary>
+    /// <param name="expression">直接字段或含十进制转换的乘积。</param>
+    /// <returns>验证原生金额格的文字与数值元数据。</returns>
+    [Theory]
+    [InlineData("[Rows.Price]")]
+    [InlineData("[Rows.Price] * [Rows.Units] * (decimal)(1 - [Rows.Discount])")]
+    public async Task DecimalCurrencySumDoesNotLoseHalfACent(string expression)
+    {
+        string xml = $$"""
+            <Report><ReportPage Name="P"><ReportTitleBand Name="B" Height="80">
+              <MatrixObject Name="Amounts" Width="240" Height="60" DataSource="Rows" AutoSize="false">
+                <MatrixRows><Header Expression="[Rows.Region]" Totals="false"/></MatrixRows>
+                <MatrixColumns><Header Expression="[Rows.Month]" Totals="false"/></MatrixColumns>
+                <MatrixCells><Cell Expression="{{expression}}"/></MatrixCells>
+                <TableColumn Width="120"/><TableColumn Width="120"/>
+                <TableRow Height="30"><TableCell Text="Sales"/><TableCell Text="[Month]" AllowExpressions="false"/></TableRow>
+                <TableRow Height="30"><TableCell Text="[Region]" AllowExpressions="false"/>
+                  <TableCell Text="Amount" AllowExpressions="false" Format="Currency" Format.UseLocale="true" Format.DecimalDigits="2"/>
+                </TableRow>
+              </MatrixObject>
+            </ReportTitleBand></ReportPage></Report>
+            """;
+        using var input = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(xml));
+        var report = await new FrxReportTemplateSerializer().ReadAsync(input, new() { RejectUnsupportedContent = true });
+        ReportExecutionContext context = new();
+        context.SetTable(new("Rows", new[] { 1.005m, 1m }.Select(price => new ReportDataRow(new Dictionary<string, object?>
+        {
+            ["Region"] = "West", ["Month"] = "June", ["Price"] = price, ["Units"] = 1, ["Discount"] = 0m,
+        }))));
+        BasicReportExpressionEvaluator evaluator = new();
+        var layout = await new ReportLayoutEngine().LayoutAsync(report, new()
+        {
+            ExecutionContext = context,
+            EvaluateExpression = (code, runtime) => evaluator.Evaluate(code, new() { ExecutionContext = runtime }),
+        });
+        var amount = Table(layout).Rows[1].Cells[1];
+        Assert.Equal(2.005m.ToString("C2", CultureInfo.CurrentCulture), amount.Text);
+        Assert.Equal(2.005, amount.MatrixAggregateValue!.Value, 12);
+    }
+
     /// <summary>三种模板往返后，百分比显示及Excel原始值和格式继续贯通，不把12.5%当成12.5。</summary>
     [Theory]
     [InlineData(TemplateFormat.Json)] [InlineData(TemplateFormat.Xml)] [InlineData(TemplateFormat.Frx)]

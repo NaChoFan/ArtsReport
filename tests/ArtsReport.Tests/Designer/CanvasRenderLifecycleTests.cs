@@ -15,6 +15,47 @@ namespace ArtsReport.Tests.Designer;
 /// <summary>验证 JS 回调结束后真实 Razor 渲染树的临时提示清理。</summary>
 public sealed class CanvasRenderLifecycleTests
 {
+    /// <summary>工具箱在窗口捕获阶段提交字段，画布不会收到松手事件，必须在本次通知中移除候选框。</summary>
+    /// <param name="disableField">悬停后禁用字段时，拒绝放置也应结束拖动。</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FieldDropClearsPreviewWithoutAnotherPointerEvent(bool disableField)
+    {
+        DesignerState state = new();
+        ReportBand band = state.SelectedBand!;
+        ReportDataSource source = new() { Name = "Items" };
+        ReportDataField field = new() { Name = "Quantity", DataType = "Int32" };
+        source.Fields.Add(field);
+        state.Report.DataSources.Add(source);
+        int count = band.Components.Count;
+        using ServiceProvider services = new ServiceCollection().AddLogging()
+            .AddSingleton(state).AddSingleton<IJSRuntime, NoOpJavaScript>().BuildServiceProvider();
+        await using HtmlRenderer renderer = new(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            CapturedReportCanvas? canvas = null;
+            var root = await renderer.RenderComponentAsync<CapturedReportCanvas>(ParameterView.FromDictionary(
+                new Dictionary<string, object?> { [nameof(CapturedReportCanvas.Capture)] = (Action<CapturedReportCanvas>)(value => canvas = value) }));
+            state.BeginDataFieldDrag(source, field);
+            typeof(ReportCanvas).GetMethod("PreviewPaletteDrop", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(canvas, [band, new MouseEventArgs { OffsetX = 40, OffsetY = 20 }]);
+            state.NotifyChanged();
+            Assert.Contains("palette-drop-preview", root.ToHtmlString());
+
+            field.Enabled = !disableField;
+            state.DropPaletteItem(band, 10, 5);
+
+            Assert.False(state.HasPendingPaletteItem);
+            string html = root.ToHtmlString();
+            Assert.DoesNotContain("palette-drop-preview", html);
+            Assert.DoesNotContain("inserting-component", html);
+            Assert.Equal(count + (disableField ? 0 : 1), band.Components.Count);
+            if (disableField) Assert.NotNull(state.ErrorMessage);
+            else Assert.Equal("[Items.Quantity]", Assert.IsType<TextObject>(state.SelectedComponent).Expression);
+        });
+    }
+
     /// <summary>方向键跨批次选择时同步刷新新旧选区。同分对象取图层靠前者，后续全局通知仍刷新其他批次。</summary>
     [Fact]
     public async Task NavigationRefreshesBothSelectedBatchesAndPreservesLayerOrder()

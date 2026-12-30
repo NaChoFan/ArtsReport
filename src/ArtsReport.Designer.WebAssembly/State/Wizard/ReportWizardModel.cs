@@ -4,10 +4,10 @@ using ArtsReport.Core;
 namespace ArtsReport.Designer.WebAssembly.State.Wizard;
 
 /// <summary>报表向导的临时选择。只读取现有字段架构或内嵌 JSON，取消前不写模板、不访问数据库或文件。</summary>
-internal sealed class ReportWizardModel
+internal sealed partial class ReportWizardModel
 {
     /// <summary>向导开启时实际启用的数据源。切换文档后必须重新创建。</summary>
-    internal IReadOnlyList<ReportDataSource> Sources { get; }
+    internal IReadOnlyList<ReportDataSource> Sources { get; private set; }
 
     /// <summary>当前数据带引用，未选中时不允许提交。</summary>
     internal ReportDataSource? Source { get; private set; }
@@ -40,6 +40,7 @@ internal sealed class ReportWizardModel
     /// <param name="report">设计器当前模板，保留源对象标识以检查过期操作。</param>
     internal ReportWizardModel(ReportDocument report)
     {
+        _owner = report;
         Sources = report.DataSources.Where(s => s.Enabled).ToArray();
         if (Sources.Count != 0) Choose(Sources[0]);
     }
@@ -50,6 +51,7 @@ internal sealed class ReportWizardModel
     {
         if (!Sources.Contains(source)) throw new ArgumentException("数据源不属于当前向导。", nameof(source));
         Source = source;
+        DetailRelation = null;
         Selected.Clear();
         Available.Clear();
         GroupBy = Sum = "";
@@ -125,17 +127,20 @@ internal sealed class ReportWizardModel
     /// <returns>需要修正的第一处问题，空字符串表示可生成。</returns>
     internal string Validate(ReportDocument report)
     {
-        if (Source is null || !Source.Enabled || !report.DataSources.Contains(Source)) return "请先在数据面板配置并启用数据源。";
+        if (!ReferenceEquals(report, _owner)) return "文档已切换，请重新打开向导。";
+        if (Source is null || !Source.Enabled) return "请先选择数据源或提供样本。";
+        if (Sample is null && !report.DataSources.Contains(Source)) return "原数据源已移除，请重新打开向导。";
+        if (Sample is not null && !CanImport(Source.Name)) return "模板已有同名或启用的数据源，请重新打开向导。";
         if (!ReportFieldReference.CanQualifySource(Source.Name)) return "数据源名称与表达式语法冲突，请先修改内部名称。";
         if (string.IsNullOrWhiteSpace(Title)) return "请填写报表标题。";
         if (Selected.Count == 0 || Selected.Count > (Cards ? 14 : Landscape ? 12 : 8))
             return "请至少选择 1 个字段。纵表最多 8 列、横表 12 列，卡片最多 14 项。";
         // 再取一次当前源的列，避免宿主在向导开启期间禁用或改名字段后仍然提交旧表达式。
-        var snapshot = new ReportWizardModel(report);
+        var snapshot = new ReportWizardModel(Sample is null ? report : new ReportDocument { DataSources = [Source] });
         if (snapshot.Source != Source) snapshot.Choose(Source);
         if (Selected.Any(f => !Available.Contains(f) || !snapshot.Available.Contains(f)) || Selected.Distinct().Count() != Selected.Count ||
             GroupBy.Length > 0 && !Selected.Contains(GroupBy) || Sum.Length > 0 && !Selected.Contains(Sum))
             return "字段选择已变化，请重新选择。";
-        return "";
+        return ValidateDetail(report);
     }
 }

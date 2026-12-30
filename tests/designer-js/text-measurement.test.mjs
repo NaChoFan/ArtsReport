@@ -8,10 +8,18 @@ function create(measure = () => ({ width: 96, fontBoundingBoxAscent: 18, fontBou
     const canvas = { measureText(text) { calls.push(text); return measure(text); }, set font(value) { fonts.push(value); } };
     let count = 0;
     const document = { fonts: { status: "loaded" }, createElement(tag) { assert.equal(tag, "canvas"); count++; return { getContext(kind) { assert.equal(kind, "2d"); return canvas; } }; } };
+    document.documentElement = { lang: "zh-CN" };
     const window = { devicePixelRatio: 3 };
     vm.runInNewContext(fs.readFileSync("src/ArtsReport.Designer.WebAssembly/wwwroot/text-measurement.js", "utf8"), { window, document, setTimeout, clearTimeout });
     return { api: window.artsReportText, document, canvas, calls, fonts, count: () => count };
 }
+
+test("数据带按设计器语言执行拼音排序，忽略大小写并区分重音", () => {
+    const { compare } = create().api;
+    assert.deepEqual(["Čeština", "中文", "日本語"].sort(compare), ["日本語", "中文", "Čeština"]);
+    assert.equal(compare("Alpha", "alpha"), 0);
+    assert.notEqual(compare("Čeština", "Cestina"), 0);
+});
 
 test("浏览器整串CSS像素换算毫米且粗斜体/带引号字体不受DPR影响", () => {
     const host = create();

@@ -1,0 +1,10 @@
+{
+  "name": "销售明细",
+  "pages": [{
+    "name": "Page1",
+    "settings": { "width": 190, "height": 86 },
+    "bands": [
+      { "name": "Details", "kind": "Data", "height": 16 }
+    ]
+  }]
+}

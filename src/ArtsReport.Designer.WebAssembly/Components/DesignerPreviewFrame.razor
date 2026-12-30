@@ -1,0 +1,75 @@
+@inject DesignerState State
+@inject IJSRuntime JavaScript
+@implements IAsyncDisposable
+
+<iframe @ref="_frame" title="报表预览" srcdoc="@Html"></iframe>
+
+@code {
+    /// <summary>当前已准备的预览正文。显式传递以便明细跳转、分组切换及返回时刷新同一框架。</summary>
+    [Parameter]
+    public string? Html { get; set; }
+
+    private ElementReference _frame;
+    private IJSObjectReference? _module;
+    private DotNetObjectReference<DesignerPreviewFrame>? _receiver;
+    private bool _disposed;
+
+    /// <summary>预览仅在本地框架内响应显示的交互标记。绑定一次，后续换页由框架加载事件更新。</summary>
+    /// <param name="firstRender">是否为本次预览第一次挂载。</param>
+    /// <returns>加载本地事件桥并连接当前组件实例。</returns>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        var module = await JavaScript.InvokeAsync<IJSObjectReference>("import", "./designer-preview.js");
+        if (_disposed)
+        {
+            await module.DisposeAsync();
+            return;
+        }
+        _module = module;
+        _receiver = DotNetObjectReference.Create(this);
+        await module.InvokeVoidAsync("attach", _frame, _receiver);
+    }
+
+    /// <summary>按固定操作类型分发请求。具体操作再按当前预览已登记的命令或模板声明进行校验。</summary>
+    /// <param name="kind">固定的操作类别。</param>
+    /// <param name="command">由对应预览标记给出的输入。</param>
+    /// <returns>对应的预览操作。过期框架不触发操作。</returns>
+    [JSInvokable]
+    public Task ActivateAsync(string kind, string command)
+    {
+        if (_disposed || State.IsBusy || State.PreviewHtml is null || string.IsNullOrWhiteSpace(command)) return Task.CompletedTask;
+        return kind switch
+        {
+            "toggle" => State.ToggleDetailAsync(command),
+            "table" => State.HandleTableCommandAsync(command),
+            "matrix" => State.OpenMatrixDetailAsync(command),
+            _ => Task.CompletedTask,
+        };
+    }
+
+    /// <summary>仅打印当前设计器已生成的同源预览，排除授权数据缺失时的占位页。</summary>
+    /// <returns>调用浏览器打印界面的任务。</returns>
+    internal async Task PrintAsync()
+    {
+        if (!_disposed && !State.IsBusy && !State.IsLayoutOnlyPreview && _module is { } module)
+            await module.InvokeVoidAsync("printCurrent", _frame);
+    }
+
+    /// <summary>释放本次预览的浏览器事件及 .NET 实例引用。</summary>
+    /// <returns>框架销毁时清理资源的任务。</returns>
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        try
+        {
+            if (_module is { } module)
+            {
+                await module.InvokeVoidAsync("detach", _frame);
+                await module.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException) { }
+        finally { _receiver?.Dispose(); }
+    }
+}

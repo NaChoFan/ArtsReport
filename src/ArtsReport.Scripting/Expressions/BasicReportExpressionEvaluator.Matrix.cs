@@ -10,6 +10,25 @@ public sealed partial class BasicReportExpressionEvaluator
         value = null;
         var frame = options.ExecutionContext.CurrentMatrixCell;
         if (frame is null) return false;
+        if (expression.EndsWith(']') && expression.Contains("Values[", StringComparison.OrdinalIgnoreCase))
+        {
+            var reference = Regex.Match(expression, @"\A(?<cast>\(int\)\s*)?(?<name>[a-z_]\w*)\.(?<axis>Row|Column)Values\[(?<index>[0-9]+)\]\z",
+                RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.NonBacktracking);
+            if (reference.Success)
+            {
+                if (!reference.Groups["name"].Value.Equals(frame.Name, StringComparison.OrdinalIgnoreCase))
+                    throw new ReportExpressionException("维度条件只能读取当前交叉表。");
+                var values = reference.Groups["axis"].Value.Equals("Row", StringComparison.OrdinalIgnoreCase) ? frame.RowValues : frame.ColumnValues;
+                if (!int.TryParse(reference.Groups["index"].Value, out int index) || index >= values.Count)
+                    throw new ReportExpressionException("维度条件索引超出当前交叉格的分组层数。");
+                value = values[index];
+                if (!reference.Groups["cast"].Success) return true;
+                if (!int.TryParse(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture), out int integer))
+                    throw new ReportExpressionException("当前维度值不能转换为整数。");
+                value = integer;
+                return true;
+            }
+        }
         // Value只在矩阵正文聚合帧内是聚合值别名，不能落到未知表达式的文字回退或借宿主行字段。
         if (expression.Equals("Value", StringComparison.OrdinalIgnoreCase)) { value = frame.AggregateValue; return true; }
         string prefix = frame.Name + ".";

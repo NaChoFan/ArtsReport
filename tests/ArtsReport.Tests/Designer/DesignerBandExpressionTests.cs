@@ -5,7 +5,7 @@ using ArtsReport.Layout;
 
 namespace ArtsReport.Tests.Designer;
 
-/// <summary>数据带诊断必须复用实际受限语法与排序优先级，不能伪装成C#或参数求值。</summary>
+/// <summary>数据带诊断复用实际受限语法与排序优先级，区分字段、已声明参数及未支持的脚本。</summary>
 public sealed class DesignerBandExpressionTests
 {
     private static (DesignerState State, ReportBand Band) Create()
@@ -98,7 +98,10 @@ public sealed class DesignerBandExpressionTests
         state.Report.Parameters.Add(new() { Name = "Limit", DataType = "Decimal", DefaultValue = "10" });
         state.ValidateReport();
         Assert.DoesNotContain(state.ValidationIssues, item => item.Code == "EXPRESSION_PARAMETER_NOT_FOUND");
-        Assert.Contains(state.ValidationIssues, item => item.Code == "EXPRESSION_RELATED_FIELD_UNVERIFIED" && item.Message.Contains("Parameters.Limit"));
+        Assert.DoesNotContain(state.ValidationIssues, item => item.Code == "EXPRESSION_RELATED_FIELD_UNVERIFIED" && item.Message.Contains("Parameters.Limit"));
+        state.Report.Parameters.Clear();
+        state.ValidateReport();
+        Assert.Contains(state.ValidationIssues, item => item.Code == "EXPRESSION_PARAMETER_NOT_FOUND");
     }
 
     /// <summary>引用通过后用正式受控JSON及HTML确认过滤/排序真实生效，不改模板SQL或把诊断当运行验证。</summary>
@@ -118,6 +121,30 @@ public sealed class DesignerBandExpressionTests
         Assert.Contains("KEEP_A", html); Assert.Contains("KEEP_Z", html);
         Assert.True(html.IndexOf("KEEP_Z", StringComparison.Ordinal) < html.IndexOf("KEEP_A", StringComparison.Ordinal));
         Assert.Equal("不执行", state.Report.DataSources[0].Query);
+    }
+
+    /// <summary>明细筛选优先读取显式参数，不能被有同名物理列的不同订单覆盖。</summary>
+    /// <returns>使用临时数据的预览回归。</returns>
+    [Fact]
+    public async Task DetailParameterSelectsRowsBeforeRowNumberArithmetic()
+    {
+        var (state, band) = Create();
+        state.Report.Parameters.Add(new() { Name = "Key", DataType = "String", DefaultValue = "West" });
+        band.FilterExpression = "[Rows.Name] == [Parameters.Key]";
+        band.Components.Add(new TextObject { Width = 150, Height = 9, Text = "[Rows.Amount] / [Row#] / [AbsRow#]" });
+        band.Components[0].ConditionalFormats.Add(new() { Condition = "[Row#] % 2 == 0", Background = "#E7F3F4" });
+        Assert.True(await state.ApplyPreviewDataAsync("""
+            {"version":1,"dataSources":{"Rows":[
+              {"Name":"West","Amount":711,"Parameters.Key":"West"},
+              {"Name":"East","Amount":712,"Parameters.Key":"West"},
+              {"Name":"East","Amount":713,"Parameters.Key":"West"}]},"parameters":{"Key":"East"}}
+            """));
+        var html = await state.PreviewHtmlAsync();
+        Assert.Null(state.ErrorMessage);
+        Assert.DoesNotContain("711 /", html);
+        Assert.Contains("712 / 1 / 1", html);
+        Assert.Contains("713 / 2 / 2", html);
+        Assert.Contains("#E7F3F4", html);
     }
 
     /// <summary>删除原带后同ID新对象不能复用旧目标，也不能因没有组件而遗漏带表达式。</summary>

@@ -16,4 +16,7 @@ public sealed class MatrixDimensionDefinition
 
     /// <summary>获取或设置同父分组按主指标聚合结果排序，默认按原始维度值排序。方向为 None 时仍保留首次出现顺序。</summary>
     public bool SortByTotal { get; set; }
+
+    /// <summary>获取或设置正整数维度值的一起始显示名称列表。仅替换分组标题，不改变键值、排序和汇总。</summary>
+    public List<string> DisplayLabels { get; set; } = [];
 }

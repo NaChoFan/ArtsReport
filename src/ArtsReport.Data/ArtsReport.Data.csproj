@@ -1,7 +1,9 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\ArtsReport.Core\ArtsReport.Core.csproj" />
+    <InternalsVisibleTo Include="ArtsReport.Designer.WebAssembly" />
+    <InternalsVisibleTo Include="ArtsReport.Integration" />
     <InternalsVisibleTo Include="ArtsReport.Tests" />
   </ItemGroup>
 

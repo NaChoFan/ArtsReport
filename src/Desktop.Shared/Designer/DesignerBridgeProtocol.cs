@@ -10,6 +10,12 @@ internal static class DesignerBridgeProtocol
     /// <summary>单条消息允许的最大字符数，解析前即限制内存占用。</summary>
     internal const int MaximumMessageCharacters = 16 * 1024 * 1024;
 
+    /// <summary>将宿主字符串编码为脚本调用中的 JSON 参数，避免 Native AOT 运行时查找反射元数据。</summary>
+    /// <param name="value">模板、预览样本或回执中的文本。空引用与空字符串分别传递。</param>
+    /// <returns>包含双引号和必要转义的 JSON 字符串，或不带引号的 null。</returns>
+    internal static string EncodeString(string? value) =>
+        value is null ? "null" : $"\"{JsonEncodedText.Encode(value)}\"";
+
     /// <summary>核对来源与当前窗口的协议、主机和端口，排除带用户信息的地址。</summary>
     internal static bool IsTrustedSource(string source, string trustedOrigin = "https://artsreport.example")
     {
@@ -102,7 +108,7 @@ internal static class DesignerBridgeProtocol
             !root.TryGetProperty("payload", out var payload) || payload.ValueKind != JsonValueKind.String)
             throw new InvalidOperationException("数据库代理消息字段不完整或格式不正确。");
         string actionName = action.GetString()!;
-        if (actionName is not ("test" or "tables" or "columns" or "preview"))
+        if (actionName is not ("providers" or "test" or "tables" or "columns" or "preview"))
             throw new InvalidOperationException("数据库代理消息包含不支持的动作。");
         return new(id.GetString()!, actionName, payload.GetString()!);
     }

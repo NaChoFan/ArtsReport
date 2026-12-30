@@ -1,5 +1,6 @@
 using ArtsReport.Core;
 using ArtsReport.Layout;
+using ArtsReport.Printing.Platform;
 using ArtsReport.Compatibility.FastReport;
 using ArtsReport.Integration.Preparation;
 using ArtsReport.Integration.ScriptHosting;
@@ -200,12 +201,19 @@ public partial class Report
         return await PrintLayoutAsync(layout, info, options, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>整单和断打共用打印用途、作业名称与宿主打印策略。</summary>
-    private async Task<PrintResult> PrintLayoutAsync(ReportLayoutDocument layout, FpxReportInfo info, PrintOptions? options, CancellationToken cancellationToken)
+    /// <summary>按单次选机、准备时的报表设置、系统默认的顺序选择。只在需要时复制，绝不修改调用方设置。</summary>
+    /// <param name="options">当前作业明确传入的设置，允许为空。</param>
+    /// <param name="info">与本次页面同时冻结的报表信息。</param>
+    /// <returns>可交给平台队列或 WPF 对话框的选项。目标为空时由系统解析默认队列。</returns>
+    internal static PrintOptions ResolvePrintOptions(PrintOptions? options, FpxReportInfo? info)
     {
-        RenderContext context = CreateRenderContext(layout, RenderFormat.Pdf, info);
-        context.Purpose = Layout.Output.RenderPurpose.Print;
-        RenderResult pdf = await RenderLayoutAsync(context, cancellationToken).ConfigureAwait(false);
-        return await SubmitPdfAsync(pdf.Content, info.Name, options, cancellationToken).ConfigureAwait(false);
+        options ??= new();
+        if (!string.IsNullOrWhiteSpace(options.PrinterName) || string.IsNullOrWhiteSpace(info?.DefaultPrinterName))
+            return options;
+        return LayoutPrintDispatcher.CopyPrintOptions(options, info.DefaultPrinterName, options.Copies);
     }
+
+    /// <summary>在拆分联次前固定当前批次的队列，整单和断打使用同一份准备信息。</summary>
+    private Task<PrintResult> PrintLayoutAsync(ReportLayoutDocument layout, FpxReportInfo info, PrintOptions? options, CancellationToken cancellationToken)
+        => LayoutPrintDispatcher.PrintAsync(_printing, layout, info.Name, ResolvePrintOptions(options, info), cancellationToken);
 }

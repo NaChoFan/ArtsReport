@@ -23,6 +23,18 @@ public enum QrErrorCorrectionLevel
 /// </summary>
 public sealed class BarcodeObject : ReportComponent
 {
+    /// <summary>条码连同说明的顺时针旋转角度，单位为度。</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int Angle { get; set; }
+
+    /// <summary>按所选商品码的有效位数取数字正文并重算末位校验码。默认关闭，普通模板仍严格验证输入号码。</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RecalculateCheckDigit { get; set; }
+
+    /// <summary>允许旧宿主的扩展单轨码超过十六条。只用于复现非标准样张，正式药品码默认仍限制至 131070。</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ExtendedPharmacode { get; set; }
+
     private double _code39WideBarRatio = 3;
     private double? _qrAutoZoom;
     /// <summary>

@@ -6,11 +6,49 @@ namespace ArtsReport.Compatibility.FastReport;
 
 public sealed partial class FrxReportTemplateSerializer
 {
-    /// <summary>已恢复自动策略不等同完整原生测量；有模板几何时统一保留根或任一角色的自动尺寸诊断。</summary>
+    /// <summary>仅对全自动文字原型使用完整测量。混合角色、嵌套对象和动态样式仍保留原自动尺寸诊断。</summary>
     private static bool HasUnverifiedNativeMatrixAutoSize(XElement element) =>
         (element.Elements("TableColumn").Any() || element.Elements("TableRow").Any())
         && (GetBool(element, "AutoSize", true) || element.Elements("TableColumn").Any(column => GetBool(column, "AutoSize", false))
-            || element.Elements("TableRow").Any(row => GetBool(row, "AutoSize", false)));
+            || element.Elements("TableRow").Any(row => GetBool(row, "AutoSize", false)))
+        && !HasMeasuredMatrixTextGrid(element);
+
+    /// <summary>仅接受全行列显式自动、单指标、固定可见性的文字网格。尺寸及字号来自各角色，经过统一文字度量后按完整动态列分页。</summary>
+    /// <param name="element">原生矩阵声明及其完整表格原型。</param>
+    /// <returns>尺寸可按文字度量、限制、换行及跨格补差确定时返回真。各项格式和跨度还须通过对应的外观检查。</returns>
+    private static bool HasMeasuredMatrixTextGrid(XElement element)
+    {
+        if (HasMeasuredAdvancedGrid(element)) return true;
+        if (!GetBool(element, "AutoSize", true) || element.Attribute("Layout") is not null ||
+            element.Element("MatrixCells")?.Elements("Cell").Any() != true ||
+            element.Element("MatrixRows") is null || element.Element("MatrixColumns") is null ||
+            element.Element("TableColumn") is null || element.Element("TableRow") is null) return false;
+        foreach (var column in element.Elements("TableColumn"))
+        {
+            if (!GetBool(column, "AutoSize", false) || !IsMeasuredRole(column, "Width") ||
+                column.Attributes().Any(a => a.Name.LocalName is not ("Name" or "Width" or "MinWidth" or "MaxWidth" or "AutoSize"))) return false;
+        }
+        foreach (var row in element.Elements("TableRow"))
+        {
+            if (!GetBool(row, "AutoSize", false) || !IsMeasuredRole(row, "Height") ||
+                row.Elements("TableCell").Any(cell => cell.Elements().Any(item => item.Name != "Highlight") ||
+                    !HasSupportedHighlights(cell) || string.IsNullOrWhiteSpace(GetString(cell, "Font")) ||
+                    cell.Attributes().Any(a => a.Name.LocalName.EndsWith("Event", StringComparison.Ordinal)))) return false;
+        }
+        return true;
+    }
+
+    /// <summary>自动角色也必须有可恢复的设计基线和一致的尺寸约束，避免把未知宽高、负值或零上限转成默认值。</summary>
+    /// <param name="role">行或列原型。</param>
+    /// <param name="size">对应的 Width 或 Height 属性名。</param>
+    /// <returns>设计尺寸为有限正数，且原生上下限合法时返回真。</returns>
+    private static bool IsMeasuredRole(XElement role, string size)
+    {
+        double value = GetDouble(role, size, 0), min = GetDouble(role, "Min" + size, 0);
+        double max = GetDouble(role, "Max" + size, size == "Width" ? 5000 : 1000);
+        return double.IsFinite(value) && value > 0 && double.IsFinite(min) && min >= 0 &&
+            double.IsFinite(max) && max >= Math.Max(.378, min);
+    }
 
     /// <summary>原生显式零最大值表示零尺寸，产品零值表示不限；不可静默改变该边界语义。</summary>
     private static bool HasUnsupportedNativeMatrixZeroMaximum(XElement element) =>

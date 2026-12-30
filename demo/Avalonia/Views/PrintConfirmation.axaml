@@ -1,1 +1,14 @@
-<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="Demo.Avalonia.Views.PrintConfirmation" x:DataType="x:String" Title="确认系统打印" SizeToContent="WidthAndHeight" WindowStartupLocation="CenterOwner"><StackPanel Margin="24" Spacing="16"><TextBlock Text="{Binding}" MaxWidth="440" TextWrapping="Wrap"/><StackPanel Orientation="Horizontal" Spacing="12"><Button Content="确认提交" Click="Confirm"/><Button Content="取消" Click="Cancel"/></StackPanel></StackPanel></Window>
+<Window x:Class="Demo.Avalonia.Views.PrintConfirmation"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="打印" Width="400" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="20" Spacing="12">
+    <TextBlock Text="选择打印机" />
+    <ComboBox x:Name="Printer" HorizontalAlignment="Stretch" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+      <Button Content="取消" Click="Cancel_Click" />
+      <Button Content="确认打印" Click="Confirm_Click" />
+    </StackPanel>
+  </StackPanel>
+</Window>

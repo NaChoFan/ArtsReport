@@ -1,0 +1,72 @@
+name: Release Candidate
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - ".github/workflows/release-candidate.yml"
+      - "Directory.Build.props"
+      - "scripts/package-rc.ps1"
+      - "scripts/pack-nuget.ps1"
+      - "scripts/test-package-consumer.ps1"
+      - "scripts/prepare-designer.ps1"
+      - "scripts/publish-native.ps1"
+      - "scripts/notices/**"
+      - "scripts/test-avalonia-designer.ps1"
+      - "src/**"
+      - "sdk/**"
+      - "samples/**"
+      - "tests/**"
+      - "tools/**"
+
+jobs:
+  package:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+
+      - name: Build
+        shell: pwsh
+        run: dotnet build ArtsReport.slnx -v:minimal -m:1
+
+      - name: Test
+        shell: pwsh
+        run: dotnet test tests/ArtsReport.Tests/ArtsReport.Tests.csproj -v:minimal -m:1 --no-build
+
+      - name: Validate generated XML codec
+        shell: pwsh
+        run: dotnet run --project tools/XmlCodecGenerator/XmlCodecGenerator.csproj --no-build -- src/ArtsReport.Serialization/Generated/ReportXmlCodec.g.cs --check
+
+      - name: Validate Avalonia desktop designer resources
+        shell: pwsh
+        run: ./scripts/test-avalonia-designer.ps1 -OutputDirectory src/ArtsReport.Avalonia/bin/Debug/net8.0
+
+      - name: Package release candidate
+        shell: pwsh
+        run: ./scripts/package-rc.ps1
+
+      - name: Upload NuGet packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: nuget-0.1.0
+          path: artifacts/nuget/*.nupkg
+          if-no-files-found: error
+
+      - name: Upload release packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-0.1.0
+          path: artifacts/packages/*.zip
+          if-no-files-found: error

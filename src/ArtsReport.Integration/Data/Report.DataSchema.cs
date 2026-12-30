@@ -1,9 +1,43 @@
 using ArtsReport.Core;
+using ArtsReport.Data;
 
 namespace ArtsReport.Integration;
 
 public partial class Report
 {
+    /// <summary>注册运行时 JSON，可选从正文发现设计字段。新源启用，已有源保持启用状态，记录不会自动传给设计器。</summary>
+    /// <param name="name">数据源内部名。</param>
+    /// <param name="json">JSON 对象或对象数组。若模板为 JSON 源，则按已有查询路径读取。</param>
+    /// <param name="discoverFields">为真时须先加载模板。只补缺少的标量列，原有类型、表达式和连接保持不变。</param>
+    public void RegisterJsonData(string name, string json, bool discoverFields)
+    {
+        ThrowIfDisposed();
+        if (discoverFields)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(name);
+            ArgumentNullException.ThrowIfNull(json);
+            var source = Document.FindDataSource(name);
+            var fields = JsonDataSourceResolver.DiscoverFields(name, json, source?.Kind == ReportDataSourceKind.Json ? source.Query : null);
+            var registered = RegisterDataSchema(name, fields);
+            if (source is null) registered.Enabled = true;
+        }
+        RegisterJsonData(name, json);
+    }
+
+    /// <summary>只向设计器授权一张表的样本。模板有多张启用表时，需改用完整的预览信封。</summary>
+    /// <param name="name">模板唯一启用的数据源内部名。</param>
+    /// <param name="json">脱敏或合成的 JSON 对象或数组，不能传文件路径。</param>
+    /// <param name="cancellationToken">开始前取消保留上次授权，替换失败后禁止回退到运行数据。</param>
+    /// <returns>完成统一预览数据校验的任务。</returns>
+    public Task SetDesignerSampleAsync(string name, string json, CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+        cancellationToken.ThrowIfCancellationRequested();
+        // 创建信封本身也可能失败，必须先撤销旧授权。
+        ResetDesignerPreviewData(true);
+        return SetDesignerPreviewDataAsync(ReportPreviewData.SingleTable(name, json), cancellationToken);
+    }
+
     /// <summary>显式注册设计期字段架构，适用于空JSON、字典与AOT投影；不读取业务行或反射业务类型。</summary>
     /// <param name="name">模板内部数据源名称，不按Alias或注册域猜测绑定；须先加载模板。</param>
     /// <param name="fields">宿主明确提供的字段元数据。整批验证并复制后才补入，已有同名定义保持不变。</param>

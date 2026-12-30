@@ -10,7 +10,7 @@ using ArtsReport.Serialization;
 namespace ArtsReport.Tests.Components;
 
 /// <summary>
-/// 验证对标 FastReport 商业版的核心版式与模型特性：水印、Data/Column 头尾带、Totals、DoublePass、无限高度、超链接/书签/大纲及三格式往返。
+/// 验证核心版式与模型特性：水印、Data/Column 头尾带、Totals、DoublePass、无限高度、超链接/书签/大纲及三格式往返。
 /// </summary>
 public sealed class CommercialCoreFeaturesTests
 {

@@ -13,18 +13,22 @@ public sealed class TableCell : IJsonOnDeserialized, IJsonOnSerializing
     public string? Name { get; set; }
 
     /// <summary>
-    /// 获取或设置普通表格中叠放在单元格正文之上的文本与复选框，按集合顺序绘制。
+    /// 获取或设置普通表格中叠放在单元格正文之上的文本、复选框、条码与字段图片，按集合顺序绘制。
     /// 位置以合并区域左上角为原点，单位为毫米，不叠加正文留白。覆盖格仅保存对象，不参与求值。
     /// </summary>
     [XmlArrayItem("TextObject", typeof(TextObject))]
     [XmlArrayItem("CheckBoxObject", typeof(CheckBoxObject))]
+    [XmlArrayItem("PictureObject", typeof(PictureObject))]
+    [XmlArrayItem("BarcodeObject", typeof(BarcodeObject))]
     public List<ReportComponent> Components { get; set; } = [];
 
     /// <summary>判断对象是否具有普通单元格能完整保存和输出的类型。文本派生类有独立的模板语义，不能降级为普通文本。</summary>
     /// <param name="component">拟嵌入的对象，空引用视为无效。</param>
-    /// <returns>仅普通文本或复选框返回真。</returns>
+    /// <returns>仅普通文本、复选框、条码和绑定数据字段的图片返回真。</returns>
     public static bool SupportsComponent(ReportComponent? component) =>
-        component is CheckBoxObject || component?.GetType() == typeof(TextObject);
+        component is CheckBoxObject or BarcodeObject || component is PictureObject { SourceKind: PictureSourceKind.DataField } picture
+            && !string.IsNullOrWhiteSpace(picture.Source) && string.IsNullOrWhiteSpace(picture.ImageSourceExpression)
+            || component?.GetType() == typeof(TextObject);
 
     /// <summary>读取 JSON 后检查子对象，防止组件基类的多态注册放宽单元格的能力范围。</summary>
     void IJsonOnDeserialized.OnDeserialized() => ValidateComponents();
@@ -37,7 +41,7 @@ public sealed class TableCell : IJsonOnDeserialized, IJsonOnSerializing
     private void ValidateComponents()
     {
         if (Components is null || !Components.TrueForAll(SupportsComponent))
-            throw new JsonException($"单元格“{Name}”的子对象只支持 TextObject 和 CheckBoxObject。");
+            throw new JsonException($"单元格“{Name}”的子对象只支持普通文本、复选框、条码和数据字段图片。");
     }
 
     /// <summary>获取或设置显式毫米内留白；null保留历史绘制路径，非空零值表示明确无留白。</summary>

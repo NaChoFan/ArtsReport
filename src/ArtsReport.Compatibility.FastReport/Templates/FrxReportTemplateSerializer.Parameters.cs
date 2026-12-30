@@ -45,8 +45,12 @@ public sealed partial class FrxReportTemplateSerializer
                 else
                 {
                     string pattern = open == "[" && close == "]" ? @"\[([^\[\]]+)\]" : Regex.Escape(open) + "(.*?)" + Regex.Escape(close);
-                    attribute.Value = ReportTextExpressionParser.RewriteCode(attribute.Value, code => Regex.Replace(code, pattern,
-                        match => Rewrite(match.Groups[1].Value, match.Value), RegexOptions.CultureInvariant));
+                    string RewriteExpression(string expression) => ReportTextExpressionParser.RewriteCode(expression,
+                        code => Regex.Replace(code, pattern, match => Rewrite(match.Groups[1].Value, match.Value), RegexOptions.CultureInvariant));
+                    // 正文中的引号是可见标点。只在完整表达式内部按代码字面量和注释规则保护原文。
+                    attribute.Value = attribute.Name.LocalName == "Text"
+                        ? ReportTextExpressionParser.Replace(attribute.Value, open, close, part => RewriteExpression(open + part.InnerText + close))
+                        : RewriteExpression(attribute.Value);
                 }
             }
         }

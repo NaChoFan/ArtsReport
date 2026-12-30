@@ -46,23 +46,20 @@ public sealed class ReportFacadeTests
         Assert.Contains("保留参数", html); Assert.Contains("保留数据", html);
     }
 
-    /// <summary>打印传入真实PDF和原始选项，保留失败结果，不执行系统副作用。</summary>
+    /// <summary>打印传入已求值的布局和原始选项，保留失败结果，不执行系统副作用。</summary>
     [Fact]
-    public async Task PrintPassesPdfAndPreservesBackendFailure()
+    public async Task PrintPassesLayoutAndPreservesBackendFailure()
     {
-        CapturingPrinter printer = new();
-        string path;
-        using (Report report = new(printing: printer))
-        {
-            await report.LoadContentAsync(Template, "test.json");
-            report.RegisterData("Items", Array.Empty<string>(), name => new Dictionary<string, object?> { ["Name"] = name });
-            PrintOptions options = new() { PrinterName = "验收队列", Copies = 2, PageRange = "1", Duplex = true };
-            PrintResult result = await report.Print(options);
-            Assert.False(result.Success); Assert.Equal("测试后端拒绝", result.Message);
-            Assert.Same(options, printer.Job!.Options);
-            path = printer.Job.FilePath; Assert.True(File.Exists(path));
-        }
-        Assert.False(File.Exists(path));
+        var printer = new LayoutPrintRecorder(rejectAt: 1);
+        using Report report = new(printing: printer);
+        await report.LoadContentAsync(Template, "test.json");
+        report.SetParameter("Caption", "送印标题");
+        report.RegisterData("Items", Array.Empty<string>(), name => new Dictionary<string, object?> { ["Name"] = name });
+        PrintOptions options = new() { PrinterName = "验收队列", Copies = 2, PageRange = "1", Duplex = true };
+        PrintResult result = await report.Print(options);
+        Assert.False(result.Success); Assert.Equal("测试后端拒绝", result.Message);
+        Assert.Same(options, printer.SingleJob.Options);
+        Assert.Contains("送印标题", printer.Text);
     }
 
     /// <summary>未设置窗口适配器明确失败，Show/Design只委托各自入口。</summary>
@@ -79,17 +76,6 @@ public sealed class ReportFacadeTests
         await Assert.ThrowsAsync<ObjectDisposedException>(() => report.Show());
     }
 
-    private sealed class CapturingPrinter : IPrintService
-    {
-        internal PrintJob? Job { get; private set; }
-        public Task<IReadOnlyList<PrinterInfo>> GetPrintersAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<PrinterInfo>>([]);
-        public async Task<PrintResult> PrintAsync(PrintJob job, CancellationToken cancellationToken = default)
-        {
-            byte[] bytes = await File.ReadAllBytesAsync(job.FilePath, cancellationToken);
-            Assert.Equal("%PDF-", Encoding.ASCII.GetString(bytes, 0, 5));
-            Job = job; return new PrintResult(false, "测试后端拒绝");
-        }
-    }
     private sealed class FakeWindows : IReportWindowService
     {
         internal int PreviewCount { get; private set; }

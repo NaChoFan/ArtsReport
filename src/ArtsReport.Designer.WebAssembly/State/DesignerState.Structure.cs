@@ -1,4 +1,5 @@
 using ArtsReport.Core;
+using ArtsReport.Layout;
 
 namespace ArtsReport.Designer.WebAssembly.State;
 
@@ -75,12 +76,65 @@ public sealed partial class DesignerState
     /// <param name="kind">报表带类型。</param>
     /// <returns>创建的报表带；未选择页面时返回 <see langword="null"/>。</returns>
     public ReportBand? AddBand(ReportBandKind kind)
+        => InsertBand(kind, null, null);
+
+    /// <summary>提供当前数据带可用的主从关系，仅显示两端都已启用且关联列匹配的定义。</summary>
+    /// <param name="parent">当前页面内作为主表的数据带。</param>
+    /// <returns>在属性面板可直接选择的主从关系。</returns>
+    internal IEnumerable<ReportDataRelation> DetailRelations(ReportBand parent)
+    {
+        if (parent.Kind != ReportBandKind.Data || SelectedPage?.Bands.Contains(parent) != true ||
+            GetDataBandBinding(parent).Source is not { Enabled: true } source) return [];
+        return AvailableDetailRelations(Report, source);
+    }
+
+    /// <summary>手工添加明细与向导共用关系筛选。只有当前文档中的主源和匹配的启用关系可用于绑定。</summary>
+    /// <param name="report">当前设计文档，不能使用旧稿中的关系对象。</param>
+    /// <param name="source">拟作为主表的已注册源。</param>
+    /// <returns>两端都已启用、关系名称唯一且键列数量匹配的关系。</returns>
+    internal static IEnumerable<ReportDataRelation> AvailableDetailRelations(ReportDocument report, ReportDataSource source)
+    {
+        if (!source.Enabled || !report.DataSources.Contains(source)) yield break;
+        var names = report.DataRelations.Where(item => !string.IsNullOrWhiteSpace(item.Name))
+            .GroupBy(item => item.Name, StringComparer.OrdinalIgnoreCase);
+        foreach (var group in names)
+        {
+            if (group.Count() != 1) continue;
+            var relation = group.Single();
+            if (!relation.Enabled ||
+                !string.Equals(relation.ParentDataSourceName, source.Name, StringComparison.OrdinalIgnoreCase) ||
+                report.FindDataSource(relation.ChildDataSourceName) is not { Enabled: true }) continue;
+            var (master, detail) = ReportRelationReferences.GetKeyColumns(relation);
+            if (master.Length > 0 && master.Length == detail.Length) yield return relation;
+        }
+    }
+
+    /// <summary>从选中主带的已声明关系创建明细带，一步绑定父带、从数据源和关系名。</summary>
+    /// <param name="relation">当前模板字典中的已启用关系。</param>
+    /// <returns>新选中的明细带。切换文档或禁用关系后不执行旧命令。</returns>
+    internal ReportBand? AddDetailBand(ReportDataRelation relation)
+    {
+        if (SelectedBand is not { } parent || !DetailRelations(parent).Contains(relation)) return null;
+        return InsertBand(ReportBandKind.Data, parent, relation);
+    }
+
+    /// <summary>一般报表带按打印顺序插入，关系明细跟在主带之后。绑定和创建共用一个撤销快照。</summary>
+    /// <param name="kind">报表带类型。</param>
+    /// <param name="parent">创建关系明细时对应的主带。</param>
+    /// <param name="relation">可选的主从关系定义。</param>
+    /// <returns>新建并选中的报表带。</returns>
+    private ReportBand? InsertBand(ReportBandKind kind, ReportBand? parent, ReportDataRelation? relation)
     {
         if (SelectedPage is null) return null;
         CaptureEditSnapshot();
-        ReportBand band = new() { Name = CreateUniqueBandName(kind), Kind = kind, Height = GetDefaultBandHeight(kind) };
+        ReportBand band = new()
+        {
+            Name = CreateUniqueBandName(kind), Kind = kind, Height = GetDefaultBandHeight(kind),
+            ParentBandName = parent?.Name, RelationName = relation?.Name, DataSourceName = relation?.ChildDataSourceName,
+        };
         int rank = GetBandRank(kind);
-        int insertIndex = SelectedPage.Bands.FindLastIndex(item => GetBandRank(item.Kind) <= rank) + 1;
+        int insertIndex = parent is null ? SelectedPage.Bands.FindLastIndex(item => GetBandRank(item.Kind) <= rank) + 1
+            : SelectedPage.Bands.IndexOf(parent) + 1;
         SelectedPage.Bands.Insert(insertIndex, band);
         SelectedBand = band;
         SelectedComponent = null;
@@ -100,6 +154,12 @@ public sealed partial class DesignerState
         CaptureEditSnapshot();
         string name = SelectedBand.Name;
         SelectedPage.Bands.RemoveAt(index);
+        foreach (var toggle in SelectedPage.Bands.SelectMany(band => band.Components).OfType<CheckBoxObject>()
+            .Where(item => string.Equals(item.DetailBandName, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            toggle.DetailBandName = null;
+            toggle.DetailKeyField = null;
+        }
         SelectedBand = SelectedPage.Bands.Count == 0 ? null : SelectedPage.Bands[Math.Min(index, SelectedPage.Bands.Count - 1)];
         SelectedComponent = null;
         ResetComponentSelection();
@@ -144,10 +204,15 @@ public sealed partial class DesignerState
         return $"Page{index}";
     }
 
-    private string CreateUniqueBandName(ReportBandKind kind)
+    /// <summary>同时检查已提交页面和向导正在组装的未提交页面，避免主带与明细带重名。</summary>
+    /// <param name="kind">报表带类型，用于命名前缀。</param>
+    /// <param name="pendingPage">本次操作尚未写入报表的页面，没有时为空。</param>
+    /// <returns>在整个模板和本次候选页面中未占用的带名。</returns>
+    private string CreateUniqueBandName(ReportBandKind kind, ReportPage? pendingPage = null)
     {
         string prefix = kind.ToString();
         HashSet<string> names = Report.Pages.SelectMany(page => page.Bands).Select(band => band.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (pendingPage is not null) names.UnionWith(pendingPage.Bands.Select(band => band.Name));
         int index = 1;
         while (names.Contains($"{prefix}{index}")) index++;
         return $"{prefix}{index}";

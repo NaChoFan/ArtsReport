@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 using ArtsReport.Core;
+using ArtsReport.Layout;
 
 namespace ArtsReport.Compatibility.FastReport;
 
@@ -27,7 +28,8 @@ public sealed partial class FrxReportTemplateSerializer
     private static MatrixAppearanceTemplate? ReadMatrixAppearance(XElement element, XElement[] rows, XElement[] columns, bool restoreNativeCellPadding)
     {
         if (element.Element("ArtsReport.MatrixAppearance") is XElement saved)
-            return new() { Headers = saved.Element("Headers")?.Elements("Row").Select(ReadAppearanceRow).ToList() ?? [],
+            return new() { Title = saved.Element("Title") is XElement title ? ReadAppearanceRow(title) : null,
+                Headers = saved.Element("Headers")?.Elements("Row").Select(ReadAppearanceRow).ToList() ?? [],
                 Detail = saved.Element("Detail") is XElement detail ? ReadAppearanceRow(detail) : new(),
                 Subtotals = saved.Element("Subtotals")?.Elements("Row").Select(ReadAppearanceRow).ToList() ?? [],
                 Total = saved.Element("Total") is XElement total ? ReadAppearanceRow(total) : null };
@@ -40,6 +42,8 @@ public sealed partial class FrxReportTemplateSerializer
         MatrixRowAppearance ConvertRow(XElement row)
         {
             var cells = MapTableRow(row, restoreNativeCellPadding).Cells;
+            foreach (var (cell, source) in cells.Zip(row.Elements("TableCell")))
+                if (ReadMatrixGlassFill(source) is { } fill) cell.Background = fill;
             MatrixRowAppearance result = new() { Height = row.Attribute("Height") is not null ? FromFastReportUnits(GetDouble(row, "Height", 0)) : 0,
                 AutoSize = row.Attribute("AutoSize") is not null || GetBool(element, "AutoSize", true) ? GetBool(row, "AutoSize", false) : null,
                 MinHeight = FromFastReportUnits(GetDouble(row, "MinHeight", 0)),
@@ -58,6 +62,11 @@ public sealed partial class FrxReportTemplateSerializer
         for (int level = rows.Length - 1; level > 0; level--)
             if (GetBool(rows[level], "Totals", true)) appearance.Subtotals[level - 1] = ConvertRow(prototypes[rowIndex++]);
         if (GetBool(rows[0], "Totals", true)) appearance.Total = ConvertRow(prototypes[rowIndex]);
+        if (rows.Length == 1 && columns.Length == 1)
+        {
+            ReadHeaderPictures(prototypes[0].Elements("TableCell").ElementAt(1), appearance.Headers[0].Detail);
+            ReadHeaderPictures(prototypes[1].Elements("TableCell").First(), appearance.Detail.RowHeaders[0]);
+        }
         return appearance;
     }
 
@@ -65,24 +74,57 @@ public sealed partial class FrxReportTemplateSerializer
     private static bool HasSupportedMatrixAppearance(XElement element, MatrixAppearanceTemplate? appearance)
     {
         if (appearance is null || HasUnverifiedNativeMatrixAutoSize(element)) return false;
+        if (element.Elements("TableColumn").Select((column, i) => (column, i)).Any(entry =>
+            !GetBool(entry.column, "Visible", true) && (entry.i != 0 || appearance.Detail.RowHeaders.Count != 1))) return false;
         XElement[] prototypes = element.Elements("TableRow").ToArray();
         if (prototypes.Take(appearance.Headers.Count).SelectMany(row => row.Elements("TableCell")).Any(cell => cell.Element("Highlight") is not null)
             || prototypes.Skip(appearance.Headers.Count).Any(row => row.Elements("TableCell").Take(appearance.Detail.RowHeaders.Count).Any(cell => cell.Element("Highlight") is not null))) return false;
-        HashSet<string> supported = new(StringComparer.Ordinal) { "Name", "Text", "AllowExpressions", "Font", "TextFill", "TextFill.Color", "Fill", "Fill.Color", "HorzAlign", "VertAlign", "Border.Lines", "Border.Color", "Border.Width", "Format.Format", "FormatString", "ColSpan", "RowSpan", "Format", "Format.UseLocale", "Format.DecimalDigits", "Format.DecimalSeparator", "Format.GroupSeparator", "Format.CurrencySymbol", "Format.PositivePattern", "Format.NegativePattern" };
-        supported.Add("Format.PercentSymbol");
-        supported.Add("Format.TrueText");
-        supported.Add("Format.FalseText");
-        supported.Add("ArtsReport.ExcelFormat");
-        supported.Add("WordWrap");
-        supported.Add("Padding");
-        supported.Add("ArtsReport.LegacyPadding");
+        HashSet<string> supported = MatrixStyleAttributes();
         HashSet<string> rowAttributes = new(StringComparer.Ordinal) { "Name", "Height", "AutoSize", "MinHeight", "MaxHeight" };
-        return element.Elements("TableRow").All(row => !GetBool(row, "AutoSize", false) && row.Attribute("Height") is not null
+        // 上方已判定所有自动角色能否由全自动文字网格测量，仍逐格核实跨度、格式与样式。
+        return element.Elements("TableRow").All(row => row.Attribute("Height") is not null
             && row.Attributes().All(attribute => rowAttributes.Contains(attribute.Name.LocalName))
             && row.Elements().All(child => child.Name.LocalName == "TableCell")
-            && row.Elements("TableCell").All(cell => cell.Elements().All(child => child.Name.LocalName is "Highlight" or "Formats") && HasSupportedHighlights(cell) && HasSupportedMatrixTemplateSpan(row, cell, prototypes, appearance)
+            && row.Elements("TableCell").All(cell => cell.Elements().All(child => child.Name.LocalName is "Highlight" or "Formats"
+                || IsSupportedMatrixPicture(child, prototypes, appearance)) && HasSupportedHighlights(cell) && HasSupportedMatrixTemplateSpan(row, cell, prototypes, appearance)
                 && HasSupportedNativeFormat(cell)
-                && cell.Attributes().All(attribute => supported.Contains(attribute.Name.LocalName))));
+                && HasSupportedMatrixFill(cell, supported)));
+    }
+
+    /// <summary>普通单指标与多指标原型共用的静态外观白名单。动态内容、事件和跨度另行验证。</summary>
+    private static HashSet<string> MatrixStyleAttributes() => new(StringComparer.Ordinal)
+    {
+        "Name", "Text", "AllowExpressions", "Font", "TextFill", "TextFill.Color", "Fill", "Fill.Color", "HorzAlign", "VertAlign",
+        "Border.Lines", "Border.Color", "Border.Width", "Format.Format", "FormatString", "ColSpan", "RowSpan", "Format", "Format.UseLocale",
+        "Format.DecimalDigits", "Format.DecimalSeparator", "Format.GroupSeparator", "Format.CurrencySymbol", "Format.PositivePattern",
+        "Format.NegativePattern", "Format.PercentSymbol", "Format.TrueText", "Format.FalseText", "ArtsReport.ExcelFormat", "WordWrap",
+        "Padding", "ArtsReport.LegacyPadding",
+    };
+
+    /// <summary>固定白字表头的透明高光不会改变文字颜色。其他文字、斜纹、子对象和特殊混合模式仍不能作为保真导入。</summary>
+    /// <param name="cell">原生矩阵角色单元格。</param>
+    /// <param name="supported">普通单元格已经支持的属性。</param>
+    /// <returns>属性均受支持且高光可按原始白色比例绘制时返回真。</returns>
+    private static bool HasSupportedMatrixFill(XElement cell, HashSet<string> supported)
+    {
+        if (GetString(cell, "Fill") != "Glass") return cell.Attributes().All(a => supported.Contains(a.Name.LocalName));
+        var column = cell.Parent?.Parent?.Elements("TableColumn").ElementAtOrDefault(cell.ElementsBeforeSelf("TableCell").Count());
+        bool hidden = column is not null && !GetBool(column, "Visible", true);
+        return ReadMatrixGlassFill(cell) is not null && !cell.HasElements &&
+            (hidden || !GetBool(cell, "Fill.Hatch", true) && NormalizeColor(GetString(cell, "TextFill") ?? GetString(cell, "TextFill.Color"), null)?.Equals("#ffffff", StringComparison.OrdinalIgnoreCase) == true) &&
+            cell.Attributes().All(a => supported.Contains(a.Name.LocalName) || a.Name.LocalName is "Fill.Blend" or "Fill.Hatch");
+    }
+
+    /// <summary>无斜纹玻璃填充只接受显式混合比例及实心底色。缺失、越界和动态形式继续报告无法恢复。</summary>
+    /// <param name="cell">原生或本产品导出的矩阵角色格。</param>
+    /// <returns>可供统一矩阵布局读取的背景，无效时为空。</returns>
+    private static string? ReadMatrixGlassFill(XElement cell)
+    {
+        if (GetString(cell, "Fill") != "Glass" || !bool.TryParse(GetString(cell, "Fill.Hatch"), out var hatch) ||
+            NormalizeColor(GetString(cell, "Fill.Color"), null) is not { Length: 7 } color || !color.Skip(1).All(Uri.IsHexDigit)) return null;
+        double blend = GetDouble(cell, "Fill.Blend", double.NaN);
+        if (!double.IsFinite(blend) || blend is < 0 or > 1) return null;
+        return hatch ? MatrixGlassFill.CreateHatched(color, blend) : MatrixGlassFill.Create(color, blend);
     }
 
     /// <summary>原生行头跨度由运行树重算，二维角区正跨度在运行时截断；正文跨度和关闭原生模式的跨度仍诊断。</summary>
@@ -139,24 +181,48 @@ public sealed partial class FrxReportTemplateSerializer
 
     /// <summary>产品扩展复用TableCell序列化的样式字段，毫米行高保持往返精度，不伪装原生完整表格模板。</summary>
     private static XElement CreateMatrixAppearanceElement(MatrixAppearanceTemplate appearance) => new("ArtsReport.MatrixAppearance",
-        new XElement("Headers", appearance.Headers.Select(row => WriteAppearanceRow("Row", row))), WriteAppearanceRow("Detail", appearance.Detail),
+        appearance.Title is null ? null : WriteAppearanceRow("Title", appearance.Title),
+        new XElement("Headers", appearance.Headers.Select(row => WriteAppearanceRow("Row", row, appearance.Headers.Count == 1 && row.RowHeaders.Count == 1))),
+        WriteAppearanceRow("Detail", appearance.Detail, appearance.Headers.Count == 1 && appearance.Detail.RowHeaders.Count == 1),
         new XElement("Subtotals", appearance.Subtotals.Select(row => WriteAppearanceRow("Row", row))), appearance.Total is null ? null : WriteAppearanceRow("Total", appearance.Total));
 
     /// <summary>行角色与列角色分别保存，避免把动态合并跨度当成源模板坐标。</summary>
-    private static XElement WriteAppearanceRow(string name, MatrixRowAppearance row) => new(name,
+    private static XElement WriteAppearanceRow(string name, MatrixRowAppearance row, bool headerPictures = false) => new(name,
         row.AutoSize is bool autoSize ? new XAttribute("AutoSize", autoSize) : null,
         new XAttribute("MinHeight", row.MinHeight.ToString("R", System.Globalization.CultureInfo.InvariantCulture)),
         new XAttribute("MaxHeight", row.MaxHeight.ToString("R", System.Globalization.CultureInfo.InvariantCulture)),
         new XAttribute("Height", row.Height.ToString("R", System.Globalization.CultureInfo.InvariantCulture)),
-        new XElement("RowHeaders", row.RowHeaders.Select(cell => CreateTableCellElement(cell, null))),
-        new XElement("Detail", CreateTableCellElement(row.Detail, null)),
-        new XElement("Subtotals", row.Subtotals.Select(cell => CreateTableCellElement(cell, null))),
-        row.Total is null ? null : new XElement("Total", CreateTableCellElement(row.Total, null)));
+        new XElement("RowHeaders", row.RowHeaders.Select(cell => WriteMatrixAppearanceCell(cell, headerPictures && name == "Detail"))),
+        new XElement("Detail", WriteMatrixAppearanceCell(row.Detail, headerPictures && name == "Row")),
+        new XElement("Subtotals", row.Subtotals.Select(cell => WriteMatrixAppearanceCell(cell))),
+        row.Total is null ? null : new XElement("Total", WriteMatrixAppearanceCell(row.Total)));
+
+    /// <summary>矩阵角色按原生玻璃属性写回，避免普通实色写入路径截断底色和混合比例。</summary>
+    /// <param name="cell">当前外观模板。</param>
+    /// <param name="headerPictures">是否支持来自分组首条记录的字段图片。</param>
+    /// <returns>保留外观和其他单元格属性的节点。</returns>
+    private static XElement WriteMatrixAppearanceCell(TableCell cell, bool headerPictures = false)
+    {
+        var element = CreateTableCellElement(cell, null, matrixHeader: headerPictures);
+        if (!MatrixGlassFill.TryRead(cell.Background, out string color, out double blend)) return element;
+        element.SetAttributeValue("Fill", "Glass");
+        element.SetAttributeValue("Fill.Color", color);
+        element.SetAttributeValue("Fill.Blend", blend);
+        element.SetAttributeValue("Fill.Hatch", MatrixGlassFill.HasHatch(cell.Background));
+        return element;
+    }
 
     /// <summary>只消费角色外观，单格读取委托现有通用表格映射，不复制字体/边框解析规则。</summary>
     private static MatrixRowAppearance ReadAppearanceRow(XElement row)
     {
-        TableCell Cell(XElement item) => MapTableRow(new XElement("TableRow", new XElement(item))).Cells[0];
+        // 产品角色扩展只恢复显式数据字段图片。其他子对象由原生导入能力检查负责诊断。
+        TableCell Cell(XElement item)
+        {
+            var cell = MapTableRow(new XElement("TableRow", new XElement(item))).Cells[0];
+            if (ReadMatrixGlassFill(item) is { } fill) cell.Background = fill;
+            ReadHeaderPictures(item, cell);
+            return cell;
+        }
         return new() { Height = GetDouble(row, "Height", 0), MinHeight = GetDouble(row, "MinHeight", 0), MaxHeight = GetDouble(row, "MaxHeight", 0),
             AutoSize = row.Attribute("AutoSize") is not null ? GetBool(row, "AutoSize", false) : null,
             RowHeaders = row.Element("RowHeaders")?.Elements("TableCell").Select(Cell).ToList() ?? [],

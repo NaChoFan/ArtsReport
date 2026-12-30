@@ -1,0 +1,163 @@
+@inject DesignerState State
+
+<section class="rs-panel rs-panel-fill" aria-label="运行对话框设计">
+    <div class="rs-section-toolbar">
+        <h3>运行对话框</h3>
+        <button type="button" @onclick="AddPage">＋ 新建对话框</button>
+    </div>
+    <p class="rs-desc">按 F5 时依次收集输入。把控件下方的表达式填入报表文本框，或选择数据列筛选明细。</p>
+    @if (State.Report.Dialogs.Count == 0)
+    {
+        <p class="rs-empty">还没有对话框。添加一个对话框后，可以让使用者输入文字、选择日期或勾选客户。</p>
+    }
+    else
+    {
+        var page = CurrentPage;
+        var inputs = page.Controls.Where(c => c.Kind != "ButtonControl").ToList();
+        var toggles = inputs.Where(c => c.Kind == "CheckBoxControl").ToArray();
+        var previous = State.Report.Dialogs.TakeWhile(p => p != page).SelectMany(p => p.Controls)
+            .Where(c => c.Kind == "CheckBoxControl").ToArray();
+        var fields = State.DialogColumns().ToArray();
+        <div class="rs-master-detail">
+            <div class="rs-master-list">
+                <div class="rs-list-toolbar"><strong>显示顺序</strong></div>
+                <div class="rs-list-items">
+                    @foreach (var dialog in State.Report.Dialogs)
+                    {
+                        <button type="button" class="rs-list-item @(dialog == page ? "active" : null)" @onclick="() => _selected = dialog">
+                            <strong class="rs-item-title">@(dialog.Get("Text") ?? dialog.Name)</strong>
+                            <small class="rs-item-meta">@dialog.Name · @dialog.Controls.Count(c => c.InputPath() is not null) 个输入</small>
+                        </button>
+                    }
+                </div>
+                <div class="rs-field-item-actions">
+                    <button type="button" disabled="@(State.Report.Dialogs.First() == page)" @onclick="() => State.ChangeDialogOrder(page, -1)">前移</button>
+                    <button type="button" disabled="@(State.Report.Dialogs.Last() == page)" @onclick="() => State.ChangeDialogOrder(page, 1)">后移</button>
+                    <button type="button" class="danger-button" @onclick="() => State.ChangeDialogOrder(page, null)">删除页面</button>
+                </div>
+            </div>
+            <div class="rs-detail-pane" @key="page">
+                <label class="rs-field"><span>对话框标题</span><input value='@(page.Get("Text"))' @onchange='e => Edit(page, "Text", e)' /></label>
+                @if (previous.Length > 0)
+                {
+                    <label class="rs-field"><span>显示条件 · [@(page.Name).Visible]</span>
+                        <select value='@(page.Get("ArtsReport.VisibleWhen"))' @onchange='e => Edit(page, "ArtsReport.VisibleWhen", e)'>
+                            <option value="">始终显示</option>
+                            @foreach (var flag in previous) { <option value="@flag.InputPath()">勾选 @flag.Name 后显示</option> }
+                        </select>
+                    </label>
+                }
+                <div class="rs-field-item-actions dialog-insert">
+                    <button type="button" @onclick='() => State.AddDialogControl(page, "LabelControl")'>＋ 说明</button>
+                    <button type="button" @onclick='() => State.AddDialogControl(page, "TextBoxControl")'>＋ 文本框</button>
+                    <button type="button" @onclick='() => State.AddDialogControl(page, "DateTimePickerControl")'>＋ 日期</button>
+                    <button type="button" @onclick='() => State.AddDialogControl(page, "CheckBoxControl")'>＋ 复选框</button>
+                    <button type="button" disabled="@(fields.Length == 0)" @onclick='() => State.AddDialogControl(page, "ComboBoxControl")'>＋ 下拉框</button>
+                    <button type="button" disabled="@(fields.Length == 0)" @onclick='() => State.AddDialogControl(page, "CheckedListBoxControl")'>＋ 多选列表</button>
+                </div>
+                @if (fields.Length == 0)
+                {
+                    <small class="rs-field-hint">在“数据与连接”添加字段后，即可创建下拉框和多选列表。</small>
+                }
+                <datalist id="dialog-data-fields">
+                    @foreach (string field in fields) { <option value="@field"></option> }
+                </datalist>
+                @foreach (var item in inputs)
+                {
+                    <div class="rs-field-item" @key="item">
+                        <div class="rs-field-item-head">
+                            <strong>@item.Name</strong>
+                            <div class="rs-field-item-actions">
+                                <button type="button" aria-label="上移 @item.Name" disabled="@(item == inputs.First())" @onclick="() => State.ChangeDialogOrder(item, -1)">上移</button>
+                                <button type="button" aria-label="下移 @item.Name" disabled="@(item == inputs.Last())" @onclick="() => State.ChangeDialogOrder(item, 1)">下移</button>
+                                <button type="button" aria-label="移除 @item.Name" @onclick="() => State.ChangeDialogOrder(item, null)">移除</button>
+                            </div>
+                        </div>
+                        @if (item.Kind == "LabelControl")
+                        {
+                            <label class="rs-field"><span>说明文字</span><input value='@item.Get("Text")' @onchange='e => Edit(item, "Text", e)' /></label>
+                        }
+                        else if (item.Kind == "CheckBoxControl")
+                        {
+                            <label class="rs-field"><span>复选框标题 · [@item.InputPath()]</span>
+                                <input value='@item.Get("Text")' @onchange='e => Edit(item, "Text", e)' /></label>
+                            <label><input type="checkbox" checked='@(bool.TryParse(item.Get("Checked"), out bool selected) && selected)'
+                                @onchange='e => State.EditDialogProperty(item, "Checked", (e.Value is true).ToString())' /> 默认勾选</label>
+                        }
+                        else if (item.InputPath() is { } path)
+                        {
+                            @if (toggles.Length > 0 && item.Kind != "ComboBoxControl")
+                            {
+                                <label class="rs-field"><span>启用条件 · [@(item.Name).Enabled]</span>
+                                    <select value='@item.Get("ArtsReport.EnableWhen")' @onchange='e => Edit(item, "ArtsReport.EnableWhen", e)'>
+                                        <option value="">始终启用</option>
+                                        @foreach (var flag in toggles) { <option value="@flag.InputPath()">勾选 @flag.Name 后启用</option> }
+                                    </select>
+                                </label>
+                            }
+                            @if (item.Kind is not ("CheckedListBoxControl" or "ComboBoxControl"))
+                            {
+                                bool date = item.Kind == "DateTimePickerControl";
+                                string key = date ? "Value" : "Text";
+                                <label class="rs-field"><span>默认值 · [@path]</span>
+                                    <input type="@(date ? "date" : "text")" value="@item.Get(key)" @onchange="e => Edit(item, key, e)" />
+                                </label>
+                            }
+                            <div class="rs-form-grid">
+                                <label class="rs-field"><span>筛选字段</span>
+                                    <input list="dialog-data-fields" value='@item.Get("DataColumn")' @onchange='e => Edit(item, "DataColumn", e)' placeholder="表名.字段名" />
+                                </label>
+                                @if (item.Kind == "ComboBoxControl")
+                                {
+                                    var details = State.DialogDetails(item).ToArray();
+                                    <label class="rs-field"><span>联动下拉框 · [@path]</span>
+                                        <select value='@item.Get("DetailControl")' @onchange='e => Edit(item, "DetailControl", e)'>
+                                            <option value="">不联动</option>
+                                            @foreach (var detail in details)
+                                            {
+                                                <option value="@detail.Name">@detail.Name · @detail.Get("DataColumn")</option>
+                                            }
+                                        </select>
+                                    </label>
+                                    <label><input type="checkbox" checked='@(!string.Equals(item.Get("AutoFilter"), "false", StringComparison.OrdinalIgnoreCase))'
+                                        @onchange='e => State.EditDialogProperty(item, "AutoFilter", e.Value is true ? "true" : "false")' /> 筛选本表记录</label>
+                                    @if (details.Length == 0 && !inputs.Any(c => c.Get("DetailControl") == item.Name))
+                                    {
+                                        <small class="rs-field-hint">要联动，请绑定同页两个下拉框，并在“数据与连接”建立唯一的单键主从关系。</small>
+                                    }
+                                }
+                                else if (item.Kind != "CheckedListBoxControl")
+                                {
+                                    <label class="rs-field"><span>筛选条件</span>
+                                        <select value='@(item.Get("FilterOperation") ?? "Equal")' @onchange='e => Edit(item, "FilterOperation", e)'>
+                                            <option value="Equal">等于</option><option value="GreaterThanOrEqual">大于等于</option><option value="LessThanOrEqual">小于等于</option>
+                                        </select>
+                                    </label>
+                                }
+                                else
+                                {
+                                    <small class="rs-field-hint">勾选要显示的值。启用自动筛选时，未勾选任何值将不显示明细。</small>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <span>保留原生控件 @item.Kind，尚不支持配置其交互。</span>
+                        }
+                    </div>
+                }
+                <small class="rs-field-hint">对话框底部自动提供确认与取消操作。</small>
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    private ReportDialogElement? _selected;
+    private ReportDialogElement CurrentPage => _selected is not null && State.Report.Dialogs.Contains(_selected)
+        ? _selected : State.Report.Dialogs[0];
+
+    private void AddPage() => _selected = State.AddDialog();
+    private void Edit(ReportDialogElement item, string key, ChangeEventArgs args)
+        => State.EditDialogProperty(item, key, args.Value?.ToString() ?? "");
+}

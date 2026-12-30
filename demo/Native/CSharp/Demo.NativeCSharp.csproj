@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- 以原生宿主调用两种实现，保证 hostfxr 能按组件的依赖清单首次启动 CoreCLR。 -->
+    <PublishAot>true</PublishAot>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <NativeSdkVersion Condition="'$(NativeSdkVersion)' == ''">0.1.0-local.multilang.1</NativeSdkVersion>
+    <ApplicationManifest>../Rust/app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ArtsReport.NativeSdk" Version="[$(NativeSdkVersion)]" />
+  </ItemGroup>
+</Project>

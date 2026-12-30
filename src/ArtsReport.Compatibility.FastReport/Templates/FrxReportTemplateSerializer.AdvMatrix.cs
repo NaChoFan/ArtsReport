@@ -13,6 +13,19 @@ public sealed partial class FrxReportTemplateSerializer
     /// <exception cref="ReportTemplateSerializationException">严格模式发现不能保留的结构或行为。</exception>
     private static MatrixObject? MapAdvancedMatrix(XElement source, ReportLoadOptions options)
     {
+        if (source.Element("Rows") is null || source.Element("Columns") is null)
+            return MapAdvancedMatrixCore(source, options);
+        if (TryProjectAdvancedBranches(source, options) is { } advanced) return advanced;
+        if (TryProjectAdvancedControls(source, options) is { } interactive) return interactive;
+        return MapAdvancedMatrixCore(source, options);
+    }
+
+    /// <summary>处理已经确认只含单路径轴、标准明细与后置汇总的矩阵。遇到未知语义原位报告。</summary>
+    /// <param name="source">经专属投影或未经转换的原始节点。</param>
+    /// <param name="options">当前严格模式及诊断选项。</param>
+    /// <returns>编辑模型，无法保留数据语义时为空。</returns>
+    private static MatrixObject? MapAdvancedMatrixCore(XElement source, ReportLoadOptions options)
+    {
         // 旧模板可能只换了组件名称，仍使用历史扁平维度或普通矩阵描述符。
         if (source.Element("Rows") is null && source.Element("Columns") is null &&
             (source.Element("MatrixRows") is not null || source.Element("MatrixRow") is not null || source.Attribute("RowExpression") is not null))
@@ -28,6 +41,10 @@ public sealed partial class FrxReportTemplateSerializer
         }
 
         var rowGroups = source.Element("Rows")!.Elements("Descriptor").ToArray();
+        if (rowGroups.Length > 0 && GetBool(rowGroups[0], "Stepped", false) &&
+            TryMapSteppedMatrix(source, options) is { } stepped) return stepped;
+        if (source.Element("Columns")!.Elements("Descriptor").Skip(2).Any() &&
+            TryMapMatrixComparison(source, dataSource, options) is { } comparison) return comparison;
         if (rowGroups.FirstOrDefault() is { } primary && primary.Elements("Descriptor").Skip(1).Any() &&
             primary.Elements("Descriptor").All(item => item.Attribute("Expression") is null))
             return MapAdvancedRowMeasures(source, rowGroups, dataSource, options);
@@ -52,9 +69,17 @@ public sealed partial class FrxReportTemplateSerializer
 
         // 全部明细、小计和交叉总计必须使用同一聚合。不能把第二个指标或比较公式悄悄替换成首个指标。
         (MatrixAggregateKind Kind, string Field)? measure = null;
+        string? listSum = ReadStaticListSum(source);
+        bool projectedSum = false;
         foreach (var cell in prototypes.Skip(top).SelectMany(row => row.Elements("TableCell").Skip(left)))
         {
-            var current = ReadAdvancedMeasure(GetString(cell, "Text"), dataSource);
+            var formula = GetString(cell, "Text")?.Trim();
+            var current = ReadAdvancedMeasure(formula, dataSource);
+            if (current is null && listSum is not null && formula?.StartsWith($"[{listSum}(", StringComparison.Ordinal) == true)
+            {
+                current = ReadAdvancedMeasure("[Sum" + formula[(listSum.Length + 1)..], dataSource);
+                projectedSum = current is not null;
+            }
             if (current is null || measure is not null && current != measure)
             {
                 ReportUnsupported(cell, options, "FRX_ADVMATRIX_MEASURE_UNSUPPORTED",
@@ -63,6 +88,9 @@ public sealed partial class FrxReportTemplateSerializer
             }
             measure = current;
         }
+        if (projectedSum)
+            ReportUnsupported(source, options, "FRX_ADVMATRIX_STATIC_SUM",
+                "已将完整的列表累加函数映射为矩阵内置求和，未执行脚本。另存后修改原函数不会改变已转换的聚合。");
 
         // 官方 SortByTotal 使用不带最外层方括号的聚合。只允许本矩阵已计算的那个指标。
         foreach (var header in rows.Concat(columns))
@@ -76,7 +104,7 @@ public sealed partial class FrxReportTemplateSerializer
                 ReportUnsupported(source, options, "FRX_ADVMATRIX_SORT_UNSUPPORTED",
                     "高级矩阵按合计排序暂只支持首个指标的相同聚合与字段，已按原始维度值排序。");
         }
-        if (source.Attribute("Layout") is not null || source.Attribute("Style") is not null ||
+        if (source.Attribute("Layout") is not null && !IsWrappedAdvanced(source) || source.Attribute("Style") is not null && !HasExplicitAdvancedStyle(source) ||
             source.Attribute("ManualBuildEvent") is not null)
             ReportUnsupported(source, options, "FRX_ADVMATRIX_LAYOUT_UNSUPPORTED",
                 "高级矩阵的专用分栏排布、主题和手工生成事件不能完整恢复，当前按已声明的表格原型排版。");
@@ -95,7 +123,15 @@ public sealed partial class FrxReportTemplateSerializer
         normalized.SetAttributeValue("ColumnSubtotalText", columns.Length > 1 ? GetString(columns[1], "Label") : null);
         // 临时投影没有 XML 行号，来自普通矩阵兼容检查的诊断需要回指原始组件。
         var projected = new ReportLoadOptions { RestoreNativeCellPadding = options.RestoreNativeCellPadding };
+        AttachMatrixProjectionContext(source, normalized);
+        ResolveAdvancedRoleDefaults(normalized);
+        normalized.AddAnnotation(new MatrixAdvancedOptions());
         var matrix = MapMatrix(normalized, projected);
+        if (IsWrappedAdvanced(source))
+        {
+            matrix.Advanced = new() { Wrapped = true, WrappedGap = FromFastReportUnits(GetDouble(source, "WrappedGap", 0)) };
+            matrix.HorizontalPagination = true;
+        }
         foreach (var issue in projected.Diagnostics)
             ReportUnsupported(source, options, issue.Code, issue.Message);
         return matrix;

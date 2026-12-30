@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateRuntimeConfigurationFiles>true</GenerateRuntimeConfigurationFiles>
+    <EnableDynamicLoading Condition="'$(ArtsReportRuntimeAot)' != 'true'">true</EnableDynamicLoading>
+    <AssemblyName>ArtsReport.Runtime.Managed</AssemblyName>
+    <DefineConstants Condition="'$(ArtsReportRuntimeDesktop)' == 'true'">$(DefineConstants);AR_DESKTOP</DefineConstants>
+    <DefineConstants Condition="'$(ArtsReportEnableScripts)' != 'false'">$(DefineConstants);AR_SCRIPTS</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(ArtsReportRuntimeAot)' == 'true'">
+    <PublishAot>true</PublishAot>
+    <NativeLib>Shared</NativeLib>
+    <AssemblyName>ArtsReport.Runtime</AssemblyName>
+    <RuntimeFrameworkVersion>8.0.34</RuntimeFrameworkVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ArtsReport.Integration/ArtsReport.Integration.csproj" />
+    <ProjectReference Include="../ArtsReport.Avalonia/ArtsReport.Avalonia.csproj" Condition="'$(ArtsReportRuntimeDesktop)' == 'true'" />
+  </ItemGroup>
+</Project>

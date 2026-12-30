@@ -27,10 +27,25 @@ public partial class Report
         ThrowIfDisposed(); cancellationToken.ThrowIfCancellationRequested();
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         string destination=Path.GetFullPath(path);
+        bool createOnly = _createOnSave && string.Equals(destination, _templateFilePath,
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        await SaveTemplateFileAsync(destination, createOnly, cancellationToken).ConfigureAwait(false);
+        _templateFilePath = destination;
+        _createOnSave = false;
+    }
+
+    /// <summary>程序保存和设计器保存共用同目录原子提交，首次新建不覆盖其他会话已经写入的文件。</summary>
+    /// <param name="destination">已经规范化的绝对目标路径。</param>
+    /// <param name="createOnly">仅在显式保存新建草稿时补齐目录并要求独占创建。</param>
+    /// <param name="cancellationToken">提交前取消，不修改目标文件。</param>
+    /// <returns>完整文件提交成功时完成的任务。</returns>
+    private async Task SaveTemplateFileAsync(string destination, bool createOnly, CancellationToken cancellationToken)
+    {
         using MemoryStream content = new();
         await SaveAsync(content, Path.GetFileName(destination), cancellationToken).ConfigureAwait(false);
-        await WriteFileAtomicallyAsync(destination, content.ToArray(), cancellationToken).ConfigureAwait(false);
-        _templateFilePath=destination;
+        if (createOnly) Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        await WriteFileAtomicallyAsync(destination, content.ToArray(), cancellationToken,
+            createOnly ? static (temporary, target) => File.Move(temporary, target) : null).ConfigureAwait(false);
     }
 
     /// <summary>从当前流位置写模板，不关闭或自动清空调用方流；文件名决定JSON/XML/FRX。</summary>
@@ -100,7 +115,7 @@ public partial class Report
         return aliases.Length == 1 ? aliases[0] : Document.FindDataSource(name);
     }
 
-    /// <summary>注册DataTable当前行，保持CLR类型与精确金额，DBNull转null；在Prepare时读取，不复制或修改宿主表。</summary>
+    /// <summary>注册 DataTable 当前行，业务准备直接读取表，设计器打开时可自动生成 F5 临时快照。DBNull 转 null。</summary>
     public void RegisterData(DataTable data, string name)
     {
         ThrowIfDisposed(); ArgumentNullException.ThrowIfNull(data); ValidateColumns(data.Columns);

@@ -18,6 +18,7 @@ internal partial class DesignerWindow : Window, IDisposable
     internal DesignerWindow(Integration.Report report,Action saved,CancellationToken token,NativePageNumberFormats? pageNumbers=null)
     {
         InitializeComponent();
+        Icon ??= WindowIconProvider.DefaultIcon;
         _controller=new(report,Origin,"message=>chrome.webview.postMessage(message)",ExecuteAsync,ChooseCopyAsync,SetStatus,saved,token,pageNumbers);
         Loaded+=(_,_)=>_initializing=InitializeGuardedAsync();
     }
@@ -54,7 +55,12 @@ internal partial class DesignerWindow : Window, IDisposable
             core.NavigationCompleted+=Navigated;
             try { core.Navigate(Origin+"/index.html");await loaded.Task.WaitAsync(TimeSpan.FromSeconds(120),_controller.Token); }
             finally { core.NavigationCompleted-=Navigated; }
-            await _controller.OpenAsync();
+            if (!await _controller.OpenAsync(message => Task.FromResult(MessageBox.Show(this, message,
+                "预览数据超出上限", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)))
+            {
+                _allowClose = true;
+                if (!_closed) Close();
+            }
         }
         catch(OperationCanceledException) when(_controller.Token.IsCancellationRequested) { }
         catch(Exception error) { Failure=error;_allowClose=true;if(!_closed)Close(); }

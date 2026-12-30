@@ -52,6 +52,28 @@ public static class NativePrintApi
         });
     }
 
+    /// <summary>根据模板与数据准备打印布局，直接交给本机打印队列。此调用不生成中间文件供 PDF 阅读器打开。</summary>
+    /// <param name="templateContent">UTF-8 模板正文。</param>
+    /// <param name="dataJson">UTF-8 运行时数据，可为空指针。</param>
+    /// <param name="printerName">指定队列，优先于选项、模板默认值和系统默认值。</param>
+    /// <param name="optionsJson">同一 JSON 对象内的渲染选项和打印选项，如 templateFileName、parameters、copies。</param>
+    /// <returns>操作返回码。打印失败不会换用其他打印机或自动重试。</returns>
+    [UnmanagedCallersOnly(EntryPoint = "fa_print_report")]
+    public static int PrintReport(IntPtr templateContent, IntPtr dataJson, IntPtr printerName, IntPtr optionsJson)
+        => Execute(() => RequireSuccess(PrintReportCore(templateContent, dataJson, printerName, optionsJson, CreateService(true))));
+
+    /// <summary>复用模板预览、导出的加载和数据绑定，向指定打印服务提交布局。</summary>
+    internal static PrintResult PrintReportCore(IntPtr templateContent, IntPtr dataJson, IntPtr printerName, IntPtr optionsJson, IPrintService service)
+    {
+        var request = CreateRenderRequest(templateContent, dataJson, optionsJson);
+        var options = ReadPrintOptions(optionsJson, printerName);
+        NativeRenderingDependencies.EnsureLoaded();
+        var (report, layout) = new ServerReportRenderService().PrepareLayoutAsync(request).GetAwaiter().GetResult();
+        if (string.IsNullOrWhiteSpace(options.PrinterName)) options.PrinterName = report.DefaultPrinterName;
+        return LayoutPrintDispatcher.PrintAsync(service, layout, report.Name, options, CancellationToken.None)
+            .GetAwaiter().GetResult();
+    }
+
     /// <summary>
     /// 提交 PDF 打印任务。
     /// </summary>
@@ -82,31 +104,30 @@ public static class NativePrintApi
         return Execute(() =>
         {
             string filePath = RequireString(pdfPath, "PDF 文件路径不能为空。");
-            PrintOptions options = ReadPrintOptions(optionsJson);
-            string? requestedPrinterName = NativeUtf8String.Read(printerName);
-
-            if (!string.IsNullOrWhiteSpace(requestedPrinterName))
-            {
-                options.PrinterName = requestedPrinterName;
-            }
-
-            PlatformPrintService service = new(new PlatformPrintServiceOptions
-            {
-                EnableSystemPrinting = systemPrinting,
-                EnableSystemPrinterDiscovery = false,
-            });
-
-            PrintResult result = service.PrintAsync(new PrintJob
+            return RequireSuccess(CreateService(systemPrinting).PrintAsync(new PrintJob
             {
                 Name = "ArtsReport Native PDF Print",
                 FilePath = filePath,
                 ContentKind = PrintJobContentKind.Pdf,
-                Options = options,
-            }).GetAwaiter().GetResult();
-
-            if (!result.Success) throw new PrintException(result.Message);
-            return NativeResultCode.Success;
+                Options = ReadPrintOptions(optionsJson, printerName),
+            }).GetAwaiter().GetResult());
         });
+    }
+
+    /// <summary>为布局和文件作业创建同一平台服务，PDF 工作进程按原生模块的目录定位。</summary>
+    private static PlatformPrintService CreateService(bool systemPrinting) => new(new PlatformPrintServiceOptions
+    {
+        EnableSystemPrinting = systemPrinting,
+        EnableSystemPrinterDiscovery = systemPrinting,
+        WorkerBaseDirectory = NativeRenderingDependencies.GetComponentDirectory(),
+        AllowInteractiveQueues = false,
+    });
+
+    /// <summary>将队列返回的失败统一交由原生异常边界映射。</summary>
+    private static int RequireSuccess(PrintResult result)
+    {
+        if (!result.Success) throw new PrintException(result.Message);
+        return NativeResultCode.Success;
     }
 
     /// <summary>
@@ -269,17 +290,19 @@ public static class NativePrintApi
         return value;
     }
 
-    private static PrintOptions ReadPrintOptions(IntPtr optionsJson)
+    /// <summary>使用已有 AOT 序列化元数据解析打印字段，独立队列参数优先。</summary>
+    /// <param name="optionsJson">打印字段所在的 UTF-8 JSON 对象。</param>
+    /// <param name="printerName">可选的独立队列名。</param>
+    /// <returns>本次提交独有的打印设置。</returns>
+    private static PrintOptions ReadPrintOptions(IntPtr optionsJson, IntPtr printerName)
     {
         string? json = NativeUtf8String.Read(optionsJson);
-
-        if (string.IsNullOrWhiteSpace(json))
-        {
-            return new PrintOptions();
-        }
-
-        return JsonSerializer.Deserialize(json, NativeJsonSerializerContext.Default.PrintOptions)
-            ?? throw new ArgumentException("打印选项 JSON 内容为空。");
+        var options = string.IsNullOrWhiteSpace(json) ? new PrintOptions()
+            : JsonSerializer.Deserialize(json, NativeJsonSerializerContext.Default.PrintOptions)
+                ?? throw new ArgumentException("打印选项 JSON 内容为空。");
+        string? requested = NativeUtf8String.Read(printerName);
+        if (!string.IsNullOrWhiteSpace(requested)) options.PrinterName = requested;
+        return options;
     }
 
     private static ServerReportRenderRequest CreateRenderRequest(IntPtr templateContent, IntPtr dataJson, IntPtr optionsJson)

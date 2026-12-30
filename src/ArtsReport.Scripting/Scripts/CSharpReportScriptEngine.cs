@@ -11,6 +11,9 @@ namespace ArtsReport.Scripting;
 /// </summary>
 public sealed class CSharpReportScriptEngine : IReportScriptEngine
 {
+    /// <summary>本次编译包含脚本能力。实际运行时另按动态代码支持选择进程内或独立宿主。</summary>
+    internal static bool IsIncluded => true;
+
     /// <summary>直接在当前进程使用 Roslyn 时的动态编译能力诊断。</summary>
     internal const string DynamicScriptUnavailable = "当前运行时不支持在进程内动态编译 C#。Native AOT 应用可通过 Integration.Report 和随包部署的 ScriptHost 执行可信脚本。";
 

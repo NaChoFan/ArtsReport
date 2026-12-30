@@ -22,6 +22,8 @@ namespace ArtsReport.Designer.WebAssembly.State;
 /// </summary>
 public sealed partial class DesignerState
 {
+    // 原始 FRX 只在当前编辑会话和它的撤销节点间共享，不进入 JSON、临时数据或另一份模板。
+    private FrxReportTemplateSerializer.EditSource? _frxSource;
     // 设计器必须直接注册 FRX 序列化器；否则扩展名虽能识别，最终仍会被普通 XML 读取器误判。
     private readonly ReportTemplateService _templateService = FastReportTemplateServiceFactory.CreateForDesigner();
     private readonly ReportDataService _dataService = new();
@@ -195,25 +197,36 @@ public sealed partial class DesignerState
         return ValidationIssues.Any(issue => string.Equals(issue.ObjectId, component.Id, StringComparison.Ordinal));
     }
 
-    /// <summary>根据模板问题携带的稳定对象标识定位并选择画布组件。</summary>
+    /// <summary>只定位当前校验产生的问题，按稳定标识切换页面、报表带、组件或单元格。</summary>
     /// <param name="issue">需要定位的问题。</param>
     public void SelectValidationIssue(ReportValidationIssue issue)
     {
         ArgumentNullException.ThrowIfNull(issue);
-        if (issue.Code.StartsWith("EXPRESSION_", StringComparison.Ordinal) && !ValidationIssues.Contains(issue)) return;
-        if (string.IsNullOrWhiteSpace(issue.ObjectId)) return;
+        if (string.IsNullOrWhiteSpace(issue.ObjectId) || !ValidationIssues.Any(current => ReferenceEquals(current, issue))) return;
+        string guidance = DesignerValidationHelp.For(issue);
         if (_bandExpressionIssueTargets.TryGetValue(issue, out ReportBand? targetBand))
         {
             if (!Report.Pages.Any(page => page.Bands.Contains(targetBand))) return;
+            StatusMessage = $"已定位数据带表达式问题：{issue.Path}。{guidance}";
             SelectBand(targetBand);
-            StatusMessage = $"已定位数据带表达式问题：{issue.Path}。";
-            NotifyChanged();
             return;
         }
         foreach (ReportPage page in Report.Pages)
         {
+            if (page.Id == issue.ObjectId)
+            {
+                StatusMessage = $"已定位页面 {page.Name}（{issue.Code}）。{guidance}";
+                SelectPage(page);
+                return;
+            }
             foreach (ReportBand band in page.Bands)
             {
+                if (band.Id == issue.ObjectId)
+                {
+                    StatusMessage = $"已定位报表带 {band.Name}（{issue.Code}）。{guidance}";
+                    SelectBand(band);
+                    return;
+                }
                 ReportComponent? component = EnumerateComponents(band.Components)
                     .FirstOrDefault(item => string.Equals(item.Id, issue.ObjectId, StringComparison.Ordinal));
                 if (component is null) continue;
@@ -223,14 +236,13 @@ public sealed partial class DesignerState
                     if (component is TableObject table && target.Cell is not null)
                     {
                         if (!table.Rows.Any(row => row.Cells.Any(cell => ReferenceEquals(cell, target.Cell)))) return;
+                        StatusMessage = $"已定位单元格表达式问题：{issue.Code}。{guidance}";
                         SelectTableCell(table, target.Cell);
-                        StatusMessage = $"已定位单元格表达式问题：{issue.Code}。";
-                        NotifyChanged();
                         return;
                     }
                 }
+                StatusMessage = $"已定位模板问题：{issue.Code}。{guidance}";
                 SelectComponent(component);
-                StatusMessage = $"已定位模板问题：{issue.Code}。";
                 return;
             }
         }
@@ -238,19 +250,28 @@ public sealed partial class DesignerState
     /// <summary>
     /// 新建默认报表。
     /// </summary>
-    public void NewReport()
+    public void NewReport() => BeginNewReport(CreateDefaultReport());
+
+    /// <summary>从统一空白工厂开始设计，不继承示例数据、预览快照、对话框或已有模板的扩展节点。</summary>
+    internal void NewBlankReport() => BeginNewReport(ReportDocumentFactory.CreateBlank());
+
+    /// <summary>用全新报表替换当前草稿，并将整次替换作为一个可撤销操作。</summary>
+    /// <param name="document">已经构造好的初始页及空白报表带。</param>
+    private void BeginNewReport(ReportDocument document)
     {
         CaptureUndoSnapshot();
         _savedReportJson = null;
-        Report = CreateDefaultReport();
+        Report = document;
         _openedFrx = false;
+        _frxSource = null;
         InvalidateScriptAnalysis();
-        InvalidateExpressionIssues();
+        InvalidateValidationIssues(documentChanged: true);
         ResetPreviewData(false, true);
         ImportDiagnostics = [];
         SelectedPage = Report.Pages[0];
         SelectedBand = SelectedPage.Bands[0];
         SelectedComponent = null;
+        ResetComponentSelection();
         StatusMessage = "已新建报表。";
         ErrorMessage = null;
         HasUnsavedChanges = true;
@@ -315,10 +336,14 @@ public sealed partial class DesignerState
             ReportPreviewData? data = previewData is null ? null : ReportPreviewData.Parse(report, previewData);
             if (data is not null) await data.ResolveAsync(report).ConfigureAwait(false);
             byte[] savePoint = ReportTemplateService.CaptureSnapshot(report);
+            var source = options.LoadedFormat == TemplateFormat.Frx
+                ? FrxReportTemplateSerializer.EditSource.Capture(templateContent, report, options.Diagnostics.Count > 0,
+                    EnumerateComponents(report.Pages.SelectMany(page => page.Bands).SelectMany(band => band.Components))) : null;
             EnsurePreviewDataVersion(version);
             if (!ReferenceEquals(previous, Report)) throw new ReportDataSourceException("打开期间报告已改变，未发布旧请求。");
             CaptureUndoSnapshot();
             _openedFrx = effectiveFileName.EndsWith(".frx", StringComparison.OrdinalIgnoreCase);
+            _frxSource = source;
             LoadReport(report, options.Diagnostics.Count == 0 ? "已打开模板。" : $"已打开模板，但有 {options.Diagnostics.Count} 项兼容性警告；请保留原始文件并检查导入诊断。", savePoint, data);
             ImportDiagnostics = options.Diagnostics.ToArray();
         }
@@ -355,8 +380,12 @@ public sealed partial class DesignerState
         {
             IsBusy = true;
             NotifyChanged();
-            await _templateService.SaveAsync(stream, NormalizeTemplateFileName(fileName), Report).ConfigureAwait(false);
+            var source = _frxSource;
+            var owner = Report;
+            await _templateService.SaveAsync(stream, NormalizeTemplateFileName(fileName), owner).ConfigureAwait(false);
             string template = Encoding.UTF8.GetString(stream.GetBuffer(), 0, checked((int)stream.Length));
+            if (source is not null && NormalizeTemplateFileName(fileName).EndsWith(".frx", StringComparison.OrdinalIgnoreCase))
+                template = source.Merge(template, EnumerateComponents(owner.Pages.SelectMany(page => page.Bands).SelectMany(band => band.Components)));
 
             // 这里只生成内存文本，既没有写入文件，也无法证明用户已保留下载，不能清除未保存标记。
             ErrorMessage = null;
@@ -384,21 +413,51 @@ public sealed partial class DesignerState
     /// 生成当前报表的 HTML 预览。
     /// </summary>
     /// <returns>HTML 预览内容。</returns>
-    public async Task<string> PreviewHtmlAsync()
+    public Task<string> PreviewHtmlAsync() => PreviewHtmlWithInputsAsync(null);
+
+    /// <summary>用本次表单输入生成设计预览。仅向本次布局上下文写入已声明控件的值。</summary>
+    /// <param name="inputs">按成员完整路径提供的输入，为空时使用模板中的声明值。</param>
+    /// <returns>预览 HTML，失败时沿用统一的错误提示并返回空串。</returns>
+    internal async Task<string> PreviewHtmlWithInputsAsync(IReadOnlyDictionary<string, string>? inputs)
+    {
+        EndInteractivePreview();
+        return await RenderPreviewAsync(inputs, false).ConfigureAwait(false);
+    }
+
+    /// <summary>根据本次表单值和当前展开状态渲染。交互刷新期间保留原框架，避免丢失滚动位置。</summary>
+    /// <param name="inputs">仅本轮生效的声明式表单值。</param>
+    /// <param name="refresh">是否由当前预览中的有效操作发起。</param>
+    /// <returns>最新预览或失败时的空串。</returns>
+    private async Task<string> RenderPreviewAsync(IReadOnlyDictionary<string, string>? inputs, bool refresh)
     {
         try
         {
             int previewVersion = _previewDataVersion;
+            int generation = _interactivePreviewGeneration;
             // 新尝试不复用旧快照；字体准备/数据/布局失败时也不能继续展示上次结果。
-            PreviewHtml = null;
+            if (!refresh) PreviewHtml = null;
+            // 普通预览重试不改变导出参数，保留其他格式的有效结果。
+            if (refresh || inputs is { Count: > 0 }) ClearGeneratedDownloads();
             IsLayoutOnlyPreview = false;
             IsBusy = true;
             NotifyChanged();
             bool layoutOnly = CanPreviewFrxLayout();
-            RenderContext context = await CreateRenderContextAsync(RenderFormat.Html, layoutOnly).ConfigureAwait(false);
+            RenderContext context = await CreateRenderContextAsync(RenderFormat.Html, layoutOnly, inputs).ConfigureAwait(false);
+            if (generation != _interactivePreviewGeneration) return string.Empty;
             context.Purpose = Layout.Output.RenderPurpose.Preview;
+            var commands = new Dictionary<string, (string Name, string Key)>(StringComparer.Ordinal);
+            _matrixDetailCommands.Clear();
+            _chartDetailCommands.Clear();
+            if (!layoutOnly) context.FormatOptions = CreateDetailInteraction(commands);
             RenderResult result = await _htmlRenderer.RenderAsync(context).ConfigureAwait(false);
             EnsurePreviewDataVersion(previewVersion);
+            if (generation != _interactivePreviewGeneration)
+            {
+                _matrixDetailCommands.Clear();
+                return string.Empty;
+            }
+            _detailCommands = commands;
+            _currentPreviewInputs = inputs is null ? null : new Dictionary<string, string>(inputs, StringComparer.Ordinal);
             PreviewHtml = Encoding.UTF8.GetString(result.Content);
             IsLayoutOnlyPreview = layoutOnly;
             ErrorMessage = null;
@@ -408,6 +467,7 @@ public sealed partial class DesignerState
         }
         catch (Exception exception) when (exception is ReportDataSourceException or ReportLayoutException or ReportRenderingException or ReportExpressionException)
         {
+            EndInteractivePreview();
             SetError($"生成预览失败：{exception.Message}");
             return string.Empty;
         }
@@ -678,12 +738,19 @@ public sealed partial class DesignerState
         MarkChanged();
     }
 
-    /// <summary>添加一个数据连接定义；连接只作为模板元数据保存，不会由设计器主动打开。</summary>
-    public void AddDataConnection()
+    /// <summary>添加一个数据连接定义；优先选用集成系统提供的首个驱动，连接只作为模板元数据保存。</summary>
+    public void AddDataConnection() => AddDataConnection(null);
+
+    /// <summary>使用指定提供程序名称添加一个数据连接定义；连接只作为模板元数据保存，不会由设计器主动打开。</summary>
+    /// <param name="providerName">目标提供程序名称；为空时优先选用宿主注册的首个驱动。</param>
+    public void AddDataConnection(string? providerName)
     {
         CaptureEditSnapshot();
         int index = Report.DataConnections.Count + 1;
-        Report.DataConnections.Add(new ReportDataConnection { Name = $"Connection{index}", Provider = "MsSqlDataConnection" });
+        string effectiveProvider = !string.IsNullOrWhiteSpace(providerName)
+            ? providerName.Trim()
+            : HostDatabaseProviders.FirstOrDefault()?.ProviderName ?? "MsSqlDataConnection";
+        Report.DataConnections.Add(new ReportDataConnection { Name = $"Connection{index}", Provider = effectiveProvider });
         MarkChanged();
     }
 
@@ -719,13 +786,20 @@ public sealed partial class DesignerState
     public void UpdateDataRelation(ReportDataRelation relation, Action<ReportDataRelation> update)
     {
         ArgumentNullException.ThrowIfNull(relation); ArgumentNullException.ThrowIfNull(update);
-        CaptureEditSnapshot(); update(relation); MarkChanged();
+        CaptureEditSnapshot();
+        update(relation);
+        ClearOrphanedDialogLinks();
+        MarkChanged();
     }
 
     /// <summary>删除数据源关系定义。</summary>
     public void RemoveDataRelation(ReportDataRelation relation)
     {
-        ArgumentNullException.ThrowIfNull(relation); CaptureEditSnapshot(); Report.DataRelations.Remove(relation); MarkChanged();
+        ArgumentNullException.ThrowIfNull(relation);
+        CaptureEditSnapshot();
+        Report.DataRelations.Remove(relation);
+        ClearOrphanedDialogLinks();
+        MarkChanged();
     }
 
     /// <summary>向指定数据源添加查询参数。</summary>
@@ -825,6 +899,7 @@ public sealed partial class DesignerState
         }
         Report.DataRelations.RemoveAll(relation => string.Equals(relation.ParentDataSourceName, dataSource.Name, StringComparison.OrdinalIgnoreCase)
             || string.Equals(relation.ChildDataSourceName, dataSource.Name, StringComparison.OrdinalIgnoreCase));
+        ClearOrphanedDialogLinks();
         MarkChanged();
     }
 
@@ -873,7 +948,17 @@ public sealed partial class DesignerState
         ArgumentNullException.ThrowIfNull(dataSource);
         ArgumentNullException.ThrowIfNull(field);
         if (SelectedBand is null || !CanPlaceDataField(dataSource, field, SelectedBand)) return;
-        AddComponent(CreateDataFieldText(field, 10, 6, dataSource), fieldSource: dataSource);
+        var owner = SelectedComponent as ContainerObject
+            ?? (SelectedComponent is null ? null : FindOwningContainer(SelectedComponent));
+        var settings = SelectedPage?.Settings;
+        double width = owner?.Width ?? (settings is null ? 190 : settings.Width - settings.LeftMargin - settings.RightMargin);
+        var text = CreateDataFieldText(field, 0, 0, dataSource);
+        if (!TryPlaceField(text, owner?.Components ?? SelectedBand.Components, width, owner?.Height ?? SelectedBand.Height))
+        {
+            SetError("当前区域没有足够的空间。请增大报表带或容器，或拖动字段指定放置位置。");
+            return;
+        }
+        AddComponent(text, owner, useSelectionContainer: false, fieldSource: dataSource);
     }
 
     /// <summary>
@@ -938,6 +1023,15 @@ public sealed partial class DesignerState
         SelectedComponent = created[^1];
         StatusMessage = $"已按“{GetDataFieldLayoutName(layoutKind)}”模板放置 {valid.Count} 个字段。";
         MarkChanged();
+    }
+
+    /// <summary>将报表默认打印机作为一次元数据编辑保存。编辑期间不访问本机设备，也不更改系统默认值。</summary>
+    /// <param name="value">打印端的队列名称。保留名称中的空格，清空时取消模板指定的队列。</param>
+    internal void UpdateDefaultPrinterName(string? value)
+    {
+        string? name = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        if (Report.DefaultPrinterName == name) return;
+        UpdateReportMetadata(report => report.DefaultPrinterName = name);
     }
 
     /// <summary>更新报表级作者、说明、最大准备页数等元数据，并记录单步撤销。</summary>
@@ -1060,10 +1154,16 @@ public sealed partial class DesignerState
     public void CancelPaletteDrag()
     {
         if (!HasPendingPaletteItem) return;
+        ClearPendingPaletteItem();
+        NotifyChanged();
+    }
+
+    /// <summary>结束待放置状态，由取消、放置或校验失败的原有通知统一刷新画布。</summary>
+    private void ClearPendingPaletteItem()
+    {
         _dragTool = null;
         _dragDataSource = null;
         _dragDataField = null;
-        NotifyChanged();
     }
 
     /// <summary>把当前工具箱项目放到指定 Band 坐标。</summary>
@@ -1203,6 +1303,7 @@ public sealed partial class DesignerState
     private void RenameDataFieldReferences(ReportDataSource dataSource, string oldName, string newName)
     {
         DesignerExpressionReferences.RenameQualified(Report, dataSource, oldName, newName);
+        RenameDialogColumn(dataSource.Name, oldName, newName);
         foreach (ReportDataField sibling in dataSource.Fields)
             sibling.Expression = RenameFieldExpression(sibling.Expression, oldName, newName);
         foreach (ReportDataParameter parameter in dataSource.Parameters)
@@ -1213,6 +1314,8 @@ public sealed partial class DesignerState
             bool bandUsesSource = string.Equals(band.DataSourceName, dataSource.Name, StringComparison.OrdinalIgnoreCase);
             if (bandUsesSource)
             {
+                band.IdColumn = RenameHierarchyField(band.IdColumn, dataSource.Name, oldName, newName);
+                band.ParentIdColumn = RenameHierarchyField(band.ParentIdColumn, dataSource.Name, oldName, newName);
                 band.DetailKeyExpression = RenameFieldExpression(band.DetailKeyExpression, oldName, newName);
                 band.SortExpression = RenameFieldExpression(band.SortExpression, oldName, newName);
                 band.FilterExpression = RenameFieldExpression(band.FilterExpression, oldName, newName);
@@ -1253,7 +1356,11 @@ public sealed partial class DesignerState
             if (component is BarcodeObject barcode) barcode.Expression = RenameFieldExpression(barcode.Expression, oldName, newName);
             if (component is GaugeObject gauge) gauge.Expression = RenameFieldExpression(gauge.Expression, oldName, newName);
             if (component is RFIDLabel label) RenameRfidFields(label, dataSourceName, oldName, newName);
-            if (component is CheckBoxObject checkBox) checkBox.Expression = RenameFieldExpression(checkBox.Expression, oldName, newName);
+            if (component is CheckBoxObject checkBox)
+            {
+                checkBox.Expression = RenameFieldExpression(checkBox.Expression, oldName, newName);
+                if (string.Equals(checkBox.DetailKeyField, oldName, StringComparison.OrdinalIgnoreCase)) checkBox.DetailKeyField = newName;
+            }
             if (component is RichTextObject richText) richText.Expression = RenameFieldExpression(richText.Expression, oldName, newName);
             if (component is TableObject table)
                 foreach (TableCell cell in table.Rows.SelectMany(row => row.Cells))
@@ -1315,6 +1422,7 @@ public sealed partial class DesignerState
             case DesignerToolKind.Map: AddMap(); break;
             case DesignerToolKind.DigitalSignature: AddDigitalSignature(); break;
             case DesignerToolKind.Chart: AddChart(); break;
+            case DesignerToolKind.Sparkline: AddSparkline(); break;
             case DesignerToolKind.Gauge: AddGauge(); break;
             case DesignerToolKind.Rfid: AddRfid(); break;
             case DesignerToolKind.Matrix: AddMatrix(); break;
@@ -1353,10 +1461,12 @@ public sealed partial class DesignerState
     public void BindDataSourceToBand(ReportDataSource? dataSource, ReportBand band)
     {
         ArgumentNullException.ThrowIfNull(band);
-        _dragTool = null;
-        _dragDataSource = null;
-        _dragDataField = null;
-        if (dataSource is null) return;
+        if (dataSource is null)
+        {
+            CancelPaletteDrag();
+            return;
+        }
+        ClearPendingPaletteItem();
         if (!Report.DataSources.Contains(dataSource) || !dataSource.Enabled || string.IsNullOrWhiteSpace(dataSource.Name))
         {
             StatusMessage = "数据源不可用，未修改 Band 绑定。";
@@ -1399,16 +1509,16 @@ public sealed partial class DesignerState
     public void DropDataField(ReportBand band, ContainerObject? container, double left, double top)
     {
         ArgumentNullException.ThrowIfNull(band);
-        if (_dragDataSource is null || _dragDataField is null || string.IsNullOrWhiteSpace(_dragDataField.Name)) return;
-        if (!CanPlaceDataField(_dragDataSource, _dragDataField, band)) { _dragDataSource = null; _dragDataField = null; return; }
+        if (_dragDataSource is not { } source || _dragDataField is not { } field) return;
         if (container is not null && !ContainsComponent(band.Components, container))
             throw new ArgumentException("目标容器不属于指定 Band。", nameof(container));
+        // 工具箱在窗口捕获阶段接管松手，画布只能在校验或新增发出的状态通知中移除放置提示。
+        ClearPendingPaletteItem();
+        if (!CanPlaceDataField(source, field, band)) return;
         if (SelectedBand != band) SelectBand(band);
         if (IsGridSnapEnabled) { left = SnapToGrid(left); top = SnapToGrid(top); }
-        TextObject textObject = CreateDataFieldText(_dragDataField, left, top, _dragDataSource);
-        AddComponent(textObject, container, useSelectionContainer: false, fieldSource: _dragDataSource);
-        _dragDataSource = null;
-        _dragDataField = null;
+        TextObject textObject = CreateDataFieldText(field, left, top, source);
+        AddComponent(textObject, container, useSelectionContainer: false, fieldSource: source);
     }
 
     private TextObject CreateDataFieldText(ReportDataField field, double left, double top, ReportDataSource source) => new()
@@ -1433,10 +1543,16 @@ public sealed partial class DesignerState
         {
             // Name 是运行时稳定标识；设计器改名时必须同步所有引用，Alias 仅负责显示，不能参与关联。
             DesignerExpressionReferences.RenameQualified(Report, dataSource, null, name);
+            RenameDialogColumn(oldName, null, name);
             dataSource.Name = name;
             foreach (ReportBand band in Report.Pages.SelectMany(page => page.Bands))
             {
-                if (string.Equals(band.DataSourceName, oldName, StringComparison.OrdinalIgnoreCase)) band.DataSourceName = name;
+                if (string.Equals(band.DataSourceName, oldName, StringComparison.OrdinalIgnoreCase))
+                {
+                    band.IdColumn = RenameHierarchySource(band.IdColumn, oldName, name);
+                    band.ParentIdColumn = RenameHierarchySource(band.ParentIdColumn, oldName, name);
+                    band.DataSourceName = name;
+                }
                 foreach (ReportComponent component in EnumerateComponents(band.Components))
                 {
                     if (component is ChartObject chart)
@@ -1856,13 +1972,18 @@ public sealed partial class DesignerState
     public void AddChart()
     {
         string? source = DefaultComponentSource();
+        // 无架构的示例数据沿用原有默认值。已有字段字典时，不为用户的数据源生成不存在的引用。
+        bool hasSchema = source is not null && Report.FindDataSource(source)?.Fields.Count > 0;
+        string[] fields = ChartFields(source);
+        string category = DesignerExpressionCatalog.FieldReference(source, "Name");
+        string value = DesignerExpressionCatalog.FieldReference(source, "Amount");
         AddComponent(new ChartObject
         {
             Name = CreateComponentName("Chart"),
-            Title = "销售趋势",
+            Title = !hasSchema && source is not null ? "销售趋势" : "图表",
             DataSourceName = source,
-            CategoryExpression = DesignerExpressionCatalog.FieldReference(source, "Name"),
-            ValueExpression = DesignerExpressionCatalog.FieldReference(source, "Amount"),
+            CategoryExpression = hasSchema && !fields.Contains(category) ? string.Empty : category,
+            ValueExpression = hasSchema && !fields.Contains(value) ? string.Empty : value,
             Left = 80,
             Top = 38,
             Width = 80,
@@ -2618,7 +2739,8 @@ public sealed partial class DesignerState
     private void MarkChanged(bool geometryOnly)
     {
         InvalidateGeneratedFiles();
-        InvalidateExpressionIssues();
+        if (!geometryOnly) CheckSqlTrialsAfterEdit();
+        InvalidateValidationIssues();
         if (!geometryOnly) InvalidateScriptAnalysis();
         HasUnsavedChanges = true;
         ErrorMessage = null;
@@ -2709,7 +2831,7 @@ public sealed partial class DesignerState
     {
         IsScriptEditorOpen = false;
         FocusedScriptMethod = null;
-        InvalidateExpressionIssues();
+        InvalidateValidationIssues(documentChanged: true);
         InvalidateScriptAnalysis();
         ResetPreviewData(false, true);
         Report = report;
@@ -2733,7 +2855,8 @@ public sealed partial class DesignerState
         NotifyChanged();
     }
 
-    private async Task<RenderContext> CreateRenderContextAsync(RenderFormat format, bool layoutOnly = false)
+    private async Task<RenderContext> CreateRenderContextAsync(RenderFormat format, bool layoutOnly = false,
+        IReadOnlyDictionary<string, string>? inputs = null)
     {
         ClearRuntimeExpressionIssues();
         ReportDocument owner = Report;
@@ -2743,6 +2866,18 @@ public sealed partial class DesignerState
         EnsurePreviewDataVersion(version);
         if (!ReferenceEquals(owner, Report)) throw new ReportDataSourceException("报告已切换，请重新生成预览。");
         ReportExecutionContext executionContext = await ResolvePreviewDataAsync(owner, layoutOnly).ConfigureAwait(false);
+        // 精简版 WebAssembly ICU 不一定包含拼音排序表。只将文字比较交给当前浏览器，数据仍在本机。
+        if (_browserRuntime is Microsoft.JSInterop.IJSInProcessRuntime local)
+            executionContext.BandTextComparison = (a, b) => local.Invoke<int>("artsReportText.compare", [a, b]);
+        if (_matrixDetailView is not null) owner = _matrixDetailView;
+        if (format != RenderFormat.Html) inputs ??= _currentPreviewInputs;
+        foreach (var choice in _expandedDetails)
+            executionContext.Parameters.Set(choice.Key + ".ExpandedKeys", choice.Value);
+        foreach (var pair in _matrixDetailParameters) executionContext.Parameters.Set(pair.Key, pair.Value);
+        if (inputs is not null)
+            foreach (var input in owner.Dialogs.SelectMany(dialog => dialog.Controls))
+                if (input.InputPath() is { } path && inputs.TryGetValue(path, out string? value))
+                    executionContext.Parameters.Set(path, value);
         EnsurePreviewDataVersion(version);
         ReportComponent? failedComponent = null;
         bool hasOwnedConditionLayoutFailure = false;
@@ -2767,9 +2902,13 @@ public sealed partial class DesignerState
                 Continuation = Continuation,
                 AutoCalculateTotalPages = pageFormatter is null,
                 UseLegacyTextLayout = pageFormatter is not null,
+                PremeasureParagraphs = true,
+                EncodeBarcodeImage = format == RenderFormat.Html ? EncodeBrowserBarcode : null,
                 PreserveEmptyTextHeight = layoutOnly,
                 ResolveDisplayValue = CreatePreviewDisplayRules(owner, executionContext, layoutOnly),
+                MatrixPreview = format == RenderFormat.Html ? _matrixPreview.BeginRender() : null,
                 ResolveRowAppearance = NativeRowAppearanceRules.Create(owner),
+                ResolveRightToLeft = NativeRowDirectionRules.Create(owner),
                 PageChildVisibility = bandRules?.Visibility,
                 RecordBreakIntervals = bandRules?.PageSizes,
                 TextMeasurer = _textMeasurer,
@@ -2879,6 +3018,11 @@ public sealed partial class DesignerState
 
         EnsurePreviewDataVersion(version);
 
+        if (OperatingSystem.IsBrowser() && _browserRuntime is not null)
+        {
+            await PrepareColorKeysAsync(layoutDocument);
+            EnsurePreviewDataVersion(version);
+        }
         return new RenderContext
         {
             LayoutDocument = layoutDocument,

@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
+using ArtsReport.Avalonia.Views;
 
 namespace ArtsReport.Avalonia.Preview;
 
@@ -8,7 +9,11 @@ namespace ArtsReport.Avalonia.Preview;
 internal partial class PrintConfirmation : Window
 {
     /// <summary>加载确认窗口的声明式布局，确认文字由调用窗口提供。</summary>
-    public PrintConfirmation() => AvaloniaXamlLoader.Load(this);
+    public PrintConfirmation()
+    {
+        AvaloniaXamlLoader.Load(this);
+        Icon ??= WindowIconProvider.DefaultIcon;
+    }
 
     /// <summary>用户明确确认打印当前预览范围后返回同意。</summary>
     /// <param name="sender">确认按钮。</param>

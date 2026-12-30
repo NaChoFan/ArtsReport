@@ -17,11 +17,103 @@
     <RepositoryUrl>https://github.com/NaChoFan/ArtsReport</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageReadmeFile>NUGET.md</PackageReadmeFile>
+    <PackageReleaseNotes>Embed the report designer, preview and export in ASP.NET Core MVC or Minimal APIs with ArtsReport.AspNetCore. Share the designer assets and validated preview snapshots with desktop hosts.</PackageReleaseNotes>
     <Version>0.1.0</Version>
   </PropertyGroup>
-
   <ItemGroup>
-    <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="$(MSBuildProjectDirectory)/NUGET.md" Pack="true" PackagePath="\" Visible="false" Condition="Exists('$(MSBuildProjectDirectory)/NUGET.md')" />
   </ItemGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ArtsReport.Core'">
+    <Description>ArtsReport · 报表文档、组件与格式模型。Report document and component model.</Description>
+    <PackageTags>ArtsReport reporting reports pdf excel dotnet 报表</PackageTags>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ArtsReport.Serialization'">
+    <Description>ArtsReport · 报表模板的 JSON 和 XML 读写。JSON and XML template serialization.</Description>
+    <PackageTags>ArtsReport reporting reports pdf excel dotnet 报表</PackageTags>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ArtsReport.Data'">
+    <Description>ArtsReport · 数据源、参数和报表表达式。Data sources, parameters and expressions.</Description>
+    <PackageTags>ArtsReport reporting reports pdf excel dotnet 报表</PackageTags>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ArtsReport.Data.Providers'">
+    <Description>ArtsReport · 可选的数据库方言和元数据适配器，驱动由应用提供。Database dialects and metadata adapters.</Description>
+    <PackageTags>ArtsReport reporting reports pdf excel dotnet 报表</PackageTags>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ArtsReport.Imaging'">
+    <Description>ArtsReport · 报表图片处理与解码。Image processing for reports.</Description>
+    <PackageTags>ArtsReport reporting reports pdf excel dotnet 报表</PackageTags>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ArtsReport.Layout'">
+    <Description>ArtsReport · 报表布局、数据带和分页。Report layout and pagination.</Description>
+    <PackageTags>ArtsReport reporting reports pdf excel dotnet 报表</PackageTags>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ArtsReport.Rendering'">
+    <Description>ArtsReport · 报表渲染接口与输出格式。Rendering interfaces and output formats.</Description>
+    <PackageTags>ArtsReport reporting reports pdf excel dotnet 报表</PackageTags>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ArtsReport.Compatibility.FastReport'">
+    <Description>ArtsReport · FastReport FRX 模板导入与格式兼容。FRX template import and compatibility.</Description>
+    <PackageTags>ArtsReport reporting reports pdf excel dotnet 报表</PackageTags>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ArtsReport.Scripting'">
+    <Description>ArtsReport · 可信报表模板的 C# 脚本支持。C# scripting for trusted templates.</Description>
+    <PackageTags>ArtsReport reporting reports pdf excel dotnet 报表</PackageTags>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ArtsReport.Export.Common'">
+    <Description>ArtsReport · 报表导出器共用组件。Common utilities for report exporters.</Description>
+    <PackageTags>ArtsReport reporting reports pdf excel dotnet 报表</PackageTags>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ArtsReport.Export.Pdf'">
+    <Description>ArtsReport · 报表 PDF 导出器。PDF export for ArtsReport.</Description>
+    <PackageTags>ArtsReport reporting reports pdf excel dotnet 报表</PackageTags>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ArtsReport.Export.Excel'">
+    <Description>ArtsReport · 报表 Excel 导出器。Excel workbook export for ArtsReport.</Description>
+    <PackageTags>ArtsReport reporting reports pdf excel dotnet 报表</PackageTags>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ArtsReport.Export.Word'">
+    <Description>ArtsReport · 报表 Word 导出器。Word document export for ArtsReport.</Description>
+    <PackageTags>ArtsReport reporting reports pdf excel dotnet 报表</PackageTags>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ArtsReport.Application'">
+    <Description>ArtsReport · 报表准备、排版与导出服务。Report preparation, pagination and export services.</Description>
+    <PackageTags>ArtsReport reporting reports pdf excel dotnet 报表</PackageTags>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ArtsReport.Printing.Core'">
+    <Description>ArtsReport · 打印任务和打印机抽象。Print jobs and printer abstractions.</Description>
+    <PackageTags>ArtsReport reporting reports pdf excel dotnet 报表</PackageTags>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ArtsReport.Printing.Platform'">
+    <Description>ArtsReport · 报表打印平台适配器。Platform adapters for printing.</Description>
+    <PackageTags>ArtsReport reporting reports pdf excel dotnet 报表</PackageTags>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ArtsReport.Integration'">
+    <Description>ArtsReport · 面向 .NET 应用的报表入口，支持模板、数据绑定、分页和 PDF、Excel、Word 导出。Start here to generate reports in .NET.</Description>
+    <PackageTags>ArtsReport reporting reports pdf excel dotnet 报表</PackageTags>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ArtsReport.Viewer.Web'">
+    <Description>ArtsReport · 浏览器报表查看器。Web report viewer.</Description>
+    <PackageTags>ArtsReport reporting reports pdf excel dotnet 报表</PackageTags>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ArtsReport.WinForms'">
+    <Description>ArtsReport · Windows Forms 报表预览窗口和设计器。Report preview and designer for WinForms.</Description>
+    <PackageTags>ArtsReport reporting reports pdf excel dotnet 报表</PackageTags>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ArtsReport.Wpf'">
+    <Description>ArtsReport · WPF 报表预览窗口和设计器。Report preview and designer for WPF.</Description>
+    <PackageTags>ArtsReport reporting reports pdf excel dotnet 报表</PackageTags>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ArtsReport.Avalonia'">
+    <Description>ArtsReport · Avalonia 报表预览窗口和设计器。Report preview and designer for Avalonia.</Description>
+    <PackageTags>ArtsReport reporting reports pdf excel dotnet 报表</PackageTags>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ArtsReport.Designer.Assets'">
+    <Description>ArtsReport · 报表设计器的 WebAssembly 静态资源。WebAssembly assets for the report designer.</Description>
+    <PackageTags>ArtsReport reporting reports pdf excel dotnet 报表</PackageTags>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ArtsReport.NativeSdk'">
+    <Description>ArtsReport · 原生 C ABI 的 .NET 封装，需单独部署原生库。.NET bindings for the separately deployed native runtime.</Description>
+    <PackageTags>ArtsReport reporting reports pdf excel dotnet 报表</PackageTags>
+  </PropertyGroup>
 </Project>

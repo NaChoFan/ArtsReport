@@ -10,13 +10,13 @@ namespace ArtsReport.Tests.Compatibility.Frx;
 /// <summary>商业原生Matrix描述符集合与历史扁平结构的共同运行回归，不能以占位文本代替真实聚合。</summary>
 public sealed class FrxNativeMatrixDescriptorTests
 {
-    /// <summary>官方未删减样本必须恢复两级行轴和真实聚合，模板外观的缺口必须以诊断明确披露。</summary>
+    /// <summary>严格恢复两级行轴、真实聚合和源模板的隔行条件，验证第二个分组的着色与设计基线互不影响。</summary>
     [Fact]
     public async Task UnmodifiedOfficialMatrixSampleRestoresDescriptorsAndAggregates()
     {
         string path = Path.Combine(AppContext.BaseDirectory, "Samples", "FastReport", "unsupported-official-matrix-alternate-row.frx");
         await using FileStream input = File.OpenRead(path);
-        ReportLoadOptions options = new();
+        ReportLoadOptions options = new() { RejectUnsupportedContent = true };
         FrxReportTemplateSerializer serializer = new();
         var report = await serializer.ReadAsync(input, options);
         var matrix = Assert.Single(report.Pages.SelectMany(page => page.Bands).SelectMany(band => band.Components).OfType<MatrixObject>());
@@ -26,19 +26,28 @@ public sealed class FrxNativeMatrixDescriptorTests
         Assert.Equal("Segoe UI", matrix.Appearance!.Detail.Detail.FontFamily);
         Assert.Equal("#f5f5f5", matrix.Appearance.Detail.Detail.Background);
         Assert.Equal("#82b482", matrix.Appearance.Headers[0].RowHeaders[0].Background);
-        Assert.Equal(20.46 / 3.78, matrix.Appearance.Detail.Height, 8); // 恢复源设计基线，不把它冒充自动运行结果；严格诊断仍保留。
-        Assert.Equal("FRX_MATRIX_TEMPLATE_UNSUPPORTED", Assert.Single(options.Diagnostics).Code);
+        Assert.Equal(20.46 / 3.78, matrix.Appearance.Detail.Height, 8);
+        Assert.Empty(options.Diagnostics);
+        var stripe = Assert.Single(matrix.Appearance.Detail.Detail.ConditionalFormats);
+        Assert.Equal("Matrix1.RowIndex % 2 != 0", stripe.Condition);
+        Assert.Equal("#dcdcdc", stripe.Background);
         ReportExecutionContext context = new();
-        context.SetTable(new("MatrixDemo", new[] { 2m, 8m }.Select(value => new ReportDataRow(new Dictionary<string, object?>
-            { ["Year"] = 2026, ["Month"] = 10, ["Name"] = "Employee", ["Revenue"] = value }))));
+        context.SetTable(new("MatrixDemo", new[] { 2m, 8m, 7m }.Select(value => new ReportDataRow(new Dictionary<string, object?>
+            { ["Year"] = 2026, ["Month"] = value == 7 ? 11 : 10, ["Name"] = "Employee", ["Revenue"] = value }))));
         BasicReportExpressionEvaluator evaluator = new();
         var layout = await new ReportLayoutEngine().LayoutAsync(report, new() { ExecutionContext = context,
             EvaluateExpression = (expression, execution) => evaluator.Evaluate(expression, new() { ExecutionContext = execution }) });
         var table = Assert.IsType<TableLayoutContent>(Assert.Single(layout.Pages.SelectMany(page => page.Bands).SelectMany(band => band.Components).Where(component => component.SourceName == matrix.Name)).Content);
         Assert.Equal(10d.ToString("C2", System.Globalization.CultureInfo.CurrentCulture), table.Rows[1].Cells[2].Text);
         Assert.Equal(10, table.Rows[1].Cells[2].NumericValue);
-        input.Position = 0;
-        await Assert.ThrowsAsync<ReportTemplateSerializationException>(() => serializer.ReadAsync(input, new() { RejectUnsupportedContent = true }));
+        Assert.Equal("#f5f5f5", table.Rows[1].Cells[2].Background);
+        Assert.Equal("#dcdcdc", table.Rows[2].Cells.First(cell => cell.NumericValue == 7).Background);
+        using var output = new MemoryStream();
+        await serializer.WriteAsync(report, output, new());
+        output.Position = 0;
+        var restored = await serializer.ReadAsync(output, new() { RejectUnsupportedContent = true });
+        var copy = Assert.Single(restored.Pages.SelectMany(page => page.Bands).SelectMany(band => band.Components).OfType<MatrixObject>());
+        Assert.Equal(stripe.Condition, Assert.Single(copy.Appearance!.Detail.Detail.ConditionalFormats).Condition);
     }
 
     /// <summary>原生单指标五种聚合在直接和保存重开两条链路都消费宿主数据，而不是忽略Cell.Function。</summary>

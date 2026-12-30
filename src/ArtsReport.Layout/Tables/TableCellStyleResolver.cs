@@ -15,7 +15,14 @@ public static class TableCellStyleResolver
         ArgumentNullException.ThrowIfNull(cell);
         return new()
         {
-            Content = new TextLayoutContent { WordWrap = cell.WordWrap, UseFontMetricsLineHeight = true, Padding = ReportPaddingGeometry.Copy(cell.Padding), HorizontalAlignment = cell.HorizontalAlignment, VerticalAlignment = cell.VerticalAlignment },
+            Content = new TextLayoutContent
+            {
+                Text = cell.Text, MeasuredLines = cell.MeasuredLines,
+                FixedLineHeight = cell.MeasuredLines is null ? 0 : cell.MeasuredLineHeight,
+                WordWrap = cell.WordWrap, UseFontMetricsLineHeight = true,
+                Padding = ReportPaddingGeometry.Copy(cell.Padding),
+                HorizontalAlignment = cell.HorizontalAlignment, VerticalAlignment = cell.VerticalAlignment,
+            },
             FontFamily = cell.FontFamily ?? component.FontFamily,
             FontSize = cell.FontSize ?? component.FontSize,
             Foreground = cell.Foreground ?? component.Foreground,

@@ -40,7 +40,13 @@ internal sealed class ReportRelationNavigator
         return row.Get(segments[^1]);
     }
 
-    private bool TryFindParent(ReportDataRelation relation, ReportDataRow childRow, out ReportDataRow? parentRow)
+    /// <summary>供下拉候选和排版共用，先按关联键定位主表行，再精确比较主表的选项文字。</summary>
+    internal bool MatchesParent(ReportDataRelation relation, ReportDataRow row, string field, string choice) =>
+        TryFindParent(relation, row, out var parent) && parent is not null && parent.TryGet(field, out var value) &&
+        string.Equals(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture), choice, StringComparison.Ordinal);
+
+    /// <summary>按当前关系的主键索引返回明细所归属的原始主行。供关联字段导航和级联筛选复用。</summary>
+    internal bool TryFindParent(ReportDataRelation relation, ReportDataRow childRow, out ReportDataRow? parentRow)
     {
         if (!_parentIndexes.TryGetValue(relation, out ParentIndex? index))
         {

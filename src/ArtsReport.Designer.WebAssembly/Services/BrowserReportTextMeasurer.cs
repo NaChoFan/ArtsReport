@@ -61,19 +61,33 @@ public sealed class BrowserReportTextMeasurer : IReportTextFontMetricsProvider, 
                 Runs = line.Runs.Select(run => run.WithText(run.Text)).ToList() }).ToArray();
     }
 
-    /// <summary>分别合并各样式段的上升/下降/补白，宽度与最终样式一致；TAB沿用既有四空格策略。</summary>
+    /// <summary>分别合并各样式段的字体包络。声明段落样式的 RTF 使用半英寸制表位，简单内联片段保持四空格策略。</summary>
+    /// <param name="runs">同一候选行中的样式片段，每次自动折行后制表位重新从左端起算。</param>
+    /// <param name="style">提供未指定的字体与字号。</param>
+    /// <returns>毫米单位的整行前进量和行框高度。</returns>
     private RichTextLineMetrics MeasureRuns(IReadOnlyList<RichTextLayoutRun> runs, LayoutComponent style)
     {
         if (runs.Count == 0) runs = [new()];
-        double width = 0, ascent = 0, descent = 0, leading = 0;
+        double width = 0, ascent = 0, descent = 0, leading = 0, paragraphHeight = 0;
         foreach (var run in runs)
         {
             LayoutComponent resolved = new() { FontFamily = run.FontFamily ?? style.FontFamily, FontSize = run.FontSize ?? style.FontSize,
                 Bold = run.Bold || style.Bold, Italic = run.Italic || style.Italic };
-            var metrics = Measure(run.Text.Replace("\t", "    ", StringComparison.Ordinal), resolved);
-            width += metrics.Width; ascent = Math.Max(ascent, metrics.Ascent); descent = Math.Max(descent, metrics.Descent); leading = Math.Max(leading, metrics.Leading);
+            bool paragraph = run.ParagraphAlignment is not null;
+            // 浏览器返回的是整数像素的字形包络。原生单倍段落行距还包括约 0.35 em 的上下留量。
+            if (paragraph) paragraphHeight = Math.Max(paragraphHeight, (resolved.FontSize ?? 10) * 25.4 / 72 * 1.35);
+            string[] parts = paragraph ? run.Text.Split('\t') : [run.Text.Replace("\t", "    ", StringComparison.Ordinal)];
+            for (int index = 0; index < parts.Length; index++)
+            {
+                if (index > 0) width = (Math.Floor(width / 12.7 + 1e-9) + 1) * 12.7;
+                var metrics = Measure(parts[index], resolved);
+                width += metrics.Width;
+                ascent = Math.Max(ascent, metrics.Ascent);
+                descent = Math.Max(descent, metrics.Descent);
+                leading = Math.Max(leading, metrics.Leading);
+            }
         }
-        return new() { Width = width, Height = ascent + descent + leading };
+        return new() { Width = width, Height = Math.Max(paragraphHeight, ascent + descent + leading) };
     }
 
     /// <summary>将字体加载/浏览器能力错误转换为既有布局错误通道，保留原始异常供宿主诊断。</summary>

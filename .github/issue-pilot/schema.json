@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "decision": {"type": "string", "enum": ["ask", "skip", "change"]},
+    "summary": {"type": "string"},
+    "details": {"type": "string"},
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string"},
+          "state": {"type": "string", "enum": ["implemented", "existing", "withdrawn", "blocked"]},
+          "evidence": {"type": "string"},
+          "files": {"type": "array", "items": {"type": "string"}},
+          "check": {"type": "string"}
+        },
+        "required": ["id", "state", "evidence", "files", "check"]
+      }
+    }
+  },
+  "required": ["decision", "summary", "details", "items"]
+}

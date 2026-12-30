@@ -10,3 +10,4 @@ using System.Runtime.CompilerServices;
 // 子进程与集成层使用同一份私有协议，业务项目无需引用宿主。
 [assembly: InternalsVisibleTo("ArtsReport.ScriptHost")]
 [assembly: InternalsVisibleTo("ArtsReport.Tests")]
+[assembly: InternalsVisibleTo("ArtsReport.AspNetCore")]

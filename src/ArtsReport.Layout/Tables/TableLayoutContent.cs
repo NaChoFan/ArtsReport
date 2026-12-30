@@ -5,6 +5,23 @@ namespace ArtsReport.Layout;
 /// </summary>
 public sealed class TableLayoutContent
 {
+    /// <summary>原生自动矩阵或按字段展开的动态表，从列宽测量到冻结视觉行使用同一套字体留量。</summary>
+    internal bool MeasureFittedCells { get; set; }
+
+    /// <summary>本次准备是否实际按正文可用宽度等比缩窄了动态列。</summary>
+    internal bool ColumnsShrunkToPage { get; set; }
+
+    /// <summary>分页前自动矩阵的单行原型高度，单位毫米。零表示不使用设计端小数行距。</summary>
+    internal double NativeSingleLineHeight { get; set; }
+
+    /// <summary>有独立表头留白的排名外小计。仅在自动测量前用原文与预览文字的宽差抵扣行内按钮占位。</summary>
+    internal (TableLayoutCell Cell, string Caption)? MatrixOtherHeader { get; set; }
+
+    /// <summary>动态宽表在同页续排时两个横向面板的纵向间距，单位为毫米。</summary>
+    internal double WrappedGap { get; set; }
+
+    /// <summary>按列构建的动态表可把位于表格上方、与表格不重叠的标题放在首个横向片段。</summary>
+    internal bool HasDynamicColumns { get; set; }
     /// <summary>获取或设置运行列宽是否已测量/冻结；零是实际宽度而非旧模板缺省权重，所有逻辑列必须提供有限非负宽度。</summary>
     public bool PreserveColumnWidths { get; set; }
     /// <summary>新启用的普通宽表按原生规则在跨列片段保留显示值；既有Matrix/直接切片默认仍仅保留原锚点，防止日期/时长等类型边界回退。</summary>
@@ -48,7 +65,7 @@ public sealed class TableLayoutContent
     /// <summary>获取或设置是否启用完整列横向分页；仅统一布局处理，导出端不得独立切片。</summary>
     public bool HorizontalPagination { get; set; }
 
-    /// <summary>获取或设置横向面板与纵向片段的交错顺序；既有Matrix保持先下后右。</summary>
+    /// <summary>获取或设置宽表的二维分页顺序。矩阵默认先下后右，原生图片矩阵按同行横向展开后再换行。</summary>
     public ArtsReport.Core.ReportTablePageOrder HorizontalPageOrder { get; set; } = ArtsReport.Core.ReportTablePageOrder.DownThenAcross;
 
     /// <summary>判断零起始行号是否属于起始表头块；负数和超出现有行数的配置不会产生额外表头行。</summary>

@@ -5,11 +5,29 @@ namespace ArtsReport.Core;
 /// </summary>
 public sealed class ReportExecutionContext
 {
+    /// <summary>本次数据带文字排序的宿主区域规则。留空时使用当前文化，数字和日期始终按原有类型比较。</summary>
+    public Comparison<string>? BandTextComparison { get; set; }
+
     private readonly Dictionary<string, ReportDataTable> _tables = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, object?> _totals = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>当前分组及页级汇总的只读视图，供独立脚本进程逐次复制实际生效的名称和值。</summary>
     internal IReadOnlyDictionary<string, object?> TotalValues => _totals;
+
+    /// <summary>当前双遍报表第一遍产生的书签物理页号，子报表与下一次执行不能继承该索引。</summary>
+    internal IReadOnlyDictionary<string, int>? BookmarkPages { get; set; }
+
+    /// <summary>仅在已识别的双遍组头中可读的计数，不加入正式累计器或宿主变量。</summary>
+    internal (string Name, int Count)? HeaderCount { get; set; }
+
+    /// <summary>当前可见数据带在最内层组和本次行集中的一基序号。非明细上下文为零。</summary>
+    internal (int Group, int Absolute) RowNumbers { get; set; }
+
+    /// <summary>本次排版明确声明的对话框输入成员，不允许借此读取任意类型成员。</summary>
+    internal IReadOnlyDictionary<string, object?>? DialogValues { get; set; }
+
+    /// <summary>当前对话框为数据带提供的附加筛选，子报表返回时恢复。</summary>
+    internal Func<ReportBand, ReportDataRow, bool>? DialogFilter { get; set; }
 
     /// <summary>
     /// 获取或设置报表参数集合。
@@ -126,6 +144,11 @@ public sealed class ReportExecutionContext
             return false;
         }
 
+        if (HeaderCount is { } header && name.Trim() == header.Name)
+        {
+            value = IsFinalPass ? header.Count : 0;
+            return true;
+        }
         return _totals.TryGetValue(name.Trim(), out value);
     }
 

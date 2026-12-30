@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ArtsReport.WinForms" Version="0.1.0-preview.10" />
+    <PackageReference Include="ArtsReport.Data.Providers" Version="0.1.0-preview.10" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.7" />
+    <None Update="sales.db" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="orders.artsreport.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Update="Views/DemoForm.cs" SubType="Form" />
+    <Compile Update="Views/DemoForm.Designer.cs" DependentUpon="DemoForm.cs" />
+  </ItemGroup>
+</Project>

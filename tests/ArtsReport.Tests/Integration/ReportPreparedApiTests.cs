@@ -104,31 +104,38 @@ public sealed class ReportPreparedApiTests
         finally { File.Delete(path); }
     }
 
-    /// <summary>PrintPrepared只传准备PDF/原选项，不重新取数，真实保留后端拒绝结果。</summary>
+    /// <summary>跨页表格允许打印但禁止导出，预览专用文字不得进入打印作业。过滤后仍须保留原始预览。</summary>
+    [Fact]
+    public async Task PreparedPrintUsesPrintVisibilityAndPreservesPreview()
+    {
+        var printing = new LayoutPrintRecorder();
+        using Report report = new(printing: printing);
+        await report.LoadAsync(Path.Combine(AppContext.BaseDirectory, "Samples", "FastReport", "conditional-output.frx"));
+        var preview = await report.PrepareAsync();
+        Assert.True((await report.PrintPreparedAsync()).Success);
+
+        var pages = printing.SingleJob.Layout!.Pages;
+        Assert.Equal(2, pages.Count);
+        Assert.All(pages, page => Assert.Contains(page.Bands.SelectMany(band => band.Components), item => item.SourceName == "Items"));
+        Assert.DoesNotContain(pages.SelectMany(page => page.Bands).SelectMany(band => band.Components), item => !item.Printable);
+        Assert.Same(preview, report.PreparedPages);
+        Assert.Contains(preview.Pages.SelectMany(page => page.Bands).SelectMany(band => band.Components), item => !item.Printable);
+    }
+
+    /// <summary>PrintPrepared 只传准备布局及原选项，不重新取数，保留后端拒绝结果。</summary>
     [Fact]
     public async Task PreparedPrintUsesOnlyInjectedBackend()
     {
-        FakePrinter printing = new(); int reads = 0;
+        var printing = new LayoutPrintRecorder(rejectAt: 1);
+        int reads = 0;
         using Report report = new(printing: printing); await report.LoadFromStringAsync(Template);
         report.RegisterData("Items", new[] { "商品" }, name => { reads++; return new Dictionary<string, object?> { ["Name"] = name }; });
         await report.PrepareAsync();
         PrintOptions options = new() { Copies = 2, Duplex = true };
         PrintResult result = await report.PrintPreparedAsync(options);
-        Assert.False(result.Success); Assert.Equal("假后端拒绝", result.Message); Assert.Equal(1, reads);
-        Assert.Equal(1, printing.Calls); Assert.Same(options, printing.Options);
-    }
-
-    private sealed class FakePrinter : IPrintService
-    {
-        internal int Calls { get; private set; }
-        internal PrintOptions? Options { get; private set; }
-        public Task<IReadOnlyList<PrinterInfo>> GetPrintersAsync(CancellationToken cancellationToken = default) => throw new InvalidOperationException("测试不允许查询设备。");
-        public async Task<PrintResult> PrintAsync(PrintJob job, CancellationToken cancellationToken = default)
-        {
-            Calls++; Options = job.Options;
-            byte[] pdf = await File.ReadAllBytesAsync(job.FilePath, cancellationToken);
-            Assert.True(pdf.AsSpan().StartsWith("%PDF-"u8));
-            Assert.Equal("第一份报表", job.Name); return new(false, "假后端拒绝");
-        }
+        Assert.False(result.Success); Assert.Equal("测试后端拒绝", result.Message); Assert.Equal(1, reads);
+        Assert.Same(options, printing.SingleJob.Options);
+        Assert.Equal("第一份报表", printing.SingleJob.Name);
+        Assert.Contains("商品", printing.Text);
     }
 }

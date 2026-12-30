@@ -1,0 +1,21 @@
+#pragma code_page(65001)
+#define WINVER 0x0A00
+#define _WIN32_WINNT 0x0A00
+#include <winuser.rh>
+
+// ID 与 src/window.rs 中的按钮事件对应。回车默认预览，打印需要主动选择。
+100 DIALOGEX 0, 0, 414, 145
+STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
+CAPTION "ArtsReport · Rust"
+FONT 9, "Microsoft YaHei UI"
+BEGIN
+    LTEXT "报表文件（输入新路径后点“设计”可新建）", -1, 14, 12, 384, 12
+    EDITTEXT 101, 14, 31, 298, 14, ES_AUTOHSCROLL
+    PUSHBUTTON "选择文件…", 102, 320, 28, 80, 20
+    PUSHBUTTON "设计", 103, 14, 60, 90, 25
+    DEFPUSHBUTTON "预览", 104, 113, 60, 90, 25
+    PUSHBUTTON "打印…", 105, 212, 60, 90, 25
+    PUSHBUTTON "静默打印", 106, 311, 60, 89, 25
+    LTEXT "静默打印会直接提交一份，优先使用报表指定的打印机，留空时使用系统默认打印机。", -1, 14, 96, 386, 16
+    LTEXT "", 107, 14, 113, 386, 26, SS_NOPREFIX
+END

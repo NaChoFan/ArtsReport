@@ -4,16 +4,15 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../ArtsReport.Application/ArtsReport.Application.csproj" />
-    <ProjectReference Include="../ArtsReport.Data.Providers/ArtsReport.Data.Providers.csproj" />
     <ProjectReference Include="../ArtsReport.Printing.Platform/ArtsReport.Printing.Platform.csproj" />
     <None Update="buildTransitive/$(MSBuildProjectName).targets" Pack="true" PackagePath="buildTransitive/$(MSBuildProjectName).targets" />
   </ItemGroup>
   <!-- 仅打包时读取已发布的宿主，常规构建不扫描运行时目录，也不引用可执行项目。 -->
-  <Target Name="CollectArtsReportScriptHostFiles" BeforeTargets="_GetPackageFiles">
+  <Target Name="CollectArtsReportScriptHostFiles" BeforeTargets="_GetPackageFiles" Condition="'$(ArtsReportEnableScripts)' != 'false'">
     <Error Condition="'$(ArtsReportScriptHostRoot)' == '' or !Exists('$(ArtsReportScriptHostRoot)')"
            Text="请使用 scripts/pack-nuget.ps1 打包，或将 ArtsReportScriptHostRoot 指向按 RID 存放的自包含 ScriptHost 发布目录。" />
     <ItemGroup>
-      <_ArtsReportScriptHostFile Include="$(ArtsReportScriptHostRoot)/**/*" />
+      <_ArtsReportScriptHostFile Include="$(ArtsReportScriptHostRoot)/**/*" Exclude="$(ArtsReportScriptHostRoot)/**/*.pdb" />
       <None Include="@(_ArtsReportScriptHostFile)" Pack="true"
             PackagePath="tools/ScriptHost/%(_ArtsReportScriptHostFile.RecursiveDir)%(_ArtsReportScriptHostFile.Filename)%(_ArtsReportScriptHostFile.Extension)" />
     </ItemGroup>

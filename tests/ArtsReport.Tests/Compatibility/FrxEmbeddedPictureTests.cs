@@ -17,6 +17,48 @@ namespace ArtsReport.Tests.Compatibility;
 /// <summary>仅用合成的静态色块测试 FRX 图片，从模板属性一直检查到输出像素。</summary>
 public sealed class FrxEmbeddedPictureTests
 {
+    /// <summary>验证两种原生画刷、虚拟从带底纹、翻转单元和偏移在重开后进入同一预览与打印样式。</summary>
+    /// <returns>从最小 FRX 到 HTML 的往返验证任务。</returns>
+    [Fact]
+    public async Task TextureBrushesRoundTripAndRenderWithoutExternalSources()
+    {
+        string image = FpxPictureTests.Png();
+        string xml = $"""
+            <Report><ReportPage Name="Page"><DataBand Name="Parent" Height="80">
+              <ShapeObject Name="Frame" Width="50" Height="40" Shape="RoundRectangle" Fill="Texture" Fill.ImageData="{image}"
+                Fill.ImageWidth="18" Fill.ImageHeight="20" Fill.WrapMode="TileFlipXY" Fill.ImageOffsetX="-3"/>
+              <TextObject Name="Text" Top="42" Width="120" Height="30" Text="Ink" TextFill="Texture" TextFill.ImageData="{image}"/>
+              <DataBand Name="Stripe" Height="20" Fill="Texture" Fill.WrapMode="Clamp" Fill.ImageData="{image}"/>
+            </DataBand></ReportPage></Report>
+            """;
+        using var input = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        var serializer = new FrxReportTemplateSerializer();
+        var report = await serializer.ReadAsync(input, new ReportLoadOptions { RejectUnsupportedContent = true });
+        using var saved = new MemoryStream();
+        await serializer.WriteAsync(report, saved, new ReportSaveOptions());
+        saved.Position = 0;
+        var reopened = await serializer.ReadAsync(saved, new ReportLoadOptions { RejectUnsupportedContent = true });
+        var layout = await new ReportLayoutEngine().LayoutAsync(reopened, new ReportLayoutOptions());
+        var output = await new HtmlReportRenderer().RenderAsync(new() { LayoutDocument = layout });
+        string html = Encoding.UTF8.GetString(output.Content);
+        Assert.Contains("background-size:36px 40px", html);
+        Assert.Contains("background-position:-3px 0px", html);
+        Assert.Contains("background-clip:text", html);
+        Assert.Contains("background-repeat:no-repeat", html);
+        Assert.Contains("data:image/svg+xml;base64,", html);
+        Assert.Contains("data:image/png;base64," + image, html);
+    }
+
+    /// <summary>外链与活动内容不能成为背景画刷。</summary>
+    /// <returns>严格读取在进入渲染之前拒绝外部内容。</returns>
+    [Fact]
+    public async Task TextureBrushRejectsExternalSource()
+    {
+        using var input = Template("""<TextObject Name="Unsafe" Fill="Texture" Fill.ImageData="https://example.invalid/tile.png"/>""");
+        await Assert.ThrowsAsync<ReportTemplateSerializationException>(() =>
+            new FrxReportTemplateSerializer().ReadAsync(input, new ReportLoadOptions { RejectUnsupportedContent = true }));
+    }
+
     /// <summary>原生裸 Base64 经严格导入、保存和重开，保留全部像素字节和省略 SizeMode 时的等比缩放。</summary>
     /// <returns>两次准备和实际导出检查完成的任务。</returns>
     [Fact]

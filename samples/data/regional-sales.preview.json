@@ -1,0 +1,5 @@
+{"version":1,"dataSources":{"Orders":[{"Region":"华东","Product":"桌面收纳盒","Amount":168},{"Region":"华东","Product":"便携阅读灯","Amount":329},
+ {"Region":"华东","Product":"无线键盘","Amount":615},{"Region":"华南","Product":"档案文件夹","Amount":126},
+ {"Region":"华南","Product":"彩色索引贴","Amount":75},{"Region":"华南","Product":"旅行笔记本","Amount":285},
+ {"Region":"西南","Product":"手账礼盒","Amount":398},{"Region":"西南","Product":"标签打印机","Amount":680},
+ {"Region":"西南","Product":"斜纹书袋","Amount":142}]}}

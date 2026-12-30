@@ -9,6 +9,8 @@ using Microsoft.JSInterop;
 using System.Text.RegularExpressions;
 using System.Text;
 using ArtsReport.Rendering;
+using ArtsReport.Compatibility.FastReport;
+using ArtsReport.Serialization;
 using Metrics = ArtsReport.Designer.WebAssembly.Services.BrowserReportTextMeasurer.BrowserTextMetrics;
 
 namespace ArtsReport.Tests.Designer;
@@ -307,6 +309,89 @@ public sealed class BrowserTextMeasurerTests
         Assert.Equal("A\tB", string.Concat(Assert.Single(content.MeasuredLines).Runs.Select(run => run.Text)));
         var output = await new HtmlReportRenderer().RenderAsync(new() { LayoutDocument = new() { Pages = [new() { Bands = [new() { Components = [component] }] }] } });
         Assert.Contains("A    B", Encoding.UTF8.GetString(output.Content)); Assert.Equal(@"{\rtf1\fs24 A\tab B}", content.Content);
+    }
+
+    /// <summary>普通布局按单词边界给自动增高段落折行，并为末行和底部留白同时预留空间。</summary>
+    /// <param name="alignment">原件的水平对齐方式。</param>
+    /// <param name="justifiedLines">需要两端对齐的非末行数量。</param>
+    /// <returns>验证布局的三条物理行与预览 HTML 一致的任务。</returns>
+    [Theory]
+    [InlineData("Justify", 2)]
+    [InlineData("Left", 0)]
+    public async Task AutoHeightReservesMeasuredWordsAndBottomPadding(string alignment, int justifiedLines)
+    {
+        string sample = $"""
+            <Report><ReportPage Name="Page"><ReportTitleBand Name="Header" Height="5">
+              <TextObject Name="Notes" Text="ab cde fgh" Width="30" Height="5" HorzAlign="{alignment}"
+                Padding="1, 0, 1, 4" CanGrow="true" CanShrink="true" Font="Arial, 12pt"/>
+            </ReportTitleBand></ReportPage></Report>
+            """;
+        await using MemoryStream input = new(Encoding.UTF8.GetBytes(sample));
+        var report = await new FrxReportTemplateSerializer().ReadAsync(input, new ReportLoadOptions());
+        // 此处不启用 FRX 宿主兼容开关，验证从空白设计、保存为原生模板时也能得到相同的分页依据。
+        var layout = await new ReportLayoutEngine().LayoutAsync(report, new()
+        {
+            PremeasureParagraphs = true,
+            TextMeasurer = new BrowserReportTextMeasurer(VariableBridge())
+        });
+        var band = Assert.Single(Assert.Single(layout.Pages).Bands);
+        var component = Assert.Single(band.Components);
+        var text = Assert.IsType<TextLayoutContent>(component.Content);
+        Assert.Equal(new[] { "ab ", "cde ", "fgh" }, text.MeasuredLines);
+        Assert.Equal(3, text.FixedLineHeight, 5);
+        Assert.True(component.Bounds.Height >= text.FixedLineHeight * 3 + text.Padding!.Bottom);
+        Assert.Equal(component.Bounds.Height, band.Bounds.Height, 5);
+        var preview = await new HtmlReportRenderer().RenderAsync(new() { LayoutDocument = layout });
+        Assert.Equal(justifiedLines, Regex.Matches(Encoding.UTF8.GetString(preview.Content), "text-align-last:justify").Count);
+    }
+
+    /// <summary>验证 RichObject 的段落、半英寸制表位和表达式格式共同决定视觉行。预览与打印共享行框，重新保存保留原生格式位置。</summary>
+    [Fact]
+    public async Task RichParagraphsKeepWordsAlignmentAndPositionalFormats()
+    {
+        const string sample = """
+            <Report>
+              <ReportPage Name="Sheet">
+                <ReportTitleBand Name="Head" Width="718" Height="20" CanGrow="true">
+                  <RichObject Name="Letter" Width="73" Height="10" CanGrow="true"
+                      Text="{\rtf1\ansi\fs24\pard\qc\b [Name]\b0\par\pard\qj\tab black cat\par\pard [Today]\par\par}">
+                    <Formats><GeneralFormat/><DateFormat Format="yyyy-MM-dd"/></Formats>
+                  </RichObject>
+                </ReportTitleBand>
+              </ReportPage>
+            </Report>
+            """;
+        FrxReportTemplateSerializer serializer = new();
+        await using MemoryStream input = new(Encoding.UTF8.GetBytes(sample));
+        var report = await serializer.ReadAsync(input, new ReportLoadOptions());
+        await using MemoryStream saved = new();
+        await serializer.WriteAsync(report, saved, new ReportSaveOptions());
+        saved.Position = 0;
+        var reopened = await serializer.ReadAsync(saved, new ReportLoadOptions());
+        var source = Assert.IsType<RichTextObject>(Assert.Single(Assert.Single(Assert.Single(reopened.Pages).Bands).Components));
+        Assert.True(source.KeepExpressionFormat);
+        Assert.Equal(2, source.Formats.Count);
+        Assert.Null(source.Formats[0].ValueFormat);
+        Assert.Equal("yyyy-MM-dd", source.Formats[1].ValueFormat?.Format);
+        var layout = await new ReportLayoutEngine().LayoutAsync(reopened, new()
+        {
+            TextMeasurer = new BrowserReportTextMeasurer(VariableBridge()),
+            EvaluateExpression = (expression, _) => expression.Contains("Today", StringComparison.Ordinal)
+                ? new DateTime(2026, 1, 2, 15, 30, 0) : "Robin"
+        });
+        var component = Assert.Single(Assert.Single(Assert.Single(layout.Pages).Bands).Components);
+        var content = Assert.IsType<RichTextLayoutContent>(component.Content);
+        var lines = Assert.IsType<List<RichTextMeasuredLine>>(content.MeasuredLines);
+        Assert.Equal(["Robin", "\tblack ", "cat", "2026-01-02", ""],
+            lines.Select(line => string.Concat(line.Runs.Select(run => run.Text))).ToArray());
+        Assert.True(lines[0].Runs[0].Bold);
+        Assert.Equal(TextHorizontalAlignment.Center, lines[0].Runs[0].ParagraphAlignment);
+        Assert.True(component.Bounds.Height > lines.Sum(line => line.Height));
+        var output = await new HtmlReportRenderer().RenderAsync(new() { LayoutDocument = layout });
+        string html = Encoding.UTF8.GetString(output.Content);
+        Assert.Contains("text-align:center", html);
+        Assert.Contains("tab-size:12.7mm", html);
+        Assert.Single(Regex.Matches(html, "text-align-last:justify").Cast<Match>());
     }
 
     private static Bridge VariableBridge() => new() { MeasureResult = (text, style) =>

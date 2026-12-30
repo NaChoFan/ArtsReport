@@ -1,18 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="ArtsReport.Avalonia" Version="$(ArtsReportPackageVersion)" />
+    <PackageReference Include="ArtsReport.Avalonia" Version="0.1.0-preview.10" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.0.1" />
+    <None Update="hello.artsreport.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="blank.artsreport.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="DisableAvaloniaStats" BeforeTargets="AvaloniaStats">
     <PropertyGroup>
       <UsedAvaloniaProducts></UsedAvaloniaProducts>
     </PropertyGroup>
   </Target>
-  <ItemGroup>
-    <EmbeddedResource Include="Examples/DesktopReportExamples.cs" LogicalName="DesktopReportExamples.Source.cs" />
-    <Content Include="../templates/*" Link="templates/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
 </Project>

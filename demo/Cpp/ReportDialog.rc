@@ -1,0 +1,19 @@
+#pragma code_page(65001)
+#include <windows.h>
+#include "resource.h"
+
+IDD_REPORT DIALOGEX 0, 0, 372, 132
+STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
+CAPTION "ArtsReport · C++ 报表"
+FONT 9, "Microsoft YaHei UI"
+BEGIN
+    LTEXT "报表文件", -1, 12, 9, 205, 12
+    EDITTEXT IDC_FILE_PATH, 12, 25, 270, 18, ES_READONLY | ES_AUTOHSCROLL
+    PUSHBUTTON "选择文件…", IDC_SELECT_FILE, 288, 24, 72, 20
+    PUSHBUTTON "设计", IDC_DESIGN, 12, 53, 81, 25
+    DEFPUSHBUTTON "预览", IDC_PREVIEW, 101, 53, 81, 25
+    PUSHBUTTON "打印…", IDC_PRINT, 190, 53, 81, 25
+    PUSHBUTTON "静默打印", IDC_SILENT_PRINT, 279, 53, 81, 25
+    LTEXT "静默打印将直接向系统默认打印机提交一份报表。", -1, 12, 85, 348, 12
+    LTEXT "", IDC_STATUS, 12, 101, 348, 26
+END

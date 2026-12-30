@@ -1,0 +1,49 @@
+@inject DesignerState State
+
+@if (State.ChartFields(Source) is { Length: > 0 } fields)
+{
+    <label>@Label
+        <select value="@(fields.Contains(Value) ? Value : string.Empty)" @onchange="Select">
+            @if (!string.IsNullOrWhiteSpace(Value) && !fields.Contains(Value))
+            {
+                <option value="" disabled>自定义表达式</option>
+                <option value="clear">@EmptyLabel</option>
+            }
+            else
+            {
+                <option value="">@EmptyLabel</option>
+            }
+            @foreach (string field in fields)
+            {
+                <option value="@field">@field</option>
+            }
+        </select>
+    </label>
+}
+
+@code {
+    /// <summary>图表分类、系列数值、主从键或仪表读数的字段用途。</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+
+    /// <summary>只提供这个数据源的启用字段，不用表的显示别名推测绑定。</summary>
+    [Parameter] public string? Source { get; set; }
+
+    /// <summary>空值在当前设置中的含义，例如仪表改用固定读数。</summary>
+    [Parameter] public string EmptyLabel { get; set; } = "请选择字段";
+
+    /// <summary>已保存的字段引用。复杂表达式仅提示，除非用户明确选择否则保持不变。</summary>
+    [Parameter] public string? Value { get; set; }
+
+    /// <summary>提交用户明确选中的限定字段，清空时传空字符串。</summary>
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+
+    /// <summary>忽略已从字典移除的候选，防止切换数据源后提交旧字段。</summary>
+    /// <param name="args">浏览器选中的字段值。</param>
+    /// <returns>属性编辑器的变更回调。</returns>
+    private Task Select(ChangeEventArgs args)
+    {
+        string value = args.Value?.ToString() ?? string.Empty;
+        if (value is "" or "clear") return ValueChanged.InvokeAsync(string.Empty);
+        return State.ChartFields(Source).Contains(value) ? ValueChanged.InvokeAsync(value) : Task.CompletedTask;
+    }
+}

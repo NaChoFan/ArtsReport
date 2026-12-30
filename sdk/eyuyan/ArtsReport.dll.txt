@@ -1,0 +1,97 @@
+﻿.版本 2
+
+.DLL命令 ar_capabilities, 整数型, "ArtsReport.Runtime.dll", "ar_capabilities"
+
+.DLL命令 ar_last_error, 整数型, "ArtsReport.Runtime.dll", "ar_last_error"
+    .参数 缓冲区, 字节集
+    .参数 容量, 整数型
+
+.DLL命令 ar_execute_script, 整数型, "ArtsReport.Runtime.dll", "ar_execute_script"
+    .参数 脚本, 字节集
+    .参数 缓冲区, 字节集
+    .参数 容量, 整数型
+
+.DLL命令 ar_dialog, 整数型, "ArtsReport.Runtime.dll", "ar_dialog"
+    .参数 父窗口, 整数型
+    .参数 模式, 整数型
+    .参数 模板路径, 字节集
+    .参数 样本JSON, 字节集
+    .参数 标志, 整数型
+
+.DLL命令 ar_create, 整数型, "ArtsReport.Runtime.dll", "ar_create"
+    .参数 报表, 整数型, 传址
+
+.DLL命令 ar_load, 整数型, "ArtsReport.Runtime.dll", "ar_load"
+    .参数 报表, 整数型
+    .参数 模板路径, 字节集
+
+.DLL命令 ar_register_data, 整数型, "ArtsReport.Runtime.dll", "ar_register_data"
+    .参数 报表, 整数型
+    .参数 表名, 字节集
+    .参数 数据JSON, 字节集
+
+.DLL命令 ar_set_parameter, 整数型, "ArtsReport.Runtime.dll", "ar_set_parameter"
+    .参数 报表, 整数型
+    .参数 名称, 字节集
+    .参数 参数值, 字节集
+
+.DLL命令 ar_set_host_key, 整数型, "ArtsReport.Runtime.dll", "ar_set_host_key"
+    .参数 报表, 整数型
+    .参数 可信范围, 字节集
+
+.DLL命令 ar_prepare, 整数型, "ArtsReport.Runtime.dll", "ar_prepare"
+    .参数 报表, 整数型
+    .参数 标志, 整数型
+
+.DLL命令 ar_show_dialog, 整数型, "ArtsReport.Runtime.dll", "ar_show_dialog"
+    .参数 报表, 整数型
+    .参数 父窗口, 整数型
+    .参数 模式, 整数型
+    .参数 标志, 整数型
+
+.DLL命令 ar_export_prepared, 整数型, "ArtsReport.Runtime.dll", "ar_export_prepared"
+    .参数 报表, 整数型
+    .参数 文件路径, 字节集
+    .参数 格式, 整数型
+
+.DLL命令 ar_print, 整数型, "ArtsReport.Runtime.dll", "ar_print"
+    .参数 报表, 整数型
+    .参数 队列名UTF8指针, 整数型
+    .参数 份数, 整数型
+
+.DLL命令 ar_destroy, 整数型, "ArtsReport.Runtime.dll", "ar_destroy"
+    .参数 报表, 整数型
+
+.DLL命令 AR_环境变量, 整数型, "kernel32.dll", "GetEnvironmentVariableA"
+    .参数 变量名称, 文本型
+    .参数 缓冲区, 字节集
+    .参数 容量, 整数型
+
+.DLL命令 AR_完整路径, 整数型, "kernel32.dll", "GetFullPathNameA"
+    .参数 路径, 文本型
+    .参数 容量, 整数型
+    .参数 缓冲区, 字节集
+    .参数 文件名指针, 整数型
+
+.DLL命令 AR_载入模块, 整数型, "kernel32.dll", "LoadLibraryExA"
+    .参数 文件名, 文本型
+    .参数 保留, 整数型
+    .参数 标志, 整数型
+
+.DLL命令 AR_多字节到宽字符, 整数型, "kernel32.dll", "MultiByteToWideChar"
+    .参数 代码页, 整数型
+    .参数 标志, 整数型
+    .参数 输入, 字节集
+    .参数 输入长度, 整数型
+    .参数 输出, 字节集
+    .参数 输出字符数, 整数型
+
+.DLL命令 AR_宽字符到多字节, 整数型, "kernel32.dll", "WideCharToMultiByte"
+    .参数 代码页, 整数型
+    .参数 标志, 整数型
+    .参数 输入, 字节集
+    .参数 输入字符数, 整数型
+    .参数 输出, 字节集
+    .参数 容量, 整数型
+    .参数 默认字符, 整数型
+    .参数 使用默认字符, 整数型

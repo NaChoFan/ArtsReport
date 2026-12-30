@@ -3,7 +3,7 @@ using System.Text;
 namespace ArtsReport.Core;
 
 /// <summary>
-/// 定义 vCard 名片二维码规范版本，对标 FastReport 2027.1 的 vCard 3.0 / 4.0 载荷构建能力。
+/// 定义生成名片二维码时使用的 vCard 3.0 或 4.0 规范。
 /// </summary>
 public enum VCardVersion
 {

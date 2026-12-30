@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <PackageReference Include="SkiaSharp" Version="2.88.9" />
+    <InternalsVisibleTo Include="ArtsReport.Compatibility.FastReport" />
   </ItemGroup>
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>

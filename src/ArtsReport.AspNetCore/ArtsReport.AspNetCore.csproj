@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>ArtsReport · 在 ASP.NET Core MVC 和 Minimal API 中嵌入报表设计器、预览与导出。Embedded WASM report designer and rendering for ASP.NET Core.</Description>
+    <PackageTags>ArtsReport aspnetcore reports designer wasm pdf png 报表</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../ArtsReport.Integration/ArtsReport.Integration.csproj" />
+    <EmbeddedResource Include="Designer/session.js" LogicalName="ArtsReport.AspNetCore.session.js" />
+  </ItemGroup>
+  <Import Project="../desktop-designer-assets.targets" />
+</Project>

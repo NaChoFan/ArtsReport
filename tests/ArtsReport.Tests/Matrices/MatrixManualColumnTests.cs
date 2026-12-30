@@ -41,12 +41,12 @@ public sealed class MatrixManualColumnTests
         await Assert.ThrowsAsync<ReportTemplateSerializationException>(() => new FrxReportTemplateSerializer().ReadAsync(input, new() { RejectUnsupportedContent = true }));
     }
 
-    /// <summary>官方未删减交互Matrix的手工列宽及上限可读取，但模板样式/脚本交互缺口仍必须可见。</summary>
+    /// <summary>严格读取原生交叉格的手工宽度及上限、明细文件名、复合参数与悬停高光。事件还包含其他操作时必须继续拒绝。</summary>
     [Fact]
     public async Task OfficialInteractiveMatrixKeepsNativeColumnSizes()
     {
         await using FileStream input = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Samples", "FastReport", "unsupported-official-interactive-matrix.frx"));
-        ReportLoadOptions options = new();
+        ReportLoadOptions options = new() { RejectUnsupportedContent = true };
         var report = await new FrxReportTemplateSerializer().ReadAsync(input, options);
         var matrix = Assert.Single(report.Pages.SelectMany(page => page.Bands).SelectMany(band => band.Components).OfType<MatrixObject>());
         var sizes = Assert.IsType<MatrixColumnSizeTemplate>(matrix.ColumnSizes);
@@ -55,7 +55,25 @@ public sealed class MatrixManualColumnTests
         Assert.Equal(32.5, sizes.Detail.Width, 8);
         Assert.Equal(50, sizes.Detail.MaxWidth, 8);
         Assert.Equal(32.5, sizes.Total!.Width, 8);
-        Assert.Contains(options.Diagnostics, diagnostic => diagnostic.Code == "FRX_MATRIX_TEMPLATE_UNSUPPORTED");
+        Assert.Empty(options.Diagnostics);
+        Assert.Equal(ReportHyperlinkKind.DetailReport, matrix.DetailCellLink!.Kind);
+        Assert.Equal("Interactive Matrix - Details.frx", matrix.DetailCellLink.DetailTarget);
+        Assert.Equal("Cell Address", matrix.DetailCellLink.DetailParameterName);
+        Assert.True(MatrixGlassFill.TryRead(matrix.HoverBackground, out var color, out var blend));
+        Assert.Equal("#ff8c00", color);
+        Assert.Equal(.2, blend, 8);
+        Assert.Equal("#4d4d4d", matrix.Appearance!.Detail.Detail.Background);
+
+        input.Position = 0;
+        var xml = XDocument.Load(input);
+        var script = xml.Root!.Element("ScriptText")!;
+        script.Value = script.Value.Replace("cell.Page.Refresh();", "cell.Page.Refresh(); Other.Action();", StringComparison.Ordinal);
+        using var extra = new MemoryStream();
+        xml.Save(extra);
+        extra.Position = 0;
+        var error = await Assert.ThrowsAsync<ReportTemplateSerializationException>(() =>
+            new FrxReportTemplateSerializer().ReadAsync(extra, new() { RejectUnsupportedContent = true }));
+        Assert.Contains("FRX_MATRIX_TEMPLATE_UNSUPPORTED", error.Message);
     }
 
     /// <summary>两级列轴使明细和父级小计重复，三格式往返均保留独立宽度及毫米上下限。</summary>

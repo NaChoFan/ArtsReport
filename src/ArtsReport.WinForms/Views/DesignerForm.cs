@@ -25,6 +25,7 @@ internal sealed class DesignerForm : Form
         _report = report;
         _lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
         Text = "ArtsReport · 报表设计";
+        if (WindowIconProvider.DefaultIcon is { } icon) Icon = icon;
         Width = 1250; Height = 850; StartPosition = FormStartPosition.CenterParent;
         Controls.Add(_browser); Controls.Add(_status);
         Shown += (_, _) =>
@@ -61,7 +62,10 @@ internal sealed class DesignerForm : Form
         if (!File.Exists(Path.Combine(assets, "index.html")) ||
             !File.Exists(Path.Combine(assets, "_framework", "blazor.boot.json")))
             throw new DirectoryNotFoundException("产品设计器资源不完整：部署时须包含产品输出的designer目录。");
-        var input = await _report.GetDesignerInputAsync(_lifetime.Token);
+        var input = await _report.GetInteractiveDesignerInputAsync(message => Task.FromResult(
+            MessageBox.Show(this, message, "预览数据超出上限", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+                MessageBoxDefaultButton.Button2) == DialogResult.Yes), _lifetime.Token);
+        if (input is null) { Close(); return; }
         WebView2Runtime.ConfigureLoader();
         var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FunnyArts", "ArtsReport", "WinForms"));
@@ -96,10 +100,10 @@ internal sealed class DesignerForm : Form
             await loaded.Task.WaitAsync(TimeSpan.FromSeconds(120), _lifetime.Token);
         }
         finally { core.NavigationCompleted -= Navigated; }
-        // 数据只由调用方显式提供，必须随本次模板在同一桥接调用提交。
+        // 显式样本或完整的自动快照随模板一起发送。用户选择仅编辑时不传入业务行。
         string open = input.PreviewDataContent is null
-            ? $"open({JsonSerializer.Serialize(input.TemplateContent)}, 'report.artsreport.json')"
-            : $"openWithPreviewData({JsonSerializer.Serialize(input.TemplateContent)}, 'report.artsreport.json', {JsonSerializer.Serialize(input.PreviewDataContent)})";
+            ? $"open({DesignerBridgeProtocol.EncodeString(input.TemplateContent)}, 'report.artsreport.json')"
+            : $"openWithPreviewData({DesignerBridgeProtocol.EncodeString(input.TemplateContent)}, 'report.artsreport.json', {DesignerBridgeProtocol.EncodeString(input.PreviewDataContent)})";
         var opened = await CallBridgeAsync($"await window.artsReportHost.ready; return await window.artsReportHost.{open};");
         if (opened.ValueKind != JsonValueKind.True) throw new InvalidOperationException("设计器未接受本次模板，不能继续应用其他文档。");
         core.WebMessageReceived += ReceiveSave;
@@ -147,7 +151,7 @@ internal sealed class DesignerForm : Form
         try
         {
             if (!_lifetime.IsCancellationRequested && !IsDisposed)
-                await _browser.CoreWebView2.ExecuteScriptAsync($"window.artsReportHost.finishDatabase('{_saveSession}','{request.Id}',{JsonSerializer.Serialize(responseJson)},{JsonSerializer.Serialize(failure)});");
+                await _browser.CoreWebView2.ExecuteScriptAsync($"window.artsReportHost.finishDatabase('{_saveSession}','{request.Id}',{DesignerBridgeProtocol.EncodeString(responseJson)},{DesignerBridgeProtocol.EncodeString(failure)});");
         }
         catch (Exception error)
         {
@@ -192,7 +196,7 @@ internal sealed class DesignerForm : Form
         try
         {
             if (!_lifetime.IsCancellationRequested)
-                await _browser.CoreWebView2.ExecuteScriptAsync($"window.artsReportHost.finishSave('{_saveSession}','{request.Id}',{JsonSerializer.Serialize(status)},{JsonSerializer.Serialize(failure)},{JsonSerializer.Serialize(filePath)});");
+                await _browser.CoreWebView2.ExecuteScriptAsync($"window.artsReportHost.finishSave('{_saveSession}','{request.Id}',{DesignerBridgeProtocol.EncodeString(status)},{DesignerBridgeProtocol.EncodeString(failure)},{DesignerBridgeProtocol.EncodeString(filePath)});");
         }
         catch (Exception error)
         {

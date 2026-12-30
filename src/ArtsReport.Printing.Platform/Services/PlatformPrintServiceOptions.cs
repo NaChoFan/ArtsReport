@@ -5,6 +5,12 @@ namespace ArtsReport.Printing.Platform;
 /// </summary>
 public sealed class PlatformPrintServiceOptions
 {
+    /// <summary>Windows 原生库按模块目录定位随包交付的工作进程。托管应用沿用应用目录。</summary>
+    internal string WorkerBaseDirectory { get; init; } = AppContext.BaseDirectory;
+
+    /// <summary>Windows 报表作业只有在交互桌面才能等待驱动的保存窗口。无界面入口即使由桌面启动也应关闭此能力。</summary>
+    internal bool AllowInteractiveQueues { get; init; } = Environment.UserInteractive;
+
     /// <summary>
     /// 获取或设置是否启用系统打印。关闭时只进行参数校验并返回安全占位结果。
     /// </summary>

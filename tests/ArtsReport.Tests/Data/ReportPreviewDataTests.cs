@@ -127,4 +127,21 @@ public sealed class ReportPreviewDataTests
         string many = "[" + string.Join(',', Enumerable.Repeat("{}", 1001)) + "]";
         Assert.Throws<ReportDataSourceException>(() => ReportPreviewData.Parse(Report(), "{\"version\":1,\"dataSources\":{\"Rows\":{\"wrapped\":" + many + "}}}"));
     }
+
+    /// <summary>本机显式选择的表可提供完整明细，宿主、子数组和整个输入大小上限保持原约束。</summary>
+    [Fact]
+    public void OnlyLocalTopLevelRecordsCanUseExpandedCapacity()
+    {
+        static string Body(int count, bool wrap = false)
+        {
+            string array = "[" + string.Join(',', Enumerable.Repeat("{}", count)) + "]";
+            string value = wrap ? "{\"nested\":" + array + "}" : array;
+            return "{\"version\":1,\"dataSources\":{\"Rows\":" + value + "}}";
+        }
+        Assert.Single(ReportPreviewData.ParseLocalFile(Report(), Body(4096)).DataSources);
+        Assert.Throws<ReportDataSourceException>(() => ReportPreviewData.Parse(Report(), Body(1001)));
+        Assert.Throws<ReportDataSourceException>(() => ReportPreviewData.ParseLocalFile(Report(), Body(4097)));
+        Assert.Throws<ReportDataSourceException>(() => ReportPreviewData.ParseLocalFile(Report(), Body(1001, true)));
+        Assert.Throws<ReportDataSourceException>(() => ReportPreviewData.ParseLocalFile(Report(), new string(' ', 1048577)));
+    }
 }

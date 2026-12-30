@@ -1,9 +1,9 @@
 using System.Text;
 using System.Xml.Linq;
 using ArtsReport.Compatibility.FastReport;
-using ArtsReport.Printing.Core;
 using ArtsReport.Integration;
 using ArtsReport.Rendering;
+using ArtsReport.Tests.Integration;
 
 namespace ArtsReport.Tests.Compatibility.Fpx;
 
@@ -119,41 +119,34 @@ public sealed class FpxReportInfoTests
         Assert.NotEmpty(await report.RenderPageAsync(layout, 0));
     }
 
-    /// <summary>正式PrintPrepared只向测试替身提交同批PDF信息，完全不枚举或提交真实设备。</summary>
+    /// <summary>仅向测试替身提交准备文件的布局和作业名，重载模板不能改变该批作者。</summary>
     [Fact]
-    public async Task PrintPreparedKeepsNativeInfoInSubmittedPdf()
+    public async Task PrintPreparedKeepsNativeInfoInLayoutJob()
     {
-        InspectingPrintService printing = new(); using Report report = new(printing: printing);
+        var printing = new LayoutPrintRecorder();
+        using Report report = new(printing: printing);
         using MemoryStream input = new(Encoding.UTF8.GetBytes("<preparedreport ReportInfo.Name='FrozenJob' ReportInfo.Author='FrozenAuthor'><pages><ReportPage/></pages></preparedreport>"));
         await report.LoadPreparedAsync(input); await report.LoadFromStringAsync("{\"name\":\"CurrentJob\",\"author\":\"CurrentAuthor\"}");
-        Assert.True((await report.PrintPreparedAsync()).Success); Assert.Equal(1, printing.Calls);
-        Assert.Equal("FrozenJob", printing.Name); Assert.Contains("FrozenAuthor", printing.Pdf); Assert.DoesNotContain("CurrentAuthor", printing.Pdf);
+        Assert.True((await report.PrintPreparedAsync()).Success);
+        Assert.Equal("FrozenJob", printing.SingleJob.Name);
+        Assert.Single(printing.SingleJob.Layout!.Pages);
+        Assert.Equal("FrozenAuthor", report.PreparedReportInfo!.Author);
     }
 
-    /// <summary>普通打印也只准备/提交一次，Finish事件改变模板不能让PDF与作业名属于不同批次。</summary>
+    /// <summary>普通打印只准备、提交一次，Finish 事件改变模板不能让布局与作业名属于不同批次。</summary>
     [Fact]
     public async Task OrdinaryPrintDelegatesOnePreparedBatch()
     {
-        InspectingPrintService printing = new(); using Report report = new(printing: printing);
+        var printing = new LayoutPrintRecorder();
+        using Report report = new(printing: printing);
         await report.LoadFromStringAsync("{\"name\":\"FrozenJob\",\"author\":\"FrozenAuthor\",\"pages\":[{}]}");
         int starts = 0; report.StartReport += (_, _) => starts++;
         report.FinishReport += (_, _) => { report.Document.Name = "ChangedJob"; report.Document.Author = "ChangedAuthor"; };
-        Assert.True((await report.PrintAsync()).Success); Assert.Equal(1, starts); Assert.Equal(1, printing.Calls);
-        Assert.Equal("FrozenJob", printing.Name); Assert.Contains("FrozenAuthor", printing.Pdf); Assert.DoesNotContain("ChangedAuthor", printing.Pdf);
-    }
-
-    private sealed class InspectingPrintService : IPrintService
-    {
-        internal int Calls { get; private set; }
-        internal string Name { get; private set; } = "";
-        internal string Pdf { get; private set; } = "";
-        public Task<IReadOnlyList<PrinterInfo>> GetPrintersAsync(CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("离线元数据回归禁止查询设备。");
-        public async Task<PrintResult> PrintAsync(PrintJob job, CancellationToken cancellationToken = default)
-        {
-            Calls++; Name = job.Name; Pdf = Encoding.Latin1.GetString(await File.ReadAllBytesAsync(job.FilePath, cancellationToken));
-            return new(true, "仅离线测试替身受理，不代表设备打印");
-        }
+        Assert.True((await report.PrintAsync()).Success);
+        Assert.Equal(1, starts);
+        Assert.Equal("FrozenJob", printing.SingleJob.Name);
+        Assert.Single(printing.SingleJob.Layout!.Pages);
+        Assert.Equal("FrozenAuthor", report.PreparedReportInfo!.Author);
     }
 
     private static async Task AssertInfoAsync(Report report, string batch)

@@ -1,0 +1,113 @@
+@inject DesignerState State
+
+<details class="property-section" data-property-category="data">
+    <summary>高级矩阵 <small>@(Matrix.Advanced is null ? "排名、趋势和交互" : "已配置")</small></summary>
+    <div class="table-editor">
+        <small>先在交叉表设置中选择行、列和指标。并列分组及图形需要两个行维度、一个列维度和一个指标。</small>
+        <label><input type="checkbox" @bind="_stepped" /> 父项在前，子项缩进显示</label>
+        <label><input type="checkbox" @bind="_options.AllowSort" /> 预览时点击标题按数值排序</label>
+        @if (_options.AllowSort)
+        {
+            <label>按名称排序按钮<select @bind="_options.SortButtonName">
+                <option value="">不使用外部按钮</option>
+                @foreach (var table in State.SelectedBand?.Components.OfType<TableObject>() ?? Enumerable.Empty<TableObject>())
+                {
+                    @if (table.Rows.Count == 1 && table.Rows[0].Cells.Count == 1)
+                    {
+                        <option value="@table.Name">@table.Name</option>
+                    }
+                }
+            </select></label>
+            <small>可在同带插入单行单列表格作为独立排序按钮。</small>
+        }
+        <label><input type="checkbox" @bind="_options.AllowRowCollapse" /> 预览时展开和折叠分组行</label>
+        <label><input type="checkbox" @bind="_options.CollapseChildren" /> 初始折叠明细行</label>
+        <label><input type="checkbox" @bind="_options.AllowColumnCollapse" /> 预览时展开和折叠分组列</label>
+        @if (_stepped)
+        {
+            <label><input type="checkbox" @bind="_options.ShowItemCount" /> 父标题显示子项数</label>
+            <label><input type="checkbox" @bind="_options.NumberChildren" /> 在各组内给明细编号</label>
+            <label>额外显示<select @bind="_mode">
+                <option value="">普通阶梯行</option>
+                <option value="rank">右侧并列排名</option>
+                <option value="charts">占比与趋势</option>
+            </select></label>
+            @if (_mode == "rank")
+            {
+                <label>主列组标题<input @bind="_options.PrimaryTitle" /></label>
+                <label>右侧列组标题<input @bind="_options.SecondaryTitle" /></label>
+                <ColorEditor Label="右侧表头背景色" Value="@_options.SecondaryHeaderBackground" Placeholder="继承主列组"
+                    Changed="args => _options.SecondaryHeaderBackground = args.Value?.ToString()?.Trim() is { Length: > 0 } color ? color : null" />
+                <ExpressionEditor Label="独立分组字段" Value="@_options.SecondaryExpression" DataSourceName="@Matrix.DataSourceName"
+                    ValueChanged="value => _options.SecondaryExpression = value" />
+                <label>取合计最高的前几名<input type="number" min="0" max="10000" @bind="_options.TopCount" /></label>
+                <small>0 表示全部。两组独立计算，最右侧总计只累计原始记录一次。</small>
+                <label><input type="checkbox" @bind="_options.ShowTopItems" /> 展开排名内的列</label>
+                <label><input type="checkbox" @bind="_options.ShowTopTotal" /> 显示排名内合计</label>
+                <label><input type="checkbox" @bind="_options.ShowOtherItems" /> 展开排名外的列</label>
+                <label><input type="checkbox" @bind="_options.ShowOtherTotal" /> 显示排名外合计</label>
+                <label>排名外合计标题<input @bind="_options.OtherTitle" /></label>
+                <small>排名外合计表头的左侧留白包含折叠按钮。</small>
+                <ReportPaddingEditor Value="@_options.OtherHeaderPadding" ValueChanged="value => _options.OtherHeaderPadding = value?.Clone()" />
+            }
+            else if (_mode == "charts")
+            {
+                <label><input type="checkbox" @bind="_options.ShowProgress" /> 显示占列总额的百分比和进度条</label>
+                <label>进度条颜色<input type="color" @bind="_options.ProgressColor" /></label>
+                <label><input type="checkbox" @bind="_options.ShowTrend" /> 总计上方插入迷你趋势图</label>
+                <label>趋势行高 (mm)<input type="number" step="0.5" min="1" @bind="_options.TrendHeight" /></label>
+            }
+        }
+        <label><input type="checkbox" @bind="_options.Wrapped" /> 超宽时在同一页向下折行</label>
+        @if (_options.Wrapped)
+        {
+            <label>折行间距 (mm)<input type="number" min="0" step="0.5" @bind="_options.WrappedGap" /></label>
+        }
+        <div class="table-actions">
+            <button type="button" @onclick="Apply" disabled="@(Matrix.IsLocked || State.IsBusy)">应用高级设置</button>
+            @if (Matrix.Advanced is not null)
+            {
+                <button type="button" @onclick="() => State.ApplyAdvancedMatrix(Matrix, null, false)">移除高级设置</button>
+            }
+        </div>
+        @if (_error.Length != 0) { <small role="alert">@_error</small> }
+    </div>
+</details>
+
+@code {
+    /// <summary>当前选中的交叉表对象，切换矩阵或撤销后使用新的编辑草稿。</summary>
+    [Parameter, EditorRequired] public MatrixObject Matrix { get; set; } = default!;
+
+    private MatrixAdvancedOptions _options = default!;
+    private bool _stepped;
+    private string _mode = "";
+    private string _error = "";
+
+    /// <summary>基于现有选项创建独立草稿，不把尚未提交的编辑写入模板。</summary>
+    protected override void OnInitialized()
+    {
+        _options = Matrix.Advanced?.Clone() ?? new();
+        _stepped = Matrix.SteppedRows;
+        _mode = !string.IsNullOrWhiteSpace(_options.SecondaryExpression) ? "rank" : _options.ShowTrend || _options.ShowProgress ? "charts" : "";
+    }
+
+    /// <summary>排除当前模式不可见的选项，核对必填字段后通过状态服务一次性提交。</summary>
+    private void Apply()
+    {
+        _error = "";
+        var setup = _options.Clone();
+        if (!_stepped || _mode != "rank")
+        {
+            setup.SecondaryExpression = setup.SecondaryHeaderBackground = null;
+            setup.OtherHeaderPadding = null;
+        }
+        else if (string.IsNullOrWhiteSpace(setup.SecondaryExpression))
+        {
+            _error = "请先选择右侧列组的分组字段。";
+            return;
+        }
+        if (!_stepped || _mode != "charts") setup.ShowTrend = setup.ShowProgress = false;
+        if (!_stepped) setup.ShowItemCount = setup.NumberChildren = false;
+        State.ApplyAdvancedMatrix(Matrix, setup, _stepped);
+    }
+}

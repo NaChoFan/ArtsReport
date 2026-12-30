@@ -266,32 +266,20 @@ else
                                             <MapCanvasPreview Map="@map" />
                                             break;
                                         case ChartObject chart:
-                                            <div class="designer-chart-preview">
-                                                <strong>@chart.Title</strong>
-                                                <svg viewBox="0 0 100 55" preserveAspectRatio="none" aria-hidden="true">
-                                                    @if (chart.Kind == ChartKind.Bar)
-                                                    {
-                                                        <line x1="8" y1="48" x2="96" y2="48" class="chart-axis" /><rect x="15" y="26" width="14" height="22" class="chart-series-a" /><rect x="42" y="12" width="14" height="36" class="chart-series-b" /><rect x="69" y="20" width="14" height="28" class="chart-series-c" />
-                                                    }
-                                                    else if (chart.Kind == ChartKind.Line)
-                                                    {
-                                                        <line x1="8" y1="48" x2="96" y2="48" class="chart-axis" /><polyline points="10,39 32,27 54,34 76,12 94,20" class="chart-line" /><circle cx="10" cy="39" r="2" /><circle cx="32" cy="27" r="2" /><circle cx="54" cy="34" r="2" /><circle cx="76" cy="12" r="2" /><circle cx="94" cy="20" r="2" />
-                                                    }
-                                                    else
-                                                    {
-                                                        <circle cx="50" cy="28" r="22" class="chart-pie-base" /><path d="M50 28 L50 6 A22 22 0 0 1 70 39 Z" class="chart-pie-slice" /><path d="M50 28 L70 39 A22 22 0 0 1 35 45 Z" class="chart-pie-slice-two" />
-                                                    }
-                                                </svg>
-                                            </div>
+                                            <ChartCanvasPreview Chart="@chart" />
                                             break;
                                         case ShapeObject shape:
+                                            var (fillDefinition, fillPaint) = shape.Kind != ShapeKind.Polyline && shape.FillPattern is { } brush
+                                                ? ShapeSvgFill.Create(brush, shape.FillColor, shape.Width, shape.Height, shape.GetHashCode())
+                                                : ("", GetShapeFill(shape));
                                             <svg class="designer-vector-preview" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                                                @((MarkupString)fillDefinition)
                                                 @if (shape.Kind == ShapeKind.Polyline) { <polyline points="@ShapeGeometry.ToSvgPoints(shape.Points)" fill="none" stroke="@GetShapeStroke(shape)" stroke-width="@ReportUnitConverter.PointsToPixels(shape.StrokeWidth)" vector-effect="non-scaling-stroke" /> }
-                                                else if (shape.Kind == ShapeKind.Polygon) { <polygon points="@ShapeGeometry.ToSvgPoints(shape.Points)" fill="@GetShapeFill(shape)" stroke="@GetShapeStroke(shape)" stroke-width="@ReportUnitConverter.PointsToPixels(shape.StrokeWidth)" vector-effect="non-scaling-stroke" /> }
-                                                else if (shape.Kind == ShapeKind.Ellipse) { <ellipse cx="50" cy="50" rx="48" ry="48" fill="@GetShapeFill(shape)" stroke="@GetShapeStroke(shape)" stroke-width="@shape.StrokeWidth" /> }
-                                                else if (shape.Kind == ShapeKind.Triangle) { <polygon points="50,2 98,98 2,98" fill="@GetShapeFill(shape)" stroke="@GetShapeStroke(shape)" stroke-width="@shape.StrokeWidth" /> }
-                                                else if (shape.Kind == ShapeKind.Diamond) { <polygon points="50,2 98,50 50,98 2,50" fill="@GetShapeFill(shape)" stroke="@GetShapeStroke(shape)" stroke-width="@shape.StrokeWidth" /> }
-                                                else { <rect x="2" y="2" width="96" height="96" rx="@(shape.Kind == ShapeKind.RoundedRectangle ? 12 : 0)" fill="@GetShapeFill(shape)" stroke="@GetShapeStroke(shape)" stroke-width="@shape.StrokeWidth" /> }
+                                                else if (shape.Kind == ShapeKind.Polygon) { <polygon points="@ShapeGeometry.ToSvgPoints(shape.Points)" fill="@fillPaint" stroke="@GetShapeStroke(shape)" stroke-width="@ReportUnitConverter.PointsToPixels(shape.StrokeWidth)" vector-effect="non-scaling-stroke" /> }
+                                                else if (shape.Kind == ShapeKind.Ellipse) { <ellipse cx="50" cy="50" rx="48" ry="48" fill="@fillPaint" stroke="@GetShapeStroke(shape)" stroke-width="@shape.StrokeWidth" /> }
+                                                else if (shape.Kind == ShapeKind.Triangle) { <polygon points="50,2 98,98 2,98" fill="@fillPaint" stroke="@GetShapeStroke(shape)" stroke-width="@shape.StrokeWidth" /> }
+                                                else if (shape.Kind == ShapeKind.Diamond) { <polygon points="50,2 98,50 50,98 2,50" fill="@fillPaint" stroke="@GetShapeStroke(shape)" stroke-width="@shape.StrokeWidth" /> }
+                                                else { <rect x="2" y="2" width="96" height="96" rx="@(shape.Kind == ShapeKind.RoundedRectangle ? 12 : 0)" fill="@fillPaint" stroke="@GetShapeStroke(shape)" stroke-width="@shape.StrokeWidth" /> }
                                             </svg>
                                             break;
                                         case LineObject line:

@@ -20,6 +20,12 @@ public sealed partial class FrxReportTemplateSerializer
             new XAttribute("ArtsReport.ShowValues", map.ShowValues), new XAttribute("ArtsReport.LowColor", map.LowColor),
             new XAttribute("ArtsReport.HighColor", map.HighColor));
         AddAttribute(layer, "ArtsReport.GeoJson", map.GeoJson);
+        AddAttribute(layer, "Palette", map.RegionPalette);
+        AddAttribute(layer, "DefaultShapeStyle.BorderColor", map.RegionBorderColor);
+        AddAttribute(layer, "ColorRanges.MiddleColor", map.RangeMiddleColor);
+        AddAttribute(layer, "LabelFormat", map.MapLabelFormat);
+        if (map.RangeCount > 0) layer.SetAttributeValue("ArtsReport.RangeCount", map.RangeCount);
+        if (map.FitLayer) layer.SetAttributeValue("ArtsReport.FitLayer", true);
         AddAttribute(layer, "DataSource", map.DataSourceName);
         if (!string.IsNullOrWhiteSpace(map.DataSourceName))
         {
@@ -32,8 +38,11 @@ public sealed partial class FrxReportTemplateSerializer
             }
             else layer.SetAttributeValue("SpatialValue", $"[{map.DataSourceName}.{map.KeyField}]");
         }
-        return new XElement("MapObject", new XAttribute("MercatorProjection", map.Mercator),
+        var element = new XElement("MapObject", new XAttribute("MercatorProjection", map.Mercator),
             new XAttribute("ArtsReport.ShowLegend", map.ShowLegend), layer);
+        if (map.MapOffsetX != 0) element.SetAttributeValue("OffsetX", FormatNumber(ToFastReportUnits(map.MapOffsetX)));
+        if (map.MapOffsetY != 0) element.SetAttributeValue("OffsetY", FormatNumber(ToFastReportUnits(map.MapOffsetY)));
+        return element;
     }
 
     /// <summary>仅接受明确支持的图层。路径、远端地址和未识别的原生二进制不会自动读取或按普通点解释。</summary>
@@ -79,9 +88,24 @@ public sealed partial class FrxReportTemplateSerializer
             KeyField = key, ValueField = value, LatitudeField = latitude, LongitudeField = longitude,
             ShowLabels = GetBool(layer, "ArtsReport.ShowLabels", true), ShowValues = GetBool(layer, "ArtsReport.ShowValues", true),
             ShowLegend = GetBool(element, "ArtsReport.ShowLegend", true), Mercator = GetBool(element, "MercatorProjection", true),
-            LowColor = GetString(layer, "ArtsReport.LowColor") ?? "#D6EAF8", HighColor = GetString(layer, "ArtsReport.HighColor") ?? "#125989",
+            LowColor = GetString(layer, "ArtsReport.LowColor") ?? NormalizeColor(GetString(layer, "ColorRanges.StartColor"), null) ?? "#D6EAF8",
+            HighColor = GetString(layer, "ArtsReport.HighColor") ?? NormalizeColor(GetString(layer, "ColorRanges.EndColor"), null) ?? "#125989",
+            FitLayer = GetBool(layer, "ArtsReport.FitLayer", GetString(layer, "BoxAsString") is { Length: > 0 }),
+            MapOffsetX = FromFastReportUnits(GetDouble(element, "OffsetX", 0)),
+            MapOffsetY = FromFastReportUnits(GetDouble(element, "OffsetY", 0)),
+            RegionPalette = GetString(layer, "Palette"),
+            RegionBorderColor = NormalizeColor(GetString(layer, "DefaultShapeStyle.BorderColor"), null),
+            RangeMiddleColor = NormalizeColor(GetString(layer, "ColorRanges.MiddleColor"), null),
+            RangeCount = (int)GetDouble(layer, "ArtsReport.RangeCount",
+                GetString(layer, "ColorRanges.RangesAsString")?.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Length ?? 0),
+            MapLabelFormat = GetString(layer, "LabelFormat"),
         };
         ApplyCommonProperties(result, element, "MapObject", 378, 226.8);
+        if (GetString(layer, "DefaultShapeStyle.Font") is { Length: > 0 } font)
+        {
+            result.FontFamily = font.Split(',')[0].Trim();
+            result.FontSize = ParseFontSize(font, 9);
+        }
         result.IsVisible &= GetBool(layer, "Visible", true);
         MapScriptEvents(element, result);
         return result;

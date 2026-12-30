@@ -1,0 +1,179 @@
+@inject DesignerState State
+
+<label>分类分组
+    <select value="@Grouping" @onchange="e => State.SetChartGrouping(Chart, Series, e.Value?.ToString() ?? string.Empty, Function, Sort)">
+        <option value="">逐行绘制</option>
+        <option value="XValue">按分类汇总</option>
+        <option value="Months">按年月汇总</option>
+    </select>
+</label>
+@if (Grouping.Length > 0)
+{
+    <label>统计方式
+        <select value="@Function" @onchange="e => State.SetChartGrouping(Chart, Series, Grouping, e.Value?.ToString() ?? string.Empty, Sort)">
+            <option value="Sum">求和</option><option value="Count">计数</option>
+        </select>
+    </label>
+    <label>汇总排序
+        <select value="@Sort" @onchange="e => State.SetChartGrouping(Chart, Series, Grouping, Function, e.Value?.ToString() ?? string.Empty)">
+            <option value="">按首次出现顺序</option>
+            <option value="XValue">分类升序</option>
+            <option value="YValue">数值升序</option>
+            <option value="YValueDescending">数值降序</option>
+        </select>
+    </label>
+    @if (Grouping == "Months")
+    {
+        <small class="property-hint">分类请选择日期字段。不同年份的同月分别统计。</small>
+    }
+    @if (Function == "Count")
+    {
+        <small class="property-hint">只统计有效数值点。如需逐行计数，请在数值表达式填写 1。</small>
+    }
+}
+@if (Chart.Kind is ChartKind.Doughnut or ChartKind.HorizontalBar)
+{
+    <label><input type="checkbox" checked="@Labelled" @onchange="ToggleLabels" /> 显示分类和货币金额</label>
+    @if (Labelled && Chart.Kind == ChartKind.Doughnut)
+    {
+        <label><input type="checkbox" checked="@SeaGreen" @onchange="TogglePalette" /> 海绿色调色板</label>
+        <label><input type="checkbox" checked="@Concave" @onchange="ToggleGradient" /> 环形凹面渐变</label>
+        <ColorEditor Label="外置标签引线" Value="@Leader" Changed="UpdateLeader" Placeholder="#696969" />
+    }
+    @if (Grouping.Length > 0 && Chart.Kind == ChartKind.HorizontalBar)
+    {
+        <label>取金额最高的前几项<input type="number" min="0" max="10000" value="@RankCount" @onchange="UpdateCount" /></label>
+        <small class="property-hint">0 表示显示全部分类。启用排名时先分组，再按金额降序排列，余项合并到最后一条。</small>
+        @if (RankCount > 0)
+        {
+            <label>余项名称<input value="@Remainder" @onchange="e => State.SetChartRanking(Chart, Series, RankCount, e.Value?.ToString(), RemainderColor)" /></label>
+            <ColorEditor Label="余项颜色" Value="@RemainderColor" Changed="e => State.SetChartRanking(Chart, Series, RankCount, Remainder, e.Value?.ToString())" />
+        }
+    }
+}
+@if (Chart.Kind == ChartKind.Line)
+{
+    <label><input type="checkbox" checked="@FastLine" @onchange="ToggleFastLine" /> 迷你折线（不绘制数据点）</label>
+    @if (FastLine)
+    {
+        <label><input type="checkbox" checked="@TimeScale" @onchange="ToggleTimeScale" /> 按实际日期间隔定位</label>
+        <label>线宽（像素）<input type="number" min="0.1" max="20" step="0.1" value="@StrokeWidth" @onchange="ChangeStroke" /></label>
+    }
+}
+@if (Series.FrxOptions.TryGetValue("Filter", out var filter))
+{
+    <small class="property-hint">系列筛选 @filter</small>
+    @if (!HasMatchingLink)
+    {
+        <small class="property-hint" role="alert">当前数据源或字段与筛选不匹配。请重新选择两端字段，避免将全部明细合并。</small>
+    }
+    <button type="button" @onclick="Clear">清除系列筛选</button>
+}
+@if (MasterFields.Length > 0 && DetailFields.Length > 0)
+{
+    <details>
+        <summary>按数据带当前行筛选</summary>
+        <ChartFieldPicker Label="主表字段" Source="@MasterSource" @bind-Value="_master" />
+        <ChartFieldPicker Label="明细字段" Source="@DetailSource" @bind-Value="_detail" />
+        <button type="button" disabled="@(!MasterFields.Contains(_master) || !DetailFields.Contains(_detail))"
+                @onclick="() => State.SetChartLink(Chart, Series, _master, _detail)">应用等值关联</button>
+    </details>
+}
+else
+{
+    <small class="property-hint">如需按当前行筛选，请先给数据带和图表分别指定带字段的数据源。</small>
+}
+
+@code {
+    /// <summary>属性面板当前选中的图表或迷你图。</summary>
+    [Parameter, EditorRequired] public ChartObject Chart { get; set; } = default!;
+
+    /// <summary>设置分组和主从联动的独立数据系列。</summary>
+    [Parameter, EditorRequired] public ChartSeriesDefinition Series { get; set; } = default!;
+
+    /// <summary>外层数据带的实际行源，用于主键选项。</summary>
+    private string? MasterSource => State.GetSelectedRowExpressionContext().DataSourceName;
+
+    /// <summary>按系列优先、图表其次得到的明细表。</summary>
+    private string? DetailSource => State.GetChartExpressionContext(Chart, Series).DataSourceName;
+
+    /// <summary>当前主表的可用字段。仅在组件收到新的参数时重建。</summary>
+    private string[] MasterFields { get; set; } = [];
+
+    /// <summary>当前明细表的可用字段，用来验证筛选两端的来源。</summary>
+    private string[] DetailFields { get; set; } = [];
+
+    /// <summary>保存的表达式是否与当前数据源的可用字段构成简单等值关联。</summary>
+    private bool HasMatchingLink { get; set; }
+
+    /// <summary>当前支持的分组维度。未知设置在用户明确更改前原样保留。</summary>
+    private string Grouping => Series.FrxOptions.GetValueOrDefault("GroupBy") switch
+    {
+        "Months" => "Months", "XValue" => "XValue", _ => string.Empty,
+    };
+
+    /// <summary>未显式配置聚合函数时沿用布局引擎的默认求和。</summary>
+    private string Function => Series.FrxOptions.GetValueOrDefault("GroupFunction") == "Count" ? "Count" : "Sum";
+
+    /// <summary>把原生排序列和方向映射到一个选项，避免提交布局引擎不支持的组合。</summary>
+    private string Sort => Series.FrxOptions.GetValueOrDefault("SortBy") switch
+    {
+        "XValue" => "XValue",
+        "YValue" when Series.FrxOptions.GetValueOrDefault("SortOrder") == "Descending" => "YValueDescending",
+        "YValue" => "YValue",
+        _ => string.Empty,
+    };
+
+    private string? _master;
+    private string? _detail;
+    private string? _savedFilter;
+
+    private string? Option(string key) => Series.FrxOptions.GetValueOrDefault(key);
+    private bool Labelled => Option("DataLabel") == "CategoryCurrency";
+    private bool SeaGreen => Option("Palette") == "SeaGreen";
+    private bool Concave => Option("PieDrawingStyle") == "Concave";
+    private string? Leader => Option("PieLineColor");
+    private bool FastLine => Option("FastLine") == "true";
+    private bool TimeScale => Option("TimeScale") == "true";
+    private string StrokeWidth => Option("StrokeWidth") ?? "1";
+    private int RankCount => Option("Collect") == "TopN" && int.TryParse(Option("CollectValue"), out var n) ? n : 0;
+    private string Remainder => Option("CollectedItemText") ?? "Others";
+    private string? RemainderColor => Option("CollectedItemColor");
+    private void ToggleLabels(ChangeEventArgs e) => State.SetChartDisplay(Chart, Series, "DataLabel", e.Value is true ? "CategoryCurrency" : null);
+    private void TogglePalette(ChangeEventArgs e) => State.SetChartDisplay(Chart, Series, "Palette", e.Value is true ? "SeaGreen" : null);
+    private void ToggleGradient(ChangeEventArgs e) => State.SetChartDisplay(Chart, Series, "PieDrawingStyle", e.Value is true ? "Concave" : null);
+    private void UpdateLeader(ChangeEventArgs e) => State.SetChartDisplay(Chart, Series, "PieLineColor", e.Value?.ToString());
+    private void ToggleFastLine(ChangeEventArgs e) => State.SetChartDisplay(Chart, Series, "FastLine", e.Value is true ? "true" : null);
+    private void ToggleTimeScale(ChangeEventArgs e) => State.SetChartDisplay(Chart, Series, "TimeScale", e.Value is true ? "true" : null);
+    private void ChangeStroke(ChangeEventArgs e)
+    {
+        if (double.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture,
+            out double width) && width is > 0 and <= 20) State.SetChartDisplay(Chart, Series, "StrokeWidth", e.Value?.ToString());
+    }
+    private void UpdateCount(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int count)) State.SetChartRanking(Chart, Series, count, Remainder, RemainderColor);
+    }
+
+    /// <summary>读回正向和反向等值筛选。表结构发生变化时提示不匹配，不自动删除自定义表达式。</summary>
+    protected override void OnParametersSet()
+    {
+        MasterFields = State.ChartFields(MasterSource);
+        DetailFields = State.ChartFields(DetailSource);
+        string? filter = Series.FrxOptions.GetValueOrDefault("Filter");
+        string[] keys = filter?.Split("==", StringSplitOptions.TrimEntries) ?? [];
+        if (keys.Length == 2 && MasterFields.Contains(keys[1]) && DetailFields.Contains(keys[0])) Array.Reverse(keys);
+        HasMatchingLink = keys.Length == 2 && MasterFields.Contains(keys[0]) && DetailFields.Contains(keys[1]);
+        if (_savedFilter == filter) return;
+        _savedFilter = filter;
+        _master = HasMatchingLink ? keys[0] : null;
+        _detail = HasMatchingLink ? keys[1] : null;
+    }
+
+    /// <summary>清除已写入的筛选和两端草稿，不修改分类、颜色或分组选项。</summary>
+    private void Clear()
+    {
+        _master = _detail = null;
+        State.SetChartLink(Chart, Series, null, null);
+    }
+}

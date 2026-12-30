@@ -49,6 +49,7 @@ public sealed class ReportDataService
     {
         cancellationToken.ThrowIfCancellationRequested();
         ReportDataResolveOptions effectiveOptions = options ?? new ReportDataResolveOptions();
+        ReportBindingValidator.ValidateOptions(report, effectiveOptions, cancellationToken);
         // 默认值与宿主覆盖必须同时交给布局和数据解析器；复制选项避免修改宿主复用的参数袋。
         ReportParameterBag parameters;
         try { parameters = ReportParameterBag.FromDefinitions(report.Parameters); }
@@ -71,7 +72,9 @@ public sealed class ReportDataService
             cancellationToken.ThrowIfCancellationRequested();
             if (batches.TryGetBatch(dataSource.Name, out IReportObjectDataBatch? batch))
             {
-                context.SetTable(await batches.ResolveAsync(batch, dataSource.Name, parameters, cancellationToken).ConfigureAwait(false));
+                var batchTable = await batches.ResolveAsync(batch, dataSource.Name, parameters, cancellationToken).ConfigureAwait(false);
+                ReportBindingValidator.ValidateRows(report, dataSource, batchTable, effectiveOptions, cancellationToken);
+                context.SetTable(batchTable);
                 continue;
             }
             ReportDataConnection? connection = dataSource.Kind is ReportDataSourceKind.Sql or ReportDataSourceKind.Rest
@@ -82,6 +85,7 @@ public sealed class ReportDataService
             // 每个数据源独立合成配置，不能让上一连接的超时泄漏到下一连接。
             ReportDataResolveOptions sourceOptions = new()
             {
+                BindingMode = effectiveOptions.BindingMode,
                 Parameters = parameters,
                 HostParameters = effectiveOptions.Parameters,
                 ObjectSources = effectiveOptions.ObjectSources,
@@ -98,6 +102,7 @@ public sealed class ReportDataService
             };
             IReportDataSourceResolver resolver = ResolveResolver(dataSource);
             ReportDataTable table = await resolver.ResolveAsync(dataSource, sourceOptions, cancellationToken).ConfigureAwait(false);
+            ReportBindingValidator.ValidateRows(report, dataSource, table, effectiveOptions, cancellationToken);
             context.SetTable(table);
         }
 

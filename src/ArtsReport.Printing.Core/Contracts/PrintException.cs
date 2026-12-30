@@ -13,4 +13,12 @@ public sealed class PrintException : Exception
         : base(message)
     {
     }
+
+    /// <summary>在打印故障上补充已提交的联次等上下文，保留后端的原始异常供调用方排查。</summary>
+    /// <param name="message">包含本批次提交状态和下一步操作的中文说明。</param>
+    /// <param name="innerException">导致提交中断的原始异常。</param>
+    public PrintException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
 }

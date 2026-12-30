@@ -51,8 +51,16 @@ public sealed partial class DesignerState
         }
         page.Bands.Add(rows);
         AddWizardFields(draft, header, rows, width);
+        AddWizardDetail(draft, page, rows, width);
         var total = draft.Sum.Length == 0 ? null : AddWizardTotal(page, draft.Sum, rows, group);
         CaptureEditSnapshot();
+        if (draft.Sample is { } sample)
+        {
+            // 只把字段写入模板。预览行由当前窗口持有，撤销和保存均不复制业务内容。
+            Report.DataSources.Add(draft.Source);
+            ResetPreviewData(true);
+            PublishPreviewData(Report, sample);
+        }
         if (draft.ReplaceBlank) Report.Pages[0] = page;
         else Report.Pages.Add(page);
         if (total is not null) Report.Totals.Add(total);
@@ -61,7 +69,8 @@ public sealed partial class DesignerState
         SelectedComponent = null;
         ResetComponentSelection();
         ErrorMessage = null;
-        StatusMessage = $"已生成 {page.Name}，共 {draft.Selected.Count} 个字段。";
+        StatusMessage = $"已生成 {page.Name}，主表共 {draft.Selected.Count} 个字段。" +
+            (draft.Sample is null ? "" : "按 F5 核对样本，保存时只保留字段与版式。");
         MarkChanged();
         return "";
     }

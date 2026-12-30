@@ -1,0 +1,8 @@
+#define IDD_REPORT 100
+#define IDC_FILE_PATH 101
+#define IDC_SELECT_FILE 102
+#define IDC_DESIGN 103
+#define IDC_PREVIEW 104
+#define IDC_PRINT 105
+#define IDC_SILENT_PRINT 106
+#define IDC_STATUS 107

@@ -40,6 +40,9 @@ public sealed class ReportPage
     /// </summary>
     public bool TitleBeforeHeader { get; set; }
 
+    /// <summary>获取或设置是否在前一张同尺寸、尚未封底的纸上接续正文。无法容纳时正常换纸。</summary>
+    public bool PrintOnPreviousPage { get; set; }
+
     /// <summary>
     /// 获取或设置该页面是否参与布局输出；默认 true。
     /// </summary>

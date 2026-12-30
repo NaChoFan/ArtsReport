@@ -2,14 +2,20 @@
 @{ var context = State.GetSelectedRowExpressionContext(); }
 
 <label>说明文字<input value="@Check.Text" @oninput="eventArgs => Change(() => Check.Text = Convert.ToString(eventArgs.Value) ?? string.Empty)" /></label>
+@if (string.IsNullOrEmpty(Check.DetailBandName))
+{
 <ExpressionEditor @key="Check" Label="布尔表达式" Value="@Check.Expression" DataSourceName="@context.DataSourceName" ContextDescription="@context.Description" ValueChanged="value => Change(() => Check.Expression = value)" />
 <label><input type="checkbox" checked="@Check.IsChecked" @onchange="eventArgs => Change(() => Check.IsChecked = Convert.ToBoolean(eventArgs.Value))" /> 默认选中</label>
+}
 <ColorEditor Label="勾选颜色" Value="@Check.CheckColor" Changed="eventArgs => Change(() => Check.CheckColor = Convert.ToString(eventArgs.Value) ?? string.Empty)" />
 <label>选中符号<select value="@Check.CheckedSymbol" @onchange="eventArgs => UpdateEnum<CheckBoxCheckedSymbol>(eventArgs, value => Check.CheckedSymbol = value)">@foreach (CheckBoxCheckedSymbol symbol in Enum.GetValues<CheckBoxCheckedSymbol>()) { <option value="@symbol">@GetCheckedSymbolText(symbol)</option> }</select></label>
 <label>未选中符号<select value="@Check.UncheckedSymbol" @onchange="eventArgs => UpdateEnum<CheckBoxUncheckedSymbol>(eventArgs, value => Check.UncheckedSymbol = value)">@foreach (CheckBoxUncheckedSymbol symbol in Enum.GetValues<CheckBoxUncheckedSymbol>()) { <option value="@symbol">@GetUncheckedSymbolText(symbol)</option> }</select></label>
 <label>符号线宽倍率<input type="number" min="0.2" max="2" step="0.1" value="@Check.CheckWidthRatio" @oninput="eventArgs => ChangeRatio(eventArgs)" /></label>
+@if (string.IsNullOrEmpty(Check.DetailBandName))
+{
 <label><input type="checkbox" checked="@Check.HideIfUnchecked" @onchange="eventArgs => Change(() => Check.HideIfUnchecked = Convert.ToBoolean(eventArgs.Value))" /> 未选中时隐藏</label>
 <label><input type="checkbox" checked="@Check.Editable" @onchange="eventArgs => Change(() => Check.Editable = Convert.ToBoolean(eventArgs.Value))" /> 查看器允许切换</label>
+}
 
 @code {
     /// <summary>普通带或单元格内的复选框。两种位置共用状态和符号设置。</summary>

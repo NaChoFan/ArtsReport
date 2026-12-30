@@ -1,0 +1,53 @@
+@using ArtsReport.Layout
+@inject DesignerState State
+@{ var columns = State.GetBandKeyFields(Band); }
+
+@if (columns.Length >= 2 || !string.IsNullOrWhiteSpace(Band.IdColumn))
+{
+    <details class="property-section" open="@(!string.IsNullOrWhiteSpace(Band.IdColumn))">
+        <summary>同表层级列表</summary>
+        <label>记录标识列
+            <select @bind="_id">
+                <option value="">选择唯一键</option>
+                @foreach (string column in columns)
+                {
+                    <option value="@column">@column</option>
+                }
+            </select>
+        </label>
+        <label>父记录标识列
+            <select @bind="_parent">
+                <option value="">选择父键</option>
+                @foreach (string column in columns)
+                {
+                    <option value="@column" disabled="@(column == _id)">@column</option>
+                }
+            </select>
+        </label>
+        <label>每层缩进（毫米）<input type="number" min="0" step="0.1" @bind="_indent" /></label>
+        <small class="property-hint">先输出父记录，再按排序输出子记录。找不到父记录的行作为根节点。重复标识和循环引用会在预览时报错。</small>
+        <div class="table-actions">
+            <button type="button" disabled="@(!columns.Contains(_id) || !columns.Contains(_parent) || _id == _parent || _indent < 0 || !double.IsFinite(_indent))"
+                @onclick="() => State.SetBandHierarchy(Band, _id, _parent, _indent)">应用层级</button>
+            <button type="button" disabled="@(string.IsNullOrWhiteSpace(Band.IdColumn))"
+                @onclick="() => State.SetBandHierarchy(Band, null, null, 0)">恢复普通列表</button>
+        </div>
+    </details>
+}
+
+@code {
+    /// <summary>正在编辑的同表层级数据带，选区或键引用变化后以新实例初始化草稿。</summary>
+    [Parameter, EditorRequired] public ReportBand Band { get; set; } = default!;
+
+    private string _id = "";
+    private string _parent = "";
+    private double _indent;
+
+    /// <summary>保留已配置的零缩进。新设置层级时给出可修改的五毫米起点。</summary>
+    protected override void OnInitialized()
+    {
+        _id = ReportBandExpressionReferences.GetGroupFieldPath(Band.IdColumn, Band.DataSourceName);
+        _parent = ReportBandExpressionReferences.GetGroupFieldPath(Band.ParentIdColumn, Band.DataSourceName);
+        _indent = _id.Length > 0 ? Band.Indent : 5;
+    }
+}

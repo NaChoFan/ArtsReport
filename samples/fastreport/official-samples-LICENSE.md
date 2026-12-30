@@ -2,10 +2,10 @@
 
 以下兼容性测试模板来自 [FastReport](https://github.com/FastReports/FastReport)。
 
-- [Table.frx](https://github.com/FastReports/FastReport/blob/master/Demos/Reports/Table.frx) 对应 `unsupported-official-table.frx`。
-- [Highlight.frx](https://github.com/FastReports/FastReport/blob/master/Demos/Reports/Highlight.frx) 对应 `unsupported-official-highlight.frx`。
-- [Interactive Matrix.frx](https://github.com/FastReports/FastReport/blob/master/Demos/Reports/Interactive%20Matrix.frx) 对应 `unsupported-official-interactive-matrix.frx`。
-- [Alternate Color Each Row.frx](https://github.com/FastReports/FastReport/blob/master/Demos/Reports/Alternate%20Color%20Each%20Row.frx) 对应 `unsupported-official-matrix-alternate-row.frx`。
+- [Table.frx](https://github.com/FastReports/FastReport/blob/master/Demos/Reports/Table.frx) 对应 `unsupported-official-table.frx`。文本快照（LF）的 SHA-256 为 `29b0b1e502c5969004fbb20e76520060f39bb6503cb87f23004eb41f19e91fd0`。
+- [Highlight.frx](https://github.com/FastReports/FastReport/blob/master/Demos/Reports/Highlight.frx) 对应 `unsupported-official-highlight.frx`。文本快照（LF）的 SHA-256 为 `f9b1786a31651fff1b118ef2b83004e38902ff2b35a09d9146a09f964772e011`。
+- [Interactive Matrix.frx](https://github.com/FastReports/FastReport/blob/master/Demos/Reports/Interactive%20Matrix.frx) 对应 `unsupported-official-interactive-matrix.frx`。文本快照（LF）的 SHA-256 为 `820fd7d20e05a0d9d58cd5d81f78c68936b2c464423c73c0206cbd69b0144bde`。
+- [Alternate Color Each Row.frx](https://github.com/FastReports/FastReport/blob/master/Demos/Reports/Alternate%20Color%20Each%20Row.frx) 对应 `unsupported-official-matrix-alternate-row.frx`。文本快照（LF）的 SHA-256 为 `09d8466b3a337745fe703214757a95b6d3601f349b0487b5e37a4465bc7428ca`。
 
 [上游许可](https://github.com/FastReports/FastReport/blob/master/LICENSE.md)
 

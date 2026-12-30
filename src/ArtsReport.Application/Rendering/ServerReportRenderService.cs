@@ -198,7 +198,33 @@ public sealed class ServerReportRenderService
         return new ServerReportRenderResult(result.Content, result.ContentType, $"report.{format.ToString().ToLowerInvariant()}");
     }
 
-    /// <summary>以独立布局生成响应，打印和导出共用 PDF 渲染器，但保留各自的输出条件。</summary>
+    /// <summary>共用模板加载、数据绑定与分页。原生打印可直接消费布局，无须先运行文件导出器。</summary>
+    /// <param name="request">本次模板、业务数据和参数。</param>
+    /// <param name="cancellationToken">加载与分页期间的取消令牌。</param>
+    /// <returns>含元数据及默认打印机的报表，以及尚未按输出用途筛选的分页布局。</returns>
+    internal async Task<(ReportDocument Report, ReportLayoutDocument Layout)> PrepareLayoutAsync(
+        ServerReportRenderRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (request.DataSources is not null && (request.TemplatePath is not null || request.DataJson is not null || request.DataSourceName is not null))
+            throw new ServerReportException("命名行集只接受模板正文，不能同时指定模板路径或单源字段。");
+        ReportDocument report = await LoadReportAsync(request, cancellationToken).ConfigureAwait(false);
+        ReportExecutionContext executionContext = await ResolveDataAsync(report, request, cancellationToken).ConfigureAwait(false);
+        ReportLayoutDocument layout = await _layoutEngine.LayoutAsync(report, new ReportLayoutOptions
+        {
+            TextMeasurer = new SkiaReportTextMeasurer(),
+            ExecutionContext = executionContext,
+            EvaluateExpression = EvaluateExpression,
+            ResolveSubreport = report.ResolveSubreport,
+        }, cancellationToken).ConfigureAwait(false);
+
+        // 布局阶段才会解析字段及表达式中的图片地址，须在输出器尝试本地文件之前统一检查。
+        if (request.DataSources is not null) InlineReportData.CheckImages(layout, cancellationToken);
+        return (report, layout);
+    }
+
+    /// <summary>以独立布局生成文件响应，打印代理和导出共用 PDF 渲染器，但保留各自的输出条件。</summary>
     /// <param name="request">本次模板和数据，不在请求间缓存。</param>
     /// <param name="format">目标格式。</param>
     /// <param name="cancellationToken">贯穿业务数据处理与渲染的取消令牌。</param>
@@ -207,26 +233,9 @@ public sealed class ServerReportRenderService
     private async Task<RenderResult> RenderAsync(ServerReportRenderRequest request, RenderFormat format, CancellationToken cancellationToken,
         RenderPurpose? purpose = null)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
         try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (request.DataSources is not null && (request.TemplatePath is not null || request.DataJson is not null || request.DataSourceName is not null))
-                throw new ServerReportException("命名行集只接受模板正文，不能同时指定模板路径或单源字段。");
-            ReportDocument report = await LoadReportAsync(request, cancellationToken).ConfigureAwait(false);
-            ReportExecutionContext executionContext = await ResolveDataAsync(report, request, cancellationToken).ConfigureAwait(false);
-
-            ReportLayoutDocument layoutDocument = await _layoutEngine.LayoutAsync(report, new ReportLayoutOptions
-            {
-                TextMeasurer = new SkiaReportTextMeasurer(),
-                ExecutionContext = executionContext,
-                EvaluateExpression = EvaluateExpression,
-                ResolveSubreport = report.ResolveSubreport,
-            }, cancellationToken).ConfigureAwait(false);
-
-            // 布局阶段才会解析字段及表达式中的图片地址，须在输出器尝试本地文件之前统一检查。
-            if (request.DataSources is not null) InlineReportData.CheckImages(layoutDocument, cancellationToken);
+            var (report, layoutDocument) = await PrepareLayoutAsync(request, cancellationToken).ConfigureAwait(false);
             return await _renderService.RenderAsync(new RenderContext
             {
                 LayoutDocument = layoutDocument,

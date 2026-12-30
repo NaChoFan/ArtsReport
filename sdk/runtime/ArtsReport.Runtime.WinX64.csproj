@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>ArtsReport Windows x64 C ABI. Native AOT and .NET 8 hostfxr runtimes with C, C++, Rust, Java, Go, Python, Node.js and Delphi bindings for modal preview, WASM design, printing and optional C# scripts.</Description>
+    <PackageTags>ArtsReport native C C++ Rust Java Go Python Node.js Delphi Avalonia NativeAOT hostfxr win-x64 reporting 报表</PackageTags>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../c/include/artsreport_runtime.h;../c/include/artsreport_native.h" Pack="true" PackagePath="tools/sdk/c/include/" />
+    <None Include="../cpp/Report.cpp;../cpp/Report.hpp;../cpp/Runtime.hpp;../cpp/ProductWindow.cpp" Pack="true" PackagePath="tools/sdk/cpp/" />
+    <None Include="../delphi/ArtsReport.pas" Pack="true" PackagePath="tools/sdk/delphi/" />
+    <None Include="../go/go.mod;../go/*_windows_amd64.go;../go/README.md" Pack="true" PackagePath="tools/sdk/go/" />
+    <None Include="../java/artsreport/*.java" Pack="true" PackagePath="tools/sdk/java/artsreport/" />
+    <None Include="../java/README.md" Pack="true" PackagePath="tools/sdk/java/" />
+    <None Include="../python/artsreport_native/*.py" Pack="true" PackagePath="tools/sdk/python/artsreport_native/" />
+    <None Include="../python/pyproject.toml;../python/README.md" Pack="true" PackagePath="tools/sdk/python/" />
+    <None Include="../node/package.json;../node/index.js;../node/runtime.js;../node/README.md" Pack="true" PackagePath="tools/sdk/node/" />
+    <None Include="../rust/Runtime.rs" Pack="true" PackagePath="tools/sdk/rust/" />
+    <None Include="../../scripts/notices/Host.txt" Pack="true" PackagePath="notices/" />
+  </ItemGroup>
+  <Target Name="CollectRuntime" BeforeTargets="_GetPackageFiles">
+    <Error Condition="!Exists('$(RuntimeRoot)/aot/ArtsReport.Runtime.dll') or !Exists('$(RuntimeRoot)/jit/ArtsReport.Runtime.dll') or !Exists('$(RuntimeRoot)/jit-base/ArtsReport.Runtime.dll') or !Exists('$(RuntimeRoot)/notices/Desktop.txt')"
+           Text="请通过 scripts/pack-runtime.ps1 指定完整的运行时目录。" />
+    <ItemGroup>
+      <None Include="$(RuntimeRoot)/aot/*.dll" Pack="true" PackagePath="tools/aot/" />
+      <None Include="$(RuntimeRoot)/jit/*.dll;$(RuntimeRoot)/jit/*.json" Pack="true" PackagePath="tools/jit/" />
+      <None Include="$(RuntimeRoot)/jit-base/*.dll;$(RuntimeRoot)/jit-base/*.json" Pack="true" PackagePath="tools/jit-base/" />
+      <_Satellite Include="$(RuntimeRoot)/jit/**/*.resources.dll" Exclude="$(RuntimeRoot)/jit/designer/**/*" />
+      <None Include="@(_Satellite)" Pack="true" PackagePath="tools/jit/%(_Satellite.RecursiveDir)%(_Satellite.Filename)%(_Satellite.Extension)" />
+      <None Include="$(RuntimeRoot)/notices/Desktop.txt" Pack="true" PackagePath="notices/" />
+    </ItemGroup>
+  </Target>
+</Project>

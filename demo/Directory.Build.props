@@ -1,10 +1,12 @@
 <Project>
-  <Import Project="../Directory.Build.props" />
-  <!-- 本地包每次使用独立版本。显式传入版本时也可直接使用已配置的 NuGet 源。 -->
-  <Import Project="packages/Current.props" Condition="'$(ArtsReportPackageVersion)' == '' and Exists('$(MSBuildThisFileDirectory)packages/Current.props')" />
+  <!-- 整个 demo 目录可以独立构建，入口包及其版本直接写在各项目文件中。 -->
   <PropertyGroup>
-    <ArtsReportPackageVersion Condition="'$(ArtsReportPackageVersion)' == ''">$(Version)</ArtsReportPackageVersion>
-    <ArtsReportLocalFeed>$(MSBuildThisFileDirectory)packages/$(ArtsReportPackageVersion)</ArtsReportLocalFeed>
-    <RestoreAdditionalProjectSources Condition="Exists('$(ArtsReportLocalFeed)')">$(ArtsReportLocalFeed);$(RestoreAdditionalProjectSources)</RestoreAdditionalProjectSources>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <IsPackable>false</IsPackable>
   </PropertyGroup>
 </Project>

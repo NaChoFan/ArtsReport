@@ -18,5 +18,7 @@ internal enum ScriptOperation
     /// <summary>完成布局后同步脚本对模板的更改。</summary>
     EndLayout,
     /// <summary>解除本次数据表和活动脚本桥，仅保留脚本实例。</summary>
-    Retain
+    Retain,
+    /// <summary>释放已确认保留的整个会话，在健康进程中等待下一次初始化。</summary>
+    Reset
 }

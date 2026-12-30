@@ -1,6 +1,8 @@
+#if !ARTSREPORT_NO_SCRIPTS
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+#endif
 
 namespace ArtsReport.Scripting;
 
@@ -12,17 +14,20 @@ internal static class NativeReportScriptAdapter
     internal const string ScriptClass = "ReportScript";
     private const string LegacyNamespace = "FastReport";
 
+#if !ARTSREPORT_NO_SCRIPTS
     private static readonly HashSet<string> LegacyImports = new(StringComparer.Ordinal)
     {
         LegacyNamespace, "FastReport.Data", "FastReport.Dialog", "FastReport.Barcode", "FastReport.Table", "FastReport.Utils",
         "System.Windows.Forms", "System.Drawing",
     };
 
+#endif
     /// <summary>预览与执行均按完整名称区分大小写，避免误把同名业务类当作报表脚本。</summary>
     /// <param name="name">去除记号间空白与注释后的完整命名空间。</param>
     /// <returns>仅接受设计器生成的命名空间与旧版 FRX 声明。</returns>
     internal static bool IsReportNamespace(string name) => name is ScriptNamespace or LegacyNamespace;
 
+#if !ARTSREPORT_NO_SCRIPTS
     /// <summary>只在编译副本中展开报表类，保留模板原文与顶层脚本。</summary>
     /// <param name="root">待编译的 C# 脚本语法树根节点。</param>
     /// <returns>供 Roslyn 脚本会话使用的导入指令和类成员，非报表声明原样返回。</returns>
@@ -45,4 +50,5 @@ internal static class NativeReportScriptAdapter
                 || item.Name is null || !LegacyImports.Contains(item.Name.ToString()));
         return root.WithUsings(SyntaxFactory.List(imports)).WithMembers(script.Members);
     }
+#endif
 }

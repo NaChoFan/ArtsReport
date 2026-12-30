@@ -1,14 +1,19 @@
 using System.Data.Common;
 using ArtsReport.Data.Database;
-using MySqlConnector;
 
 namespace ArtsReport.Data.Providers;
 
 /// <summary>
 /// 提供 MySQL / MariaDB 数据库连接创建与元数据方言适配。
 /// </summary>
-public sealed class MySqlProviderFactory : IDatabaseProviderFactory
+/// <param name="createConnection">宿主提供的工厂，每次返回一个新的未打开连接。</param>
+public sealed class MySqlProviderFactory(Func<string, DbConnection> createConnection) : IDatabaseProviderFactory
 {
+    private readonly Func<string, DbConnection> _createConnection = createConnection ?? throw new ArgumentNullException(nameof(createConnection));
+
+    /// <summary>使用宿主在 ADO.NET 中显式注册的 <c>MySqlConnector</c> 工厂。</summary>
+    public MySqlProviderFactory() : this(static value => RegisteredConnection.Create("MySqlConnector", value)) { }
+
     /// <inheritdoc />
     public DatabaseProviderKind Kind => DatabaseProviderKind.MySql;
 
@@ -16,7 +21,7 @@ public sealed class MySqlProviderFactory : IDatabaseProviderFactory
     public string ProviderName => "MySqlDataConnection";
 
     /// <inheritdoc />
-    public DbConnection CreateConnection(string connectionString) => new MySqlConnection(connectionString);
+    public DbConnection CreateConnection(string connectionString) => _createConnection(connectionString);
 
     /// <inheritdoc />
     public string BuildListTablesSql() => """

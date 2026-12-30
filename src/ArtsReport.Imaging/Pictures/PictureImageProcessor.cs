@@ -9,11 +9,21 @@ public static class PictureImageProcessor
 {
     /// <summary>
     /// 将图片中与指定颜色 RGB 完全相同的像素改为透明，并返回 PNG Data URL。
-    /// 无透明色、来源不可读取或格式不支持时安全返回原来源。
+    /// 对于受限路径 SVG，桌面输出先生成静态位图，浏览器直接使用经校验的图形。
+    /// 普通位图无透明色、来源不可读取或格式不支持时仍返回原来源。
     /// </summary>
     public static string ApplyTransparentColor(string source, string? transparentColor)
     {
-        if (string.IsNullOrWhiteSpace(source) || !TryParseOpaqueColor(transparentColor, out SKColor keyColor)) return source;
+        if (string.IsNullOrEmpty(source)) return string.Empty;
+        if (source.StartsWith(EmbeddedSvgImage.Prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            // 即使来源来自 JSON 或表达式，也不能跳过 FRX 导入时的图元和资源校验。
+            try { source = EmbeddedSvgImage.ForOutput(source[EmbeddedSvgImage.Prefix.Length..]); }
+            catch (InvalidDataException) { return string.Empty; }
+            if (OperatingSystem.IsBrowser()) return source;
+        }
+        // WebAssembly 没有桌面 Skia 解码器。浏览器宿主在排版后通过 Canvas 固化透明色。
+        if (OperatingSystem.IsBrowser() || string.IsNullOrWhiteSpace(source) || !TryParseOpaqueColor(transparentColor, out SKColor keyColor)) return source;
         try
         {
             byte[]? bytes = LoadBytes(source);

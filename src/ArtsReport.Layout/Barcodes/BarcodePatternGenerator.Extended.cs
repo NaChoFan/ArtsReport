@@ -32,14 +32,15 @@ internal static partial class BarcodePatternGenerator
     ];
 
     /// <summary>按单轨 Pharmacode 的奇偶规则由低位向高位取出窄条和宽条，再翻转到从左向右的输出顺序。</summary>
-    /// <param name="value">用 ASCII 数字表示的整数，范围为 3 至 131070。</param>
+    /// <param name="value">用 ASCII 数字表示的整数，常规范围为 3 至 131070。</param>
+    /// <param name="extended">仅当明确启用旧宿主扩展时允许最多八位的样张。</param>
     /// <param name="diagnosticMessage">输入无效时说明允许的范围，成功时为空。</param>
     /// <returns>窄条、间隙、宽条的相对宽度分别为 1、2、3 个模块，失败返回空序列。</returns>
-    private static List<bool> CreatePharmacodeModules(string value, out string? diagnosticMessage)
+    private static List<bool> CreatePharmacodeModules(string value, bool extended, out string? diagnosticMessage)
     {
         if (!value.All(char.IsAsciiDigit) ||
             !int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int number) ||
-            number is < 3 or > 131070)
+            number < 3 || number > (extended ? 99999999 : 131070))
         {
             diagnosticMessage = "Pharmacode 需要 3 至 131070 的十进制整数。";
             return [];

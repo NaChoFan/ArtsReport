@@ -13,6 +13,7 @@ void Check(bool value, string message) { if (!value) throw new InvalidOperationE
 using ProductReport report = new();
 Check(report.Windows is not null, "默认产品窗口服务缺失。");
 Check(report.Windows!.GetType().Assembly == typeof(ProductReport).Assembly, "窗口服务实现不在产品程序集。");
+Check(ArtsReport.WinForms.Views.WindowIconProvider.DefaultIcon is not null, "WinForms 窗体缺少默认图标。");
 Check(report is ArtsReport.Integration.Report, "未复用既有报表API。");
 using (ProductReport empty = new())
 {
@@ -59,6 +60,10 @@ Check(DesignerBridgeProtocol.IsTrustedSource("https://artsreport.example/index.h
 foreach (string source in new[] { "http://artsreport.example/", "https://artsreport.example.evil/", "https://artsreport.example:444/", "https://user@artsreport.example/", "data:text/html,test" })
     Check(!DesignerBridgeProtocol.IsTrustedSource(source), "非可信来源被接受。");
 const string origin = "https://artsreport.example/index.html";
+// 三种桌面窗口共用脚本参数编码。模板正文和错误回执中的引号、换行及标签均不得改变脚本结构。
+foreach (string? value in new[] { null, "", "中文 '\\\"\r\n</script>\u2028示例" })
+    Check(DesignerBridgeProtocol.EncodeString(value) == System.Text.Json.JsonSerializer.Serialize(value),
+        "设计器脚本参数的空值或转义与 JSON 不一致。");
 Check(DesignerBridgeProtocol.IsTrustedSource("http://127.0.0.1:45678/index.html", "http://127.0.0.1:45678"), "原生配置的精确回环站点被拒绝。");
 Check(!DesignerBridgeProtocol.IsTrustedSource("http://127.0.0.1:45679/index.html", "http://127.0.0.1:45678"), "其他回环端口可以冒充设计会话。");
 Check(!DesignerBridgeProtocol.IsTrustedSource("https://remote.example/index.html", "https://remote.example"), "可以把任意远程来源配置为可信宿主。");
@@ -89,6 +94,7 @@ Check(refreshed.Pages.Count == 1 && !report.NeedRefresh, "无活动窗口的产�
 Check(ReferenceEquals(report.PreparedPages, refreshed), "刷新没有提交真实准备布局。");
 checks += await DesignerFileOriginChecks.RunAsync();
 await PreviewOutputChecks.RunAsync(Check);
+await PreviewDialogChecks.RunAsync(Check);
 Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new { checks, refreshRegistryChecks, actualRuntime = Environment.Version.ToString(),
     defaultProductWindowService = true, noDemoDependency = true, realTemplateAndBackgroundExport = true,
-    visibleWindowTested = false, designerCodeImplemented = true, designerResourcesCopied = true, refreshDispatchTestedWithoutUi = true, noDeviceQuery = true, noPrinting = true }));
+    visibleWindowTested = false, offscreenDialogsTested = true, designerCodeImplemented = true, designerResourcesCopied = true, refreshDispatchTestedWithoutUi = true, noDeviceQuery = true, noPrinting = true }));

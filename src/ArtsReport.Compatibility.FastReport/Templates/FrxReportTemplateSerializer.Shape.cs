@@ -21,7 +21,7 @@ public sealed partial class FrxReportTemplateSerializer
         };
         XElement element = new(name, new XAttribute("Border.Color", shape.StrokeColor),
             new XAttribute("Border.Width", FormatStrokePixelWidth(shape.StrokeWidth)));
-        if (shape.Kind != ShapeKind.Polyline) AddAttribute(element, "Fill", shape.FillColor);
+        if (shape.Kind != ShapeKind.Polyline) WriteShapeBrush(element, shape);
         if (name == "ShapeObject") element.SetAttributeValue("Shape", MapShapeName(shape.Kind));
         else
         {
@@ -38,6 +38,59 @@ public sealed partial class FrxReportTemplateSerializer
         return element;
     }
 
+    /// <summary>仅解析已支持的双色填充。保留渐变方向、终色焦点和对比度，首色沿用形状填充色。</summary>
+    private static void ReadShapeBrush(XElement element, ShapeObject shape)
+    {
+        ShapeFillPatternKind? kind = GetString(element, "Fill") switch
+        {
+            "LinearGradient" => ShapeFillPatternKind.LinearGradient,
+            "PathGradient" when GetString(element, "Fill.Style") is null or "Elliptic" => ShapeFillPatternKind.PathGradient,
+            "Hatch" when GetString(element, "Fill.Style") == "BackwardDiagonal" => ShapeFillPatternKind.BackwardDiagonal,
+            "Hatch" when GetString(element, "Fill.Style") == "ForwardDiagonal" => ShapeFillPatternKind.ForwardDiagonal,
+            _ => null,
+        };
+        if (kind is null) return;
+        var (_, first, second) = ShapeBrushAttributes(kind.Value);
+        shape.FillColor = NormalizeColor(GetString(element, first), "#000000");
+        shape.FillPattern = new ShapeFillPattern
+        {
+            Kind = kind.Value,
+            EndColor = NormalizeColor(GetString(element, second), "#FFFFFF")!,
+            Angle = GetDouble(element, "Fill.Angle", 0),
+            Focus = GetDouble(element, "Fill.Focus", 1),
+            Contrast = GetDouble(element, "Fill.Contrast", 1),
+        };
+    }
+
+    /// <summary>将原生填充类别与其两个颜色属性配对，避免维护时交换前景和底色。</summary>
+    private static (string Mode, string First, string Second) ShapeBrushAttributes(ShapeFillPatternKind kind) => kind switch
+    {
+        ShapeFillPatternKind.PathGradient => ("PathGradient", "Fill.CenterColor", "Fill.EdgeColor"),
+        ShapeFillPatternKind.LinearGradient => ("LinearGradient", "Fill.StartColor", "Fill.EndColor"),
+        _ => ("Hatch", "Fill.ForeColor", "Fill.BackColor"),
+    };
+
+    /// <summary>将形状专用画刷写回原生属性，单色填充和透明留用原路径。</summary>
+    private static void WriteShapeBrush(XElement element, ShapeObject shape)
+    {
+        if (shape.FillPattern is not { } brush)
+        {
+            AddAttribute(element, "Fill", shape.FillColor);
+            return;
+        }
+        var (mode, first, second) = ShapeBrushAttributes(brush.Kind);
+        element.SetAttributeValue("Fill", mode);
+        element.SetAttributeValue(first, shape.FillColor ?? "#000000");
+        element.SetAttributeValue(second, brush.EndColor);
+        if (brush.Kind == ShapeFillPatternKind.LinearGradient)
+        {
+            element.SetAttributeValue("Fill.Angle", brush.Angle);
+            element.SetAttributeValue("Fill.Focus", brush.Focus);
+            element.SetAttributeValue("Fill.Contrast", brush.Contrast);
+        }
+        else element.SetAttributeValue("Fill.Style", brush.Kind == ShapeFillPatternKind.PathGradient ? "Elliptic" : brush.Kind.ToString());
+    }
+
     /// <summary>在指定视口内保存全部相邻点，快照使用 100 × 100 视口，不丢失组件百分比。</summary>
     /// <param name="points">按连线顺序存放的有效顶点。</param>
     /// <param name="width">视口宽度。</param>
@@ -49,7 +102,7 @@ public sealed partial class FrxReportTemplateSerializer
     /// <summary>将原生像素位置及中心偏移转换为百分数，兼容早期反斜线分隔记录和自有准备快照。</summary>
     /// <param name="element">带有原始对象名及顶点属性的节点。</param>
     /// <param name="shape">已经完成通用属性读取的目标形状。</param>
-    /// <exception cref="ReportTemplateSerializationException">坐标无效、点数越界、点表缺失或包含未支持的贝塞尔控制柄。</exception>
+    /// <exception cref="ReportTemplateSerializationException">坐标或控制柄无效、点数越界或点表缺失。</exception>
     private static void ReadVertices(XElement element, ShapeObject shape)
     {
         bool snapshot = element.Attribute("ArtsReport.ShapePoints") is not null;
@@ -65,15 +118,22 @@ public sealed partial class FrxReportTemplateSerializer
             double dx = snapshot ? 0 : Coordinate((string?)element.Attribute("CenterX") ?? "0");
             double dy = snapshot ? 0 : Coordinate((string?)element.Attribute("CenterY") ?? "0");
             if (width <= 0 || height <= 0) throw new InvalidDataException("折线或多边形需要正的 Width 和 Height。");
-            foreach (string item in raw.Split('|', ShapeGeometry.MaximumPoints + 1))
+            if (!legacy && !snapshot && (raw.Contains("/L/", StringComparison.Ordinal) || raw.Contains("/R/", StringComparison.Ordinal)))
             {
-                string[] fields = item.Split(legacy ? '\\' : '/', 4);
-                if (fields.Length != (legacy ? 3 : 2)) throw new InvalidDataException("仅支持直线段，不能省略坐标或使用曲线控制柄。");
-                shape.Points.Add(new ShapePoint
+                ReadCurveVertices(raw, shape, (width, height), (dx, dy));
+            }
+            else
+            {
+                foreach (string item in raw.Split('|', ShapeGeometry.MaximumPoints + 1))
                 {
-                    X = Percentage(Coordinate(fields[0]) + dx, width),
-                    Y = Percentage(Coordinate(fields[1]) + dy, height)
-                });
+                    string[] fields = item.Split(legacy ? '\\' : '/', 4);
+                    if (fields.Length != (legacy ? 3 : 2)) throw new InvalidDataException("缺少顶点坐标或顶点格式不受支持。");
+                    shape.Points.Add(new ShapePoint
+                    {
+                        X = Percentage(Coordinate(fields[0]) + dx, width),
+                        Y = Percentage(Coordinate(fields[1]) + dy, height)
+                    });
+                }
             }
             ShapeGeometry.Validate(shape.Kind, shape.Points);
         }

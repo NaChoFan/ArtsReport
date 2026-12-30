@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/ArtsReport.Mcp/ArtsReport.Mcp.csproj" />
     <Project Path="src/ArtsReport.Application/ArtsReport.Application.csproj" />
+    <Project Path="src/ArtsReport.AspNetCore/ArtsReport.AspNetCore.csproj" />
     <Project Path="src/ArtsReport.Integration/ArtsReport.Integration.csproj" />
     <Project Path="src/ArtsReport.WinForms/ArtsReport.WinForms.csproj" />
     <Project Path="src/ArtsReport.Wpf/ArtsReport.Wpf.csproj" />
@@ -22,6 +23,7 @@
     <Project Path="src/ArtsReport.Imaging/ArtsReport.Imaging.csproj" />
     <Project Path="src/ArtsReport.Printing.Core/ArtsReport.Printing.Core.csproj" />
     <Project Path="src/ArtsReport.Printing.Native/ArtsReport.Printing.Native.csproj" />
+    <Project Path="src/ArtsReport.Runtime/ArtsReport.Runtime.csproj" />
     <Project Path="src/ArtsReport.Printing.Platform/ArtsReport.Printing.Platform.csproj" />
     <Project Path="src/ArtsReport.Rendering/ArtsReport.Rendering.csproj" />
     <Project Path="src/ArtsReport.Scripting/ArtsReport.Scripting.csproj" />
@@ -35,7 +37,9 @@
     <Project Path="sdk/csharp/ArtsReport.NativeSdk.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/ArtsReport.Avalonia.ProductTests/ArtsReport.Avalonia.ProductTests.csproj" />
     <Project Path="tests/ArtsReport.Web.FastReport.Tests/ArtsReport.Web.FastReport.Tests.csproj" />
+    <Project Path="tests/ArtsReport.AspNetCore.Tests/ArtsReport.AspNetCore.Tests.csproj" />
     <Project Path="tests/ArtsReport.Tests/ArtsReport.Tests.csproj" />
     <Project Path="tests/ArtsReport.WinForms.ProductTests/ArtsReport.WinForms.ProductTests.csproj" />
     <Project Path="tests/ArtsReport.Desktop.ProductTests/ArtsReport.Desktop.ProductTests.csproj" />

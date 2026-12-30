@@ -1,0 +1,165 @@
+@using Microsoft.AspNetCore.Components.Forms
+@using ArtsReport.Serialization
+
+<details class="data-source-editor">
+    <summary>并排布局、维度标签与条件</summary>
+    <label><input type="checkbox" checked="@Matrix.FollowPreviousMatrix" @onchange="e => Commit(() => Matrix.FollowPreviousMatrix = e.Value is true)" /> 跟随同一带的前一矩阵向右展开</label>
+    <label><input type="checkbox" checked="@Matrix.HideRowHeaders" @onchange="e => Commit(() => Matrix.HideRowHeaders = e.Value is true)" /> 隐藏行标题，保留行分组</label>
+    @foreach (var (dimension, title) in Dimensions)
+    {
+        <section @key="dimension">
+            <label>@title 的显示标签
+                <textarea rows="3" value="@string.Join('\n', dimension.DisplayLabels)" @onchange="e => Commit(() => dimension.DisplayLabels = Labels(e))"></textarea>
+            </label>
+            <button type="button" @onclick="() => Commit(() => dimension.DisplayLabels = CultureInfo.InvariantCulture.DateTimeFormat.AbbreviatedMonthNames.Take(12).ToList())">填入月份简称</button>
+            <button type="button" @onclick="() => Commit(dimension.DisplayLabels.Clear)">恢复原值</button>
+        </section>
+    }
+    <small>标签每行一个，从数字 1 开始。排序、汇总与钻取仍使用原始值。</small>
+    <div class="table-actions">
+        <button type="button" @onclick="() => Commit(() => DesignerMatrixBehavior.AddCondition(Matrix, true))">明细隔行着色</button>
+        <button type="button" disabled="@(Matrix.ColumnDimensions.Count == 0)" @onclick="() => Commit(() => DesignerMatrixBehavior.AddCondition(Matrix, false))">按首层数值列着色</button>
+    </div>
+    <small>在明细行外观的明细列条件中编辑表达式和颜色。RowValues[0] 与 ColumnValues[0] 分别读取首层行值和列值。</small>
+</details>
+<details class="data-source-editor">
+    <summary>明细格阈值标记 (@Matrix.Indicators.Count)</summary>
+    <small>标记随聚合值逐档显示，共用已达到的最高档颜色。按从低到高填写门槛，首项留空时始终显示。位置和尺寸单位均为毫米。</small>
+    @foreach (var mark in Matrix.Indicators)
+    {
+        <section @key="mark" class="property-grid">
+            <label>名称<input value="@mark.Name" @onchange="e => Commit(() => mark.Name = e.Value?.ToString() ?? string.Empty)" /></label>
+            <label>最低值<input type="number" step="any" @bind:get="mark.Minimum" @bind:set="(double? value) => Commit(() => mark.Minimum = value)" /></label>
+            <label>填充色<input type="color" value="@mark.Color" @onchange="e => Commit(() => mark.Color = e.Value?.ToString() ?? mark.Color)" /></label>
+            <label>边框色<input type="color" value="@mark.BorderColor" @onchange="e => Commit(() => mark.BorderColor = e.Value?.ToString() ?? mark.BorderColor)" /></label>
+            <label>左<input type="number" step="0.1" @bind:get="mark.Left" @bind:set="(double value) => Commit(() => mark.Left = value)" /></label>
+            <label>上<input type="number" step="0.1" @bind:get="mark.Top" @bind:set="(double value) => Commit(() => mark.Top = value)" /></label>
+            <label>宽<input type="number" min="0.1" step="0.1" @bind:get="mark.Width" @bind:set="(double value) => Commit(() => mark.Width = value)" /></label>
+            <label>高<input type="number" min="0.1" step="0.1" @bind:get="mark.Height" @bind:set="(double value) => Commit(() => mark.Height = value)" /></label>
+            <button type="button" @onclick="() => Commit(() => Matrix.Indicators.Remove(mark))">删除标记</button>
+        </section>
+    }
+    <button type="button" @onclick="() => Commit(() => DesignerMatrixBehavior.AddMark(Matrix))">添加矩形标记</button>
+</details>
+<details class="data-source-editor">
+    <summary>预览明细跳转</summary>
+    @if (!CanLink)
+    {
+        <small>请先配置单层行和列分组，使用单指标。移除不适用的链接后可以切换分组。</small>
+    }
+    @foreach (var (role, title, link) in Links)
+    {
+        <section>
+            <label><input type="checkbox" checked="@(link is not null)" disabled="@(link is null && !CanLink)" @onchange="e => ToggleLink(role, e.Value is true)" /> @title</label>
+            @if (link is not null)
+            {
+                <label>目标类型<select value="@link.Kind" @onchange="e => SetTargetKind(link, e)">
+                    <option value="DetailPage">本报表页面</option>
+                    <option value="DetailReport">附属模板</option>
+                </select></label>
+                @if (link.Kind == ReportHyperlinkKind.DetailPage)
+                {
+                    <label>目标页<select value="@link.DetailTarget" @onchange="e => Commit(() => link.DetailTarget = e.Value?.ToString())">
+                        <option value="">请选择明细页</option>
+                        @foreach (var targetPage in State.Report.Pages)
+                        {
+                            <option value="@targetPage.Name">@targetPage.Name</option>
+                        }
+                    </select></label>
+                }
+                else
+                {
+                    <label>明细文件名<input value="@link.DetailTarget" @onchange="e => Commit(() => link.DetailTarget = e.Value?.ToString())" /></label>
+                    <label>授权本次预览使用的文件<InputFile accept=".frx,.xml,.json" OnChange="e => SelectFileAsync(link, e)" /></label>
+                    <small>读取当前选择的模板结构，使用主报表已有的数据。下次打开模板需重新选择文件。</small>
+                }
+                <label>目标参数<input value="@link.DetailParameterName" @onchange="e => Commit(() => link.DetailParameterName = e.Value?.ToString())" /></label>
+                <small>@(role == "detail" ? "选择包含两个子参数的参数，按列值、行值依次传入。" : "传入当前分组原值，子参数用点号连接。")</small>
+            }
+        </section>
+    }
+    @if (Links.Any(item => item.Link is not null))
+    {
+        <label>悬停颜色<input type="color" value="@HoverColor" @onchange="e => SetHover(e.Value?.ToString(), HoverBlend)" /></label>
+        <label>高光比例<input type="number" min="0" max="1" step="0.01" @bind:get="HoverBlend" @bind:set="(double value) => SetHover(HoverColor, value)" /></label>
+    }
+    @if (_fileStatus is not null) { <small role="status">@_fileStatus</small> }
+</details>
+
+@code {
+    /// <summary>获取或设置当前设计会话，负责快照、变更通知和本地文件授权。</summary>
+    [Parameter, EditorRequired] public DesignerState State { get; set; } = null!;
+
+    /// <summary>获取或设置本面板拥有的选中矩阵。</summary>
+    [Parameter, EditorRequired] public MatrixObject Matrix { get; set; } = null!;
+
+    /// <summary>保存最近一次显式加载明细文件的反馈，切换矩阵时随面板释放。</summary>
+    private string? _fileStatus;
+
+    /// <summary>获取已声明的维度，显示层级以区分同名分组。</summary>
+    private IEnumerable<(MatrixDimensionDefinition Definition, string Title)> Dimensions =>
+        Matrix.RowDimensions.Select((item, index) => (item, $"行 {index + 1} {item.Title}"))
+            .Concat(Matrix.ColumnDimensions.Select((item, index) => (item, $"列 {index + 1} {item.Title}")));
+
+    /// <summary>获取允许明细钻取的三个角色及各自配置。</summary>
+    private (string Role, string Title, ReportHyperlink? Link)[] Links =>
+        [("row", "行标题", Matrix.RowHeaderLink), ("column", "列标题", Matrix.ColumnHeaderLink), ("detail", "交叉明细格", Matrix.DetailCellLink)];
+
+    /// <summary>获取当前分组和指标能否无歧义地提供行列原值。</summary>
+    private bool CanLink => Matrix.RowDimensions.Count == 1 && Matrix.ColumnDimensions.Count == 1 && Matrix.RowMeasures.Count == 0;
+
+    /// <summary>获取当前悬停底色，尚未设置时使用橙色。</summary>
+    private string HoverColor => MatrixGlassFill.TryRead(Matrix.HoverBackground, out var color, out _) ? color : Matrix.HoverBackground ?? "#ff8c00";
+
+    /// <summary>获取当前悬停高光混合量，纯色为零。</summary>
+    private double HoverBlend => MatrixGlassFill.TryRead(Matrix.HoverBackground, out _, out var blend) ? blend : 0;
+
+    /// <summary>只在选中对象仍属当前状态时建立一次撤销快照，避免迟到的文件事件污染另一份报表。</summary>
+    private void Commit(Action change)
+    {
+        if (!ReferenceEquals(Matrix, State.SelectedComponent)) return;
+        State.CaptureEditSnapshot();
+        change();
+        State.MarkChanged();
+    }
+
+    /// <summary>按行保留标签内的空白，空文本恢复维度原值。</summary>
+    private static List<string> Labels(ChangeEventArgs args) => args.Value is string { Length: > 0 } text
+        ? text.ReplaceLineEndings("\n").Split('\n').ToList() : [];
+
+    /// <summary>新增链接时优先选用已有的隐藏页，取消时只删除当前角色。</summary>
+    private void ToggleLink(string role, bool enabled) => Commit(() => DesignerMatrixBehavior.SetLink(Matrix, role, enabled
+        ? new ReportHyperlink { Kind = ReportHyperlinkKind.DetailPage, DetailTarget = State.Report.Pages.FirstOrDefault(page => !page.Visible)?.Name }
+        : null));
+
+    /// <summary>切换目标种类时清除旧名称，避免把页面名称当作文件名。</summary>
+    private void SetTargetKind(ReportHyperlink link, ChangeEventArgs args) => Commit(() =>
+    {
+        link.Kind = args.Value?.ToString() == "DetailReport" ? ReportHyperlinkKind.DetailReport : ReportHyperlinkKind.DetailPage;
+        link.DetailTarget = null;
+    });
+
+    /// <summary>在提交前校验颜色和比例，阻断任意样式文本。</summary>
+    private void SetHover(string? color, double blend)
+    {
+        if (color is not { Length: 7 } || color[0] != '#' || !color.Skip(1).All(Uri.IsHexDigit) || !double.IsFinite(blend) || blend is < 0 or > 1) return;
+        Commit(() => Matrix.HoverBackground = blend == 0 ? color : MatrixGlassFill.Create(color, blend));
+    }
+
+    /// <summary>只登记用户明确选择且通过严格读取的文件，失败保留原目标。</summary>
+    private async Task SelectFileAsync(ReportHyperlink link, InputFileChangeEventArgs args)
+    {
+        try
+        {
+            await using var stream = args.File.OpenReadStream(8 * 1024 * 1024);
+            await State.RegisterMatrixDetailFileAsync(args.File.Name, stream);
+            if (Links.Any(item => ReferenceEquals(item.Link, link)) && link.Kind == ReportHyperlinkKind.DetailReport)
+                Commit(() => link.DetailTarget = args.File.Name);
+            _fileStatus = $"已登记 {args.File.Name}。";
+        }
+        catch (Exception error) when (error is IOException or ReportTemplateSerializationException or NotSupportedException or ArgumentException)
+        {
+            _fileStatus = $"明细文件无法载入，{error.Message}";
+        }
+    }
+}

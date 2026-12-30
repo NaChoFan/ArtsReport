@@ -8,7 +8,7 @@ using ArtsReport.Rendering;
 namespace ArtsReport.Export.Common;
 
 /// <summary>
-/// 提供 SpreadsheetML（Excel 2003 XML）报表表格导出能力，对标 FastReport 2027.1 新报表 XML 导出。
+/// 提供 SpreadsheetML（Excel 2003 XML）报表表格导出功能。
 /// </summary>
 public sealed class XmlReportExporter : IReportRenderer
 {

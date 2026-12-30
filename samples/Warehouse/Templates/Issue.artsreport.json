@@ -1,0 +1,1006 @@
+{
+  "name": "销售出库单",
+  "doublePass": true,
+  "parameters": [
+    {
+      "name": "Number",
+      "displayName": "单据编号",
+      "dataType": "String"
+    }
+  ],
+  "dataConnections": [
+    {
+      "name": "Warehouse",
+      "provider": "Sqlite"
+    }
+  ],
+  "dataSources": [
+    {
+      "name": "Header",
+      "kind": "Sql",
+      "enabled": true,
+      "connectionName": "Warehouse",
+      "query": "SELECT Number, Title, Date, Partner, Warehouse, Operator, Remark, TotalQuantity, TotalAmount FROM ReportHeader WHERE Number = @Number",
+      "parameters": [
+        {
+          "name": "@Number",
+          "dataType": "String",
+          "expression": "[Parameters.Number]"
+        }
+      ],
+      "fields": [
+        {
+          "name": "Number",
+          "displayName": "单据编号",
+          "dataType": "String"
+        },
+        {
+          "name": "Title",
+          "displayName": "单据类型",
+          "dataType": "String"
+        },
+        {
+          "name": "Date",
+          "displayName": "业务日期",
+          "dataType": "String"
+        },
+        {
+          "name": "Partner",
+          "displayName": "客户名称",
+          "dataType": "String"
+        },
+        {
+          "name": "Warehouse",
+          "displayName": "仓库",
+          "dataType": "String"
+        },
+        {
+          "name": "Operator",
+          "displayName": "经办人",
+          "dataType": "String"
+        },
+        {
+          "name": "Remark",
+          "displayName": "备注",
+          "dataType": "String"
+        },
+        {
+          "name": "TotalQuantity",
+          "displayName": "总数量",
+          "dataType": "Int32"
+        },
+        {
+          "name": "TotalAmount",
+          "displayName": "总金额",
+          "dataType": "String"
+        }
+      ]
+    },
+    {
+      "name": "Lines",
+      "kind": "Sql",
+      "enabled": true,
+      "connectionName": "Warehouse",
+      "query": "SELECT Number, LineNo, Sku, Name, Spec, Unit, Quantity, UnitPrice, Amount FROM ReportLines WHERE Number = @Number ORDER BY LineNo",
+      "parameters": [
+        {
+          "name": "@Number",
+          "dataType": "String",
+          "expression": "[Parameters.Number]"
+        }
+      ],
+      "fields": [
+        {
+          "name": "Number",
+          "displayName": "单据编号",
+          "dataType": "String"
+        },
+        {
+          "name": "LineNo",
+          "displayName": "行号",
+          "dataType": "Int32"
+        },
+        {
+          "name": "Sku",
+          "displayName": "商品编码",
+          "dataType": "String"
+        },
+        {
+          "name": "Name",
+          "displayName": "商品名称",
+          "dataType": "String"
+        },
+        {
+          "name": "Spec",
+          "displayName": "规格型号",
+          "dataType": "String"
+        },
+        {
+          "name": "Unit",
+          "displayName": "单位",
+          "dataType": "String"
+        },
+        {
+          "name": "Quantity",
+          "displayName": "数量",
+          "dataType": "Int32"
+        },
+        {
+          "name": "UnitPrice",
+          "displayName": "单价（元）",
+          "dataType": "String"
+        },
+        {
+          "name": "Amount",
+          "displayName": "金额（元）",
+          "dataType": "String"
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "StockDocument",
+      "settings": {
+        "width": 210,
+        "height": 297,
+        "leftMargin": 12,
+        "rightMargin": 12,
+        "topMargin": 12,
+        "bottomMargin": 12
+      },
+      "bands": [
+        {
+          "name": "PageHeading",
+          "kind": "PageHeader",
+          "height": 21,
+          "components": [
+            {
+              "$type": "text",
+              "name": "Company",
+              "left": 0,
+              "top": 0,
+              "width": 48,
+              "height": 10,
+              "text": "青禾商贸",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 13,
+              "foreground": "#2357A5",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "bold": true
+            },
+            {
+              "$type": "text",
+              "name": "Business",
+              "left": 0,
+              "top": 10,
+              "width": 48,
+              "height": 6,
+              "text": "销售管理   /   仓库联",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 8.8,
+              "foreground": "#526579",
+              "verticalAlignment": "Center",
+              "wordWrap": false
+            },
+            {
+              "$type": "text",
+              "name": "DocumentTitle",
+              "left": 49,
+              "top": 0,
+              "width": 88,
+              "height": 16,
+              "text": "销售出库单",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 20,
+              "foreground": "#172E42",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "horizontalAlignment": "Center",
+              "bold": true
+            },
+            {
+              "$type": "text",
+              "name": "NoLabel",
+              "left": 138,
+              "top": 0,
+              "width": 48,
+              "height": 7,
+              "text": "单据编号",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 8.5,
+              "foreground": "#526579",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "horizontalAlignment": "Right"
+            },
+            {
+              "$type": "text",
+              "name": "DocumentNo",
+              "left": 137,
+              "top": 7,
+              "width": 49,
+              "autoShrink": "FontSize",
+              "height": 9,
+              "text": "[Parameters.Number]",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 10.5,
+              "foreground": "#2357A5",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "horizontalAlignment": "Right",
+              "bold": true
+            },
+            {
+              "$type": "text",
+              "name": "TitleRule",
+              "left": 0,
+              "top": 18,
+              "width": 186,
+              "height": 0.55,
+              "text": "",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 1,
+              "foreground": "#172E42",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "background": "#2357A5"
+            }
+          ]
+        },
+        {
+          "name": "DocumentInfo",
+          "kind": "Data",
+          "dataSourceName": "Header",
+          "keepWithData": true,
+          "height": 23,
+          "components": [
+            {
+              "$type": "text",
+              "name": "PartyCaption",
+              "left": 0,
+              "top": 0,
+              "width": 19,
+              "height": 9,
+              "text": "客户名称",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 9.5,
+              "foreground": "#526579",
+              "verticalAlignment": "Center",
+              "wordWrap": false
+            },
+            {
+              "$type": "text",
+              "name": "Party",
+              "autoShrink": "FontSize",
+              "left": 20,
+              "top": 0,
+              "width": 91,
+              "height": 9,
+              "expression": "[Fields.Partner]",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 10.5,
+              "foreground": "#172E42",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "bold": true
+            },
+            {
+              "$type": "text",
+              "name": "DateCaption",
+              "left": 116,
+              "top": 0,
+              "width": 23,
+              "height": 9,
+              "text": "出库日期",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 9.5,
+              "foreground": "#526579",
+              "verticalAlignment": "Center",
+              "wordWrap": false
+            },
+            {
+              "$type": "text",
+              "name": "DocumentDate",
+              "left": 140,
+              "top": 0,
+              "width": 46,
+              "height": 9,
+              "expression": "[Fields.Date]",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 10.5,
+              "foreground": "#172E42",
+              "verticalAlignment": "Center",
+              "wordWrap": false
+            },
+            {
+              "$type": "text",
+              "name": "WarehouseCaption",
+              "left": 0,
+              "top": 9,
+              "width": 19,
+              "height": 9,
+              "text": "出库仓库",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 9.5,
+              "foreground": "#526579",
+              "verticalAlignment": "Center",
+              "wordWrap": false
+            },
+            {
+              "$type": "text",
+              "name": "WarehouseName",
+              "left": 20,
+              "top": 9,
+              "width": 91,
+              "height": 9,
+              "expression": "[Fields.Warehouse]",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 10.5,
+              "foreground": "#172E42",
+              "verticalAlignment": "Center",
+              "wordWrap": false
+            },
+            {
+              "$type": "text",
+              "name": "OperatorCaption",
+              "left": 116,
+              "top": 9,
+              "width": 23,
+              "height": 9,
+              "text": "经办人",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 9.5,
+              "foreground": "#526579",
+              "verticalAlignment": "Center",
+              "wordWrap": false
+            },
+            {
+              "$type": "text",
+              "name": "Staff",
+              "autoShrink": "FontSize",
+              "left": 140,
+              "top": 9,
+              "width": 46,
+              "height": 9,
+              "expression": "[Fields.Operator]",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 10.5,
+              "foreground": "#172E42",
+              "verticalAlignment": "Center",
+              "wordWrap": false
+            }
+          ]
+        },
+        {
+          "name": "ColumnHeadings",
+          "kind": "DataHeader",
+          "parentBandName": "Goods",
+          "repeatOnEveryPage": true,
+          "keepWithData": true,
+          "height": 10,
+          "components": [
+            {
+              "$type": "text",
+              "name": "LineNoHeading",
+              "left": 0,
+              "top": 0,
+              "width": 12,
+              "height": 10,
+              "text": "行号",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 9,
+              "foreground": "#FFFFFF",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "horizontalAlignment": "Center",
+              "padding": {
+                "left": 1.2,
+                "right": 1.2
+              },
+              "bold": true,
+              "background": "#2357A5"
+            },
+            {
+              "$type": "text",
+              "name": "SkuHeading",
+              "left": 12,
+              "top": 0,
+              "width": 24,
+              "height": 10,
+              "text": "商品编码",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 9,
+              "foreground": "#FFFFFF",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "horizontalAlignment": "Center",
+              "padding": {
+                "left": 1.2,
+                "right": 1.2
+              },
+              "bold": true,
+              "background": "#2357A5"
+            },
+            {
+              "$type": "text",
+              "name": "NameHeading",
+              "left": 36,
+              "top": 0,
+              "width": 41,
+              "height": 10,
+              "text": "商品名称",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 9,
+              "foreground": "#FFFFFF",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "padding": {
+                "left": 1.2,
+                "right": 1.2
+              },
+              "bold": true,
+              "background": "#2357A5"
+            },
+            {
+              "$type": "text",
+              "name": "SpecHeading",
+              "left": 77,
+              "top": 0,
+              "width": 26,
+              "height": 10,
+              "text": "规格型号",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 9,
+              "foreground": "#FFFFFF",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "padding": {
+                "left": 1.2,
+                "right": 1.2
+              },
+              "bold": true,
+              "background": "#2357A5"
+            },
+            {
+              "$type": "text",
+              "name": "UnitHeading",
+              "left": 103,
+              "top": 0,
+              "width": 13,
+              "height": 10,
+              "text": "单位",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 9,
+              "foreground": "#FFFFFF",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "horizontalAlignment": "Center",
+              "padding": {
+                "left": 1.2,
+                "right": 1.2
+              },
+              "bold": true,
+              "background": "#2357A5"
+            },
+            {
+              "$type": "text",
+              "name": "QuantityHeading",
+              "left": 116,
+              "top": 0,
+              "width": 16,
+              "height": 10,
+              "text": "数量",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 9,
+              "foreground": "#FFFFFF",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "horizontalAlignment": "Right",
+              "padding": {
+                "left": 1.2,
+                "right": 1.2
+              },
+              "bold": true,
+              "background": "#2357A5"
+            },
+            {
+              "$type": "text",
+              "name": "UnitPriceHeading",
+              "left": 132,
+              "top": 0,
+              "width": 25,
+              "height": 10,
+              "text": "单价（元）",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 9,
+              "foreground": "#FFFFFF",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "horizontalAlignment": "Right",
+              "padding": {
+                "left": 1.2,
+                "right": 1.2
+              },
+              "bold": true,
+              "background": "#2357A5"
+            },
+            {
+              "$type": "text",
+              "name": "AmountHeading",
+              "left": 157,
+              "top": 0,
+              "width": 29,
+              "height": 10,
+              "text": "金额（元）",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 9,
+              "foreground": "#FFFFFF",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "horizontalAlignment": "Right",
+              "padding": {
+                "left": 1.2,
+                "right": 1.2
+              },
+              "bold": true,
+              "background": "#2357A5"
+            }
+          ]
+        },
+        {
+          "name": "Goods",
+          "kind": "Data",
+          "dataSourceName": "Lines",
+          "height": 10,
+          "components": [
+            {
+              "$type": "text",
+              "name": "ItemLineNo",
+              "autoShrink": "FontSize",
+              "left": 0,
+              "top": 0,
+              "width": 12,
+              "height": 10,
+              "expression": "[Fields.LineNo]",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 9.4,
+              "foreground": "#172E42",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "horizontalAlignment": "Center",
+              "padding": {
+                "left": 1.2,
+                "right": 1.2
+              },
+              "borderLines": "Bottom",
+              "borderColor": "#C8D7DE",
+              "borderWidth": 0.65
+            },
+            {
+              "$type": "text",
+              "name": "ItemSku",
+              "autoShrink": "FontSize",
+              "left": 12,
+              "top": 0,
+              "width": 24,
+              "height": 10,
+              "expression": "[Fields.Sku]",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 8.8,
+              "foreground": "#172E42",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "horizontalAlignment": "Center",
+              "padding": {
+                "left": 1.2,
+                "right": 1.2
+              },
+              "borderLines": "Bottom",
+              "borderColor": "#C8D7DE",
+              "borderWidth": 0.65
+            },
+            {
+              "$type": "text",
+              "name": "ItemName",
+              "autoShrink": "FontSize",
+              "left": 36,
+              "top": 0,
+              "width": 41,
+              "height": 10,
+              "expression": "[Fields.Name]",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 9.4,
+              "foreground": "#172E42",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "padding": {
+                "left": 1.2,
+                "right": 1.2
+              },
+              "borderLines": "Bottom",
+              "borderColor": "#C8D7DE",
+              "borderWidth": 0.65
+            },
+            {
+              "$type": "text",
+              "name": "ItemSpec",
+              "autoShrink": "FontSize",
+              "left": 77,
+              "top": 0,
+              "width": 26,
+              "height": 10,
+              "expression": "[Fields.Spec]",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 8.7,
+              "foreground": "#172E42",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "padding": {
+                "left": 1.2,
+                "right": 1.2
+              },
+              "borderLines": "Bottom",
+              "borderColor": "#C8D7DE",
+              "borderWidth": 0.65
+            },
+            {
+              "$type": "text",
+              "name": "ItemUnit",
+              "left": 103,
+              "top": 0,
+              "width": 13,
+              "height": 10,
+              "expression": "[Fields.Unit]",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 9.4,
+              "foreground": "#172E42",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "horizontalAlignment": "Center",
+              "padding": {
+                "left": 1.2,
+                "right": 1.2
+              },
+              "borderLines": "Bottom",
+              "borderColor": "#C8D7DE",
+              "borderWidth": 0.65
+            },
+            {
+              "$type": "text",
+              "name": "ItemQuantity",
+              "autoShrink": "FontSize",
+              "left": 116,
+              "top": 0,
+              "width": 16,
+              "height": 10,
+              "expression": "[Fields.Quantity]",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 9.4,
+              "foreground": "#172E42",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "horizontalAlignment": "Right",
+              "padding": {
+                "left": 1.2,
+                "right": 1.2
+              },
+              "borderLines": "Bottom",
+              "borderColor": "#C8D7DE",
+              "borderWidth": 0.65
+            },
+            {
+              "$type": "text",
+              "name": "ItemUnitPrice",
+              "autoShrink": "FontSize",
+              "left": 132,
+              "top": 0,
+              "width": 25,
+              "height": 10,
+              "expression": "[Fields.UnitPrice]",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 9.4,
+              "foreground": "#172E42",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "horizontalAlignment": "Right",
+              "padding": {
+                "left": 1.2,
+                "right": 1.2
+              },
+              "borderLines": "Bottom",
+              "borderColor": "#C8D7DE",
+              "borderWidth": 0.65
+            },
+            {
+              "$type": "text",
+              "name": "ItemAmount",
+              "autoShrink": "FontSize",
+              "left": 157,
+              "top": 0,
+              "width": 29,
+              "height": 10,
+              "expression": "[Fields.Amount]",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 9.4,
+              "foreground": "#172E42",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "horizontalAlignment": "Right",
+              "padding": {
+                "left": 1.2,
+                "right": 1.2
+              },
+              "borderLines": "Bottom",
+              "borderColor": "#C8D7DE",
+              "borderWidth": 0.65,
+              "bold": true
+            }
+          ]
+        },
+        {
+          "name": "Settlement",
+          "kind": "Data",
+          "dataSourceName": "Header",
+          "keepTogether": true,
+          "height": 43,
+          "components": [
+            {
+              "$type": "text",
+              "name": "TotalCaption",
+              "left": 0,
+              "top": 0,
+              "width": 116,
+              "height": 11,
+              "text": "出库合计",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 10.5,
+              "foreground": "#2357A5",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "bold": true,
+              "background": "#EBF2FC",
+              "padding": {
+                "left": 2
+              }
+            },
+            {
+              "$type": "text",
+              "name": "QuantityTotal",
+              "autoShrink": "FontSize",
+              "left": 116,
+              "top": 0,
+              "width": 16,
+              "height": 11,
+              "expression": "[Fields.TotalQuantity]",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 10,
+              "foreground": "#2357A5",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "horizontalAlignment": "Right",
+              "padding": {
+                "right": 1.2
+              },
+              "bold": true,
+              "background": "#EBF2FC"
+            },
+            {
+              "$type": "text",
+              "name": "CurrencySign",
+              "left": 132,
+              "top": 0,
+              "width": 10,
+              "height": 11,
+              "text": "¥",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 11,
+              "foreground": "#2357A5",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "horizontalAlignment": "Center",
+              "padding": {
+                "right": 1.2
+              },
+              "bold": true,
+              "background": "#EBF2FC"
+            },
+            {
+              "$type": "text",
+              "name": "AmountTotal",
+              "autoShrink": "FontSize",
+              "left": 142,
+              "top": 0,
+              "width": 44,
+              "height": 11,
+              "expression": "[Fields.TotalAmount]",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 11.5,
+              "foreground": "#2357A5",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "horizontalAlignment": "Right",
+              "padding": {
+                "right": 1.2
+              },
+              "bold": true,
+              "background": "#EBF2FC"
+            },
+            {
+              "$type": "text",
+              "name": "RemarkCaption",
+              "left": 0,
+              "top": 14,
+              "width": 15,
+              "height": 9,
+              "text": "备注",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 9.5,
+              "foreground": "#526579",
+              "verticalAlignment": "Center",
+              "wordWrap": false
+            },
+            {
+              "$type": "text",
+              "name": "Remark",
+              "autoShrink": "FontSize",
+              "left": 15,
+              "top": 14,
+              "width": 171,
+              "height": 9,
+              "expression": "[Fields.Remark]",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 9.5,
+              "foreground": "#172E42",
+              "verticalAlignment": "Center",
+              "wordWrap": false
+            },
+            {
+              "$type": "text",
+              "name": "StaffLabel",
+              "left": 0,
+              "top": 29,
+              "width": 16,
+              "height": 10,
+              "text": "经办人",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 10,
+              "foreground": "#526579",
+              "verticalAlignment": "Center",
+              "wordWrap": false
+            },
+            {
+              "$type": "text",
+              "name": "HandledBy",
+              "autoShrink": "FontSize",
+              "left": 17,
+              "top": 29,
+              "width": 39,
+              "height": 10,
+              "expression": "[Fields.Operator]",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 10,
+              "foreground": "#172E42",
+              "verticalAlignment": "Center",
+              "wordWrap": false
+            },
+            {
+              "$type": "text",
+              "name": "CheckedBy",
+              "left": 65,
+              "top": 29,
+              "width": 16,
+              "height": 10,
+              "text": "复核人",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 10,
+              "foreground": "#526579",
+              "verticalAlignment": "Center",
+              "wordWrap": false
+            },
+            {
+              "$type": "text",
+              "name": "ReviewSignature",
+              "left": 83,
+              "top": 28,
+              "width": 37,
+              "height": 10,
+              "text": "",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 10,
+              "foreground": "#172E42",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "borderLines": "Bottom",
+              "borderWidth": 0.7,
+              "borderColor": "#526579"
+            },
+            {
+              "$type": "text",
+              "name": "AcceptedBy",
+              "left": 130,
+              "top": 29,
+              "width": 16,
+              "height": 10,
+              "text": "领货人",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 10,
+              "foreground": "#526579",
+              "verticalAlignment": "Center",
+              "wordWrap": false
+            },
+            {
+              "$type": "text",
+              "name": "DeliverySignature",
+              "left": 148,
+              "top": 28,
+              "width": 38,
+              "height": 10,
+              "text": "",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 10,
+              "foreground": "#172E42",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "borderLines": "Bottom",
+              "borderWidth": 0.7,
+              "borderColor": "#526579"
+            }
+          ]
+        },
+        {
+          "name": "PageNumbers",
+          "kind": "PageFooter",
+          "height": 10,
+          "components": [
+            {
+              "$type": "text",
+              "name": "FooterCompany",
+              "left": 0,
+              "top": 1,
+              "width": 112,
+              "height": 8,
+              "text": "青禾商贸    /    销售出库单",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 8.5,
+              "foreground": "#526579",
+              "verticalAlignment": "Center",
+              "wordWrap": false
+            },
+            {
+              "$type": "text",
+              "name": "PageIndicator",
+              "left": 112,
+              "top": 1,
+              "width": 74,
+              "height": 8,
+              "text": "第 [Page] 页    /    共 [TotalPages] 页",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 8.5,
+              "foreground": "#526579",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "horizontalAlignment": "Right"
+            },
+            {
+              "$type": "text",
+              "name": "FooterRule",
+              "left": 0,
+              "top": 0,
+              "width": 186,
+              "height": 0.55,
+              "text": "",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 1,
+              "foreground": "#172E42",
+              "verticalAlignment": "Center",
+              "wordWrap": false,
+              "background": "#C8D7DE"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

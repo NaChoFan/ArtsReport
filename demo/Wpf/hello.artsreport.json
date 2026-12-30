@@ -1,0 +1,93 @@
+{
+  "name": "第一张销售清单",
+  "parameters": [{ "name": "Caption", "defaultValue": "销售清单" }],
+  "dataSources": [{
+    "name": "Items", "referenceName": "Sales.Items", "kind": "Object", "enabled": true,
+    "fields": [
+      { "name": "Name", "dataType": "String" },
+      { "name": "Quantity", "dataType": "Int32" },
+      { "name": "Amount", "dataType": "Decimal" }
+    ]
+  }],
+  "totals": [
+    { "name": "Pieces", "totalType": "Sum", "expression": "[Fields.Quantity]", "evaluatorBandName": "Details", "printOnBandName": "Summary" },
+    { "name": "Sales", "totalType": "Sum", "expression": "[Fields.Amount]", "evaluatorBandName": "Details", "printOnBandName": "Summary" }
+  ],
+  "pages": [{
+    "name": "Page1",
+    "settings": { "width": 190, "height": 86, "leftMargin": 10, "rightMargin": 10, "topMargin": 10, "bottomMargin": 10 },
+    "bands": [
+      {
+        "name": "Title", "kind": "ReportTitle", "height": 28,
+        "components": [
+          {
+            "$type": "text", "name": "Caption", "width": 170, "height": 12,
+            "expression": "[Parameters.Caption]", "fontSize": 18, "bold": true,
+            "foreground": "#164348"
+          },
+          {
+            "$type": "text", "name": "NameHeading", "top": 16, "width": 90, "height": 10,
+            "text": "商品", "bold": true,
+            "background": "#E5F3F0",
+            "verticalAlignment": "Center", "padding": {"left": 3}
+          },
+          {
+            "$type": "text", "name": "QuantityHeading", "top": 16, "left": 90, "width": 33, "height": 10,
+            "text": "数量", "bold": true,
+            "background": "#E5F3F0",
+            "verticalAlignment": "Center", "horizontalAlignment": "Right", "padding": {"right": 3}
+          },
+          {
+            "$type": "text", "name": "AmountHeading", "top": 16, "left": 123, "width": 47, "height": 10,
+            "text": "金额（元）", "bold": true,
+            "background": "#E5F3F0",
+            "verticalAlignment": "Center", "horizontalAlignment": "Right", "padding": {"right": 3}
+          }
+        ]
+      },
+      {
+        "name": "Details", "kind": "Data", "height": 12, "dataSourceName": "Items",
+        "components": [
+          {
+            "$type": "text", "name": "ItemName", "width": 90, "height": 10,
+            "expression": "[Fields.Name]",
+            "verticalAlignment": "Center", "padding": {"left": 3}
+          },
+          {
+            "$type": "text", "name": "Quantity", "left": 90, "width": 33, "height": 10,
+            "expression": "[Fields.Quantity]",
+            "verticalAlignment": "Center", "horizontalAlignment": "Right", "padding": {"right": 3}
+          },
+          {
+            "$type": "text", "name": "Amount", "left": 123, "width": 47, "height": 10,
+            "expression": "[Fields.Amount]", "numberFormat": {"decimalDigits": 2},
+            "verticalAlignment": "Center", "horizontalAlignment": "Right", "padding": {"right": 3}
+          }
+        ]
+      },
+      {
+        "name": "Summary", "kind": "ReportSummary", "height": 14,
+        "components": [
+          {
+            "$type": "text", "name": "TotalLabel", "width": 90, "height": 12,
+            "text": "合计", "bold": true,
+            "background": "#164348", "foreground": "#FFFFFF",
+            "verticalAlignment": "Center", "padding": {"left": 3}
+          },
+          {
+            "$type": "text", "name": "TotalQuantity", "left": 90, "width": 33, "height": 12,
+            "expression": "[Totals.Pieces]", "bold": true,
+            "background": "#164348", "foreground": "#FFFFFF",
+            "verticalAlignment": "Center", "horizontalAlignment": "Right", "padding": {"right": 3}
+          },
+          {
+            "$type": "text", "name": "TotalAmount", "left": 123, "width": 47, "height": 12,
+            "expression": "[Totals.Sales]", "bold": true, "numberFormat": {"decimalDigits": 2},
+            "background": "#164348", "foreground": "#FFFFFF",
+            "verticalAlignment": "Center", "horizontalAlignment": "Right", "padding": {"right": 3}
+          }
+        ]
+      }
+    ]
+  }]
+}

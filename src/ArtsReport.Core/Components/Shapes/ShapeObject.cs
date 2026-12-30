@@ -13,6 +13,9 @@ public sealed class ShapeObject : ReportComponent
     public string StrokeColor { get; set; } = "#000000";
     /// <summary>获取或设置填充颜色；为空表示透明。</summary>
     public string? FillColor { get; set; }
+    /// <summary>获取或设置轮廓内部的渐变或斜线画刷；为空时使用单色填充。</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ShapeFillPattern? FillPattern { get; set; }
     /// <summary>获取或设置边框宽度，单位为磅。</summary>
     public double StrokeWidth { get; set; } = 1;
 }

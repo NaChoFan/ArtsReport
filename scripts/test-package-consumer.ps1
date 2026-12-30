@@ -28,6 +28,12 @@ foreach ($mode in 'jit', 'aot') {
     # 从还原结果核对每个内部包的版本和实际字节，防止旧的同版本全局缓存造成误判。
     $assetsPath = Join-Path $build 'obj/PackageConsumer/project.assets.json'
     $assets = Get-Content -LiteralPath $assetsPath -Raw | ConvertFrom-Json -AsHashtable
+    # 单包接入不应还原业务数据库驱动。另查发布文件，覆盖通过打包目标嵌入的 ScriptHost。
+    $driver = '^(ArtsReport\.Data\.Providers|Microsoft\.Data\.SqlClient|System\.Data\.SqlClient|Microsoft\.Data\.Sqlite|MySqlConnector|Npgsql|Oracle\.ManagedDataAccess|SQLitePCLRaw|e_sqlite3)(\.|/|$)'
+    $unexpected = @($assets.libraries.Keys | Where-Object { $_ -match $driver })
+    $unexpected += @(Get-ChildItem -LiteralPath $output -File -Recurse |
+        Where-Object { $_.Name -match $driver } | Select-Object -ExpandProperty Name)
+    if ($unexpected.Count) { throw "$mode 单包应用意外包含数据库驱动或方言包：$($unexpected -join ', ')" }
     $packages = @($assets.libraries.Keys | Where-Object { $_ -like 'ArtsReport.*' })
     if ($packages -notcontains "ArtsReport.Integration/$Version") { throw '缺少指定版本的 Integration 包。' }
     foreach ($package in $packages) {

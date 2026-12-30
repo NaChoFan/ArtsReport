@@ -30,15 +30,16 @@ public sealed partial class ReportTemplateValidator
 
     private static void ValidateUniqueNames(ReportDocument report, List<ReportValidationIssue> issues)
     {
-        IEnumerable<(string Name, string Path)> names = report.Pages.Select(page => (page.Name, $"页面/{page.Name}"))
-            .Concat(report.Pages.SelectMany(page => page.Bands.Select(band => (band.Name, $"页面/{page.Name}/Band/{band.Name}"))))
+        IEnumerable<(string Name, string Path, string Id)> names = report.Pages.Select(page => (page.Name, $"页面/{page.Name}", page.Id))
+            .Concat(report.Pages.SelectMany(page => page.Bands.Select(band => (band.Name, $"页面/{page.Name}/Band/{band.Name}", band.Id))))
             .Concat(report.Pages.SelectMany(page => page.Bands.SelectMany(band => EnumerateComponentPaths(band.Components, $"页面/{page.Name}/Band/{band.Name}"))));
         foreach (IGrouping<string, ReportStyle> duplicate in report.Styles.Where(style => !string.IsNullOrWhiteSpace(style.Name)).GroupBy(style => style.Name, StringComparer.OrdinalIgnoreCase).Where(group => group.Count() > 1))
         {
             Add(issues, ReportValidationSeverity.Error, "STYLE_NAME_DUPLICATE", $"样式名称“{duplicate.Key}”重复。", $"样式/{duplicate.Key}");
-        }        foreach (IGrouping<string, (string Name, string Path)> duplicate in names.Where(item => !string.IsNullOrWhiteSpace(item.Name)).GroupBy(item => item.Name, StringComparer.OrdinalIgnoreCase).Where(group => group.Count() > 1))
+        }
+        foreach (var duplicate in names.Where(item => !string.IsNullOrWhiteSpace(item.Name)).GroupBy(item => item.Name, StringComparer.OrdinalIgnoreCase).Where(group => group.Count() > 1))
         {
-            foreach ((string _, string path) in duplicate) Add(issues, ReportValidationSeverity.Error, "NAME_DUPLICATE", $"名称“{duplicate.Key}”在报表内重复。", path);
+            foreach (var item in duplicate) Add(issues, ReportValidationSeverity.Error, "NAME_DUPLICATE", $"名称“{duplicate.Key}”在报表内重复。", item.Path, item.Id);
         }
     }
 
@@ -105,21 +106,22 @@ public sealed partial class ReportTemplateValidator
     private static void ValidatePage(ReportDocument report, ReportPage page, List<ReportValidationIssue> issues, bool useLegacyPageMargins)
     {
         string pagePath = $"页面/{page.Name}";
-        if (page.Settings.Width <= 0 || page.Settings.Height <= 0) Add(issues, ReportValidationSeverity.Error, "PAGE_SIZE_INVALID", "页面宽高必须大于零。", pagePath);
+        if (page.Settings.Width <= 0 || page.Settings.Height <= 0) Add(issues, ReportValidationSeverity.Error, "PAGE_SIZE_INVALID", "页面宽高必须大于零。", pagePath, page.Id);
         double contentWidth = Math.Max(0, page.Settings.Width - page.Settings.LeftMargin - page.Settings.RightMargin);
         foreach (ReportBand band in page.Bands)
         {
             string bandPath = $"{pagePath}/Band/{band.Name}";
             if (GetBandHeightError(band, band.Height) is string heightError)
-                Add(issues, ReportValidationSeverity.Error, "BAND_HEIGHT_INVALID", heightError, bandPath);
-            if (band.MaxRows < 0) Add(issues, ReportValidationSeverity.Error, "BAND_MAX_ROWS_INVALID", "DataBand 最大记录数不能小于零；零表示不限制。", bandPath);
-            if (band.RowCount < 0) Add(issues, ReportValidationSeverity.Error, "BAND_ROW_COUNT_INVALID", "虚拟 DataBand 行数不能小于零；零表示默认输出一次。", bandPath);
-            if (band.ColumnCount < 1) Add(issues, ReportValidationSeverity.Error, "BAND_COLUMN_COUNT_INVALID", "DataBand 分栏数必须大于或等于 1。", bandPath);
-            if (band.ColumnWidth < 0) Add(issues, ReportValidationSeverity.Error, "BAND_COLUMN_WIDTH_INVALID", "DataBand 栏宽不能小于零；零表示自动均分。", bandPath);
-            if (band.ColumnCount > 1 && band.ColumnWidth > 0 && band.ColumnWidth * band.ColumnCount > contentWidth + .01) Add(issues, ReportValidationSeverity.Warning, "BAND_COLUMNS_OVERFLOW", "DataBand 分栏总宽度超过页面内容区域。", bandPath);
-            if (!string.IsNullOrWhiteSpace(band.DataSourceName) && report.FindDataSource(band.DataSourceName) is null) Add(issues, ReportValidationSeverity.Error, "DATA_SOURCE_MISSING", $"找不到数据源“{band.DataSourceName}”。", bandPath);
-            if (!string.IsNullOrWhiteSpace(band.ParentBandName) && !page.Bands.Any(item => string.Equals(item.Name, band.ParentBandName, StringComparison.OrdinalIgnoreCase))) Add(issues, ReportValidationSeverity.Error, "PARENT_BAND_MISSING", $"找不到主 Band“{band.ParentBandName}”。", bandPath);
-            if (!string.IsNullOrWhiteSpace(band.RelationName) && !report.DataRelations.Any(relation => string.Equals(relation.Name, band.RelationName, StringComparison.OrdinalIgnoreCase))) Add(issues, ReportValidationSeverity.Error, "BAND_RELATION_MISSING", $"找不到数据关系“{band.RelationName}”。", bandPath);
+                Add(issues, ReportValidationSeverity.Error, "BAND_HEIGHT_INVALID", heightError, bandPath, band.Id);
+            if (band.MaxRows < 0) Add(issues, ReportValidationSeverity.Error, "BAND_MAX_ROWS_INVALID", "DataBand 最大记录数不能小于零；零表示不限制。", bandPath, band.Id);
+            if (band.RowCount < 0) Add(issues, ReportValidationSeverity.Error, "BAND_ROW_COUNT_INVALID", "虚拟 DataBand 行数不能小于零；零表示默认输出一次。", bandPath, band.Id);
+            if (band.ColumnCount < 1) Add(issues, ReportValidationSeverity.Error, "BAND_COLUMN_COUNT_INVALID", "DataBand 分栏数必须大于或等于 1。", bandPath, band.Id);
+            if (band.ColumnWidth < 0) Add(issues, ReportValidationSeverity.Error, "BAND_COLUMN_WIDTH_INVALID", "DataBand 栏宽不能小于零；零表示自动均分。", bandPath, band.Id);
+            if (band.ColumnCount > 1 && band.ColumnWidth > 0 && band.ColumnWidth * band.ColumnCount > contentWidth + .01) Add(issues, ReportValidationSeverity.Warning, "BAND_COLUMNS_OVERFLOW", "DataBand 分栏总宽度超过页面内容区域。", bandPath, band.Id);
+            if (!string.IsNullOrWhiteSpace(band.DataSourceName) && report.FindDataSource(band.DataSourceName) is null) Add(issues, ReportValidationSeverity.Error, "DATA_SOURCE_MISSING", $"找不到数据源“{band.DataSourceName}”。", bandPath, band.Id);
+            if (!string.IsNullOrWhiteSpace(band.ParentBandName) && !page.Bands.Any(item => string.Equals(item.Name, band.ParentBandName, StringComparison.OrdinalIgnoreCase))) Add(issues, ReportValidationSeverity.Error, "PARENT_BAND_MISSING", $"找不到主 Band“{band.ParentBandName}”。", bandPath, band.Id);
+            if (!string.IsNullOrWhiteSpace(band.RelationName) && !report.DataRelations.Any(relation => string.Equals(relation.Name, band.RelationName, StringComparison.OrdinalIgnoreCase))) Add(issues, ReportValidationSeverity.Error, "BAND_RELATION_MISSING", $"找不到数据关系“{band.RelationName}”。", bandPath, band.Id);
+            ValidateFieldOverlaps(report, band.Components, bandPath, issues);
             foreach (ReportComponent component in band.Components)
             {
                 ValidateComponent(report, component, contentWidth, band.Height, bandPath, false, issues,
@@ -168,8 +170,10 @@ public sealed partial class ReportTemplateValidator
         {
             if (horizontalTable.HeaderColumnCount < 0 || !Enum.IsDefined(horizontalTable.PageOrder))
                 Add(issues, ReportValidationSeverity.Error, "TABLE_HORIZONTAL_PAGINATION_INVALID", "固定重复列数必须为非负整数，分页顺序必须有效。", path, component.Id);
-            if (horizontalTable.HorizontalPagination && horizontalTable.PageOrder == ReportTablePageOrder.Wrapped)
-                Add(issues, ReportValidationSeverity.Error, "TABLE_WRAPPED_UNSUPPORTED", "Wrapped同页绕排尚未实现，当前不能预览该顺序。", path, component.Id);
+            if (horizontalTable.HorizontalPagination && horizontalTable.PageOrder == ReportTablePageOrder.Wrapped
+                && (!horizontalTable.ScriptEvents.Any(binding => binding.EventName == "ManualBuild" && !string.IsNullOrWhiteSpace(binding.Code))
+                    || !double.IsFinite(horizontalTable.WrappedGap) || horizontalTable.WrappedGap < 0))
+                Add(issues, ReportValidationSeverity.Error, "TABLE_WRAPPED_UNSUPPORTED", "同页绕排需要按列构建的动态表格和非负有限的间距。", path, component.Id);
         }
         if (component is TableObject table)
             for (int row = 0; row < table.Rows.Count; row++)
@@ -278,15 +282,15 @@ public sealed partial class ReportTemplateValidator
     }
 
     /// <summary>递归枚举组件名称和结构路径，使嵌套对象也参与全报表唯一名称校验。</summary>
-    private static IEnumerable<(string Name, string Path)> EnumerateComponentPaths(IEnumerable<ReportComponent> components, string parentPath)
+    private static IEnumerable<(string Name, string Path, string Id)> EnumerateComponentPaths(IEnumerable<ReportComponent> components, string parentPath)
     {
         foreach (ReportComponent component in components)
         {
             string path = $"{parentPath}/组件/{component.Name}";
-            yield return (component.Name, path);
+            yield return (component.Name, path, component.Id);
             if (component is not ContainerObject container) continue;
-            foreach ((string name, string childPath) in EnumerateComponentPaths(container.Components, path))
-                yield return (name, childPath);
+            foreach (var child in EnumerateComponentPaths(container.Components, path))
+                yield return child;
         }
     }
 

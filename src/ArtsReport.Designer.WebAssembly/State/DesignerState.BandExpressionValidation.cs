@@ -11,7 +11,7 @@ public sealed partial class DesignerState
     private static readonly Regex BandFieldPath = new(@"\A[\p{L}\p{N}_]+(?:\.[\p{L}\p{N}_]+)*\z",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
-    /// <summary>数据带只按真实过滤/排序语法检查字段；不把参数或C#通用表达式误当受支持能力。</summary>
+    /// <summary>按运行时过滤语法核对已声明的参数和字段。排序仍只接受字段。</summary>
     private IReadOnlyList<ReportValidationIssue> ValidateBandExpressionReferences()
     {
         _bandExpressionIssueTargets.Clear();
@@ -21,7 +21,20 @@ public sealed partial class DesignerState
         {
             try
             {
-                foreach (string field in ReportBandExpressionReferences.GetFilterFieldPaths(band.FilterExpression, band.DataSourceName)) Check(field, "FilterExpression");
+                foreach (string field in ReportBandExpressionReferences.GetFilterFieldPaths(band.FilterExpression, band.DataSourceName))
+                {
+                    if (field.StartsWith("Parameters.", StringComparison.OrdinalIgnoreCase) &&
+                        band.FilterExpression!.Contains("[" + field + "]", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!ReportParameterTree.Enumerate(Report.Parameters).Any(parameter =>
+                            parameter.FullName.Equals(field["Parameters.".Length..], StringComparison.OrdinalIgnoreCase)))
+                            Publish("EXPRESSION_PARAMETER_NOT_FOUND", $"筛选参数 {field} 未声明。", ReportValidationSeverity.Error, "FilterExpression");
+                        continue;
+                    }
+                    if (Report.Dialogs.SelectMany(dialog => dialog.Controls).Any(control =>
+                        string.Equals(control.InputPath(), field, StringComparison.OrdinalIgnoreCase))) continue;
+                    Check(field, "FilterExpression");
+                }
             }
             catch (ArgumentException)
             {
@@ -29,6 +42,18 @@ public sealed partial class DesignerState
             }
             foreach (var sort in ReportBandExpressionReferences.GetSortFieldPaths(band))
                 Check(sort.FieldPath, sort.SortIndex is int index ? $"Sorts/{index + 1}/Expression" : "SortExpression");
+            if (!string.IsNullOrWhiteSpace(band.IdColumn) || !string.IsNullOrWhiteSpace(band.ParentIdColumn))
+            {
+                string id = ReportBandExpressionReferences.GetGroupFieldPath(band.IdColumn, band.DataSourceName);
+                string parent = ReportBandExpressionReferences.GetGroupFieldPath(band.ParentIdColumn, band.DataSourceName);
+                if (id.Length == 0 || parent.Length == 0 || string.Equals(id, parent, StringComparison.OrdinalIgnoreCase))
+                    Publish("HIERARCHY_KEYS_INVALID", "请选择两个不同的层级标识列和父标识列。", ReportValidationSeverity.Error, "IdColumn");
+                else
+                {
+                    Check(id, "IdColumn");
+                    Check(parent, "ParentIdColumn");
+                }
+            }
 
             void Check(string field, string property)
             {

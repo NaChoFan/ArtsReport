@@ -1,0 +1,38 @@
+@inject DesignerState State
+
+<details>
+    <summary>页面分栏</summary>
+    <div class="property-grid">
+        <label>页面栏数<input type="number" min="1" max="256" step="1" @bind="_count" /></label>
+        <label>栏宽 (mm)<input type="number" min="0" step="any" @bind="_width" /></label>
+    </div>
+    <label>各栏起点 (mm)<input placeholder="例如 0,95" @bind="_positions" /></label>
+    <small>先向下填满，再换到右栏。栏宽为 0 时均分，起点留空时各栏紧邻。</small>
+    <button type="button" disabled="@State.IsBusy" @onclick="Apply">应用页面分栏</button>
+    @if (_error is not null)
+    {
+        <p role="alert">@_error</p>
+    }
+</details>
+
+@code {
+    /// <summary>获取或设置属性面板选中的页面。切换页面或撤销修改后重新建立草稿。</summary>
+    [Parameter, EditorRequired]
+    public ReportPage Page { get; set; } = null!;
+
+    private int _count;
+    private double _width;
+    private string _positions = string.Empty;
+    private string? _error;
+
+    /// <summary>从当前页面初始化待编辑栏数和毫米坐标，避免输入部分坐标时提前覆盖模板。</summary>
+    protected override void OnInitialized()
+    {
+        _count = Page.Settings.ColumnCount;
+        _width = Page.Settings.ColumnWidth;
+        _positions = string.Join(",", Page.Settings.ColumnPositions.Select(value => value.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>提交一组相互依赖的设置。保留未通过校验的输入，供用户继续修正。</summary>
+    private void Apply() => _error = State.SetPageColumns(Page, _count, _width, _positions);
+}

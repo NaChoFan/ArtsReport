@@ -1,17 +1,12 @@
-using Demo.Wpf.Verification;
-using Demo.Wpf.Views;
 using System.Windows;
-using System.IO;
-using Report = ArtsReport.Wpf.Report;
+using Demo.Wpf.Views;
+
 namespace Demo.Wpf;
+
+/// <summary>在 WPF 界面线程启动报表示例。</summary>
 internal static class Program
 {
+    /// <summary>显示主窗口，关闭时结束应用。</summary>
     [STAThread]
-    private static void Main(string[] args)
-    {
-        // 此分支在建立 UI 上下文前验证依赖，不阻塞窗口线程。
-        if (args is ["--verify"]) { Environment.ExitCode = DemoVerification.RunAsync().GetAwaiter().GetResult(); return; }
-        Application app = new();
-        app.Run(new MainWindow());
-    }
+    private static void Main() => new Application().Run(new MainWindow());
 }

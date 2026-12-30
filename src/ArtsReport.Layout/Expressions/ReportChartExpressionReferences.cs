@@ -29,6 +29,8 @@ public static class ReportChartExpressionReferences
             if (string.IsNullOrWhiteSpace(chart.ValueExpression)) return result;
             result.Add((chart.CategoryExpression, GetRequestedDataSource(chart), "CategoryExpression"));
             result.Add((chart.ValueExpression, GetRequestedDataSource(chart), "ValueExpression"));
+            if (!string.IsNullOrWhiteSpace(chart.FilterExpression))
+                result.Add((chart.FilterExpression, GetRequestedDataSource(chart), nameof(chart.FilterExpression)));
             return result;
         }
         foreach (var (series, index) in declared)
@@ -37,6 +39,9 @@ public static class ReportChartExpressionReferences
             result.Add((string.IsNullOrWhiteSpace(series.CategoryExpression) ? chart.CategoryExpression : series.CategoryExpression, source, $"系列/{index + 1}/CategoryExpression"));
             result.Add((series.ValueExpression, source, $"系列/{index + 1}/ValueExpression"));
         }
+        if (!string.IsNullOrWhiteSpace(chart.FilterExpression))
+            foreach (var source in declared.Select(item => GetRequestedDataSource(chart, item.series)).Distinct(StringComparer.OrdinalIgnoreCase))
+                result.Add((chart.FilterExpression, source, nameof(chart.FilterExpression)));
         return result;
     }
 

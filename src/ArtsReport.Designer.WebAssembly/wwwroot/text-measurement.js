@@ -76,5 +76,7 @@
             descent: descent * millimetersPerPixel, leading: leading * millimetersPerPixel };
     }
 
-    window.artsReportText = Object.freeze({ measure, prepare });
+    // 与设计器页面语言一致。保留重音差异，忽略大小写，数值转换由数据带比较器完成。
+    const collator = new Intl.Collator(document.documentElement?.lang || undefined, { sensitivity: "accent" });
+    window.artsReportText = Object.freeze({ measure, prepare, compare: collator.compare });
 })();

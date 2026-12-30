@@ -1,16 +1,21 @@
 using System.Windows;
 using System.Windows.Documents;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using FastReport.Export.Image;
+using ArtsReport.Core;
+using ArtsReport.Export.Common;
 using ArtsReport.Layout;
 using ArtsReport.Layout.Output;
 
 namespace FastReport.Printing;
 
-/// <summary>将固定的报表物理页按需交给 WPF，避免在 x86 进程预先解码整份 300 DPI 文档。</summary>
-internal sealed class PreparedPaginator(ReportLayoutDocument layout) : DocumentPaginator
+/// <summary>按打印队列请求的物理页，从准备布局生成带矢量图形的 WPF 页面。</summary>
+/// <param name="layout">已完成分页的报表快照，打印筛选不会修改预览内容。</param>
+/// <param name="verifySubmission">写入队列前检查窗口取消状态和整单批次，不在逐页绘制期间中断已提交的作业。</param>
+internal sealed class PreparedPaginator(ReportLayoutDocument layout, Action verifySubmission) : DocumentPaginator
 {
+    /// <summary>在用户完成选机、驱动接受作业前最后核对一次本次打印是否仍然有效。</summary>
+    internal void VerifySubmission() => verifySubmission();
+
     /// <summary>报表已经完成分页，WPF 无需再次计算页数。</summary>
     public override bool IsPageCountValid => true;
 
@@ -23,22 +28,26 @@ internal sealed class PreparedPaginator(ReportLayoutDocument layout) : DocumentP
     /// <summary>首页的设备无关尺寸。分页已经固定，忽略打印系统的重新排版请求。</summary>
     public override Size PageSize { get => PaperSize(layout.Pages[0]); set { } }
 
-    /// <summary>按打印条件单独绘制目标页，并以毫米换算的物理尺寸放置图像。</summary>
+    /// <summary>只筛选并绘制请求的页面，让 XPS 写入器直接取得图形、字形轮廓和原始图片。</summary>
     /// <param name="pageNumber">从零开始的物理页索引。</param>
     /// <returns>WPF 的可打印页面，越界时返回缺页标志。</returns>
     public override DocumentPage GetPage(int pageNumber)
     {
         if ((uint)pageNumber >= (uint)PageCount) return DocumentPage.Missing;
-        var page = layout.Pages[pageNumber];
-        // 内置 Skia 光栅导出器同步编码并返回已完成任务，不等待任何 Dispatcher 回调。
-        byte[] bytes = ImageExport.RenderPageAsync(page, new() { Resolution = 300 }, RenderPurpose.Print)
-            .GetAwaiter().GetResult().Content;
-        using var stream = new MemoryStream(bytes, writable: false);
-        var image = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-        image.Freeze();
+        var source = new ReportLayoutDocument { Pages = [layout.Pages[pageNumber]] };
+        var page = source.ForOutput(RenderPurpose.Print).Pages[0];
         var bounds = new Rect(PaperSize(page));
         var visual = new DrawingVisual();
-        using (var drawing = visual.RenderOpen()) drawing.DrawImage(image, bounds);
+        using (var drawing = visual.RenderOpen())
+        {
+            // 打印绘图使用物理磅，WPF 固定使用 1/96 英寸，缩放只发生在页面根节点。
+            double factor = ReportUnitConverter.PointsToPixels(1);
+            var units = new ScaleTransform(factor, factor);
+            units.Freeze();
+            drawing.PushTransform(units);
+            LayoutPagePainter.Draw(new WpfPrintSurface(drawing), page, CancellationToken.None);
+            drawing.Pop();
+        }
         return new DocumentPage(visual, bounds.Size, bounds, bounds);
     }
 

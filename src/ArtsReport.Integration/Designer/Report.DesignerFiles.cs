@@ -1,14 +1,17 @@
 using ArtsReport.Core;
+using ArtsReport.Serialization;
 
 namespace ArtsReport.Integration;
 
 public partial class Report
 {
     private string? _templateFilePath;
+    // 首次设计期间可能有其他窗口先保存同名模板。只在成功创建后允许后续覆盖。
+    private bool _createOnSave;
     // null 保持普通产品保存策略。兼容设计器区分首次独占创建和后续带备份替换。
     private bool? _createDesignerFile;
 
-    /// <summary>当前模板的绝对文件路径。文件加载/保存后自动记录；正文或流加载后为空。可由可信宿主显式指定设计器保存目标。</summary>
+    /// <summary>当前模板的绝对文件路径。打开文件、指定路径新建草稿或保存后自动记录。加载正文或流后为空。</summary>
     public string? FileName
     {
         get { ThrowIfDisposed(); return _templateFilePath; }
@@ -18,8 +21,53 @@ public partial class Report
             string? target = string.IsNullOrWhiteSpace(value) ? null : Path.GetFullPath(value);
             if (_createDesignerFile.HasValue && _templateFilePath != target)
                 _createDesignerFile = target is null ? null : true;
+            if (target is null) _createOnSave = false;
             _templateFilePath = target;
         }
+    }
+
+    /// <summary>为设计打开模板。文件不存在时在内存创建标准空白页，可立即注册业务数据，保存前不写入磁盘。</summary>
+    /// <param name="path">宿主授权的模板路径。新建时以 .json、.xml 或 .frx 扩展名指定保存格式。</param>
+    /// <param name="cancellationToken">取消打开操作。已有文件读取失败不会回退到空白模板。</param>
+    /// <returns>文档及默认保存路径就绪时完成的任务。预览和打印已有模板请使用 <see cref="LoadAsync(string, CancellationToken)"/>。</returns>
+    /// <exception cref="ArgumentException">路径为空或新建模板的扩展名不受支持。</exception>
+    /// <exception cref="OperationCanceledException">操作已取消。</exception>
+    public async Task LoadOrCreateAsync(string path, CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        string fullPath = Path.GetFullPath(path);
+        FileStream file;
+        try
+        {
+            // 只处理打开目标时的缺失。占用、权限错误和读取模板内部资源失败都必须原样返回。
+            file = File.OpenRead(fullPath);
+        }
+        catch (IOException error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (TemplateFormatDetector.DetectByFileName(fullPath) == TemplateFormat.Auto)
+                throw new ArgumentException("新建模板请使用 .json、.xml 或 .frx 扩展名。", nameof(path));
+            CreateDesignerDraft(fullPath);
+            _createOnSave = true;
+            return;
+        }
+
+        await using (file.ConfigureAwait(false))
+        {
+            await LoadAsync(file, Path.GetFileName(fullPath), cancellationToken).ConfigureAwait(false);
+            _templateFilePath = fullPath;
+        }
+    }
+
+    /// <summary>安装可直接绑定数据的空白文档，沿用模板切换时的脚本、预览与数据生命周期。</summary>
+    /// <param name="fullPath">指定的绝对保存路径。兼容设计器未指定路径时由保存入口决定。</param>
+    internal void CreateDesignerDraft(string? fullPath)
+    {
+        ThrowIfDisposed();
+        ReplaceDocument(ReportDocumentFactory.CreateBlank());
+        _templateFilePath = fullPath;
     }
 
     /// <summary>只为兼容设计会话启用文件保护。本方法不创建文件，显式保存时才检查目标。</summary>
@@ -32,7 +80,7 @@ public partial class Report
         _createDesignerFile = isNew;
     }
 
-    /// <summary>产品设计器的唯一保存入口：先验证并原子写入文件，成功后才提交模型和保存点。新模板放在程序目录ReportTemp，后续保存使用同一文件。</summary>
+    /// <summary>设计器验证并原子写入文件，成功后才提交模型和保存点。只有未指定目标的草稿才在 ReportTemp 下生成文件名。</summary>
     /// <param name="content">当前设计器实例提交的 JSON 草稿，不包含临时预览数据。</param>
     /// <param name="token">写入正式文件前可取消，提交后不再回滚。</param>
     /// <returns>实际完成保存的绝对路径。</returns>
@@ -73,10 +121,11 @@ public partial class Report
         }
         else
         {
-            await candidate.SaveAsync(target, token).ConfigureAwait(false);
+            await candidate.SaveTemplateFileAsync(target, _createOnSave, token).ConfigureAwait(false);
         }
         // 文件替换成功以后不再因迟到取消把一次真实保存误报成未保存。
         CommitDocument(candidate.Document, transition);
+        _createOnSave = false;
         _templateFilePath = target;
         return target;
     }

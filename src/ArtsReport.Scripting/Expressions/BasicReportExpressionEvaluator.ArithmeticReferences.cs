@@ -9,9 +9,16 @@ public sealed partial class BasicReportExpressionEvaluator
     private static string ReplaceArithmeticReferences(string expression, ExpressionEvaluationOptions options)
         => ReportTextExpressionParser.RewriteCode(expression, code =>
         {
+            code = RewriteDecimalCasts(code);
             // 与设计期字段/参数引用使用相同的Unicode字母/数字类别，中文候选不再只在单独读取时有效。
-            string replaced = Regex.Replace(code, @"\[(?:(?:(?<kind>Fields|Parameters)\.)?(?<path>[\p{L}_][\p{L}\p{N}_.]*)|(?<qualified>[\p{L}\p{N}_. -]+\.[\p{L}_][\p{L}\p{N}_.]*))\]", match =>
+            string replaced = Regex.Replace(code, @"\[(?:(?<row>Row#|AbsRow#)|(?:(?<kind>Fields|Parameters)\.)?(?<path>[\p{L}_][\p{L}\p{N}_.]*)|(?<qualified>[\p{L}\p{N}_. -]+\.[\p{L}_][\p{L}\p{N}_.]*)|(?<total>[\p{L}_][\p{L}\p{N}_ -]*))\]", match =>
             {
+                if (match.Groups["row"].Success && TryEvaluateSystemVariable(match.Groups["row"].Value, options, out var row))
+                    return ToComputeLiteral(row);
+                // 算式内带连接符的汇总名只允许精确命中已经登记的总计，不把未知名称拆成两项减法。
+                if (match.Groups["total"].Success)
+                    return options.ExecutionContext.TryGetTotalValue(match.Groups["total"].Value, out var total)
+                        ? ToComputeLiteral(total) : match.Value;
                 // 带连接符或空格的源名只在精确命中运行表时可用，不能放宽普通裸字段和参数的算术语法。
                 if (match.Groups["qualified"].Success)
                     return TryEvaluateQualifiedField(match.Groups["qualified"].Value, options.ExecutionContext, out var named)
@@ -23,6 +30,7 @@ public sealed partial class BasicReportExpressionEvaluator
                 else if (kind.Equals("Fields", StringComparison.OrdinalIgnoreCase)) value = options.ExecutionContext.GetCurrentFieldValue(path);
                 else if (TryEvaluateQualifiedField(path, options.ExecutionContext, out object? qualified)) value = qualified;
                 else if (options.ExecutionContext.CurrentMatrixCell is not null && TryEvaluateMatrixVariable(path, options, out object? matrixValue)) value = matrixValue;
+                else if (options.ExecutionContext.TryGetTotalValue(path, out object? sum)) value = sum;
                 else value = options.ExecutionContext.GetCurrentFieldValue(path);
                 return ToComputeLiteral(value);
             }, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);

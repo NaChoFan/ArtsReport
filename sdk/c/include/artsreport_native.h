@@ -17,6 +17,9 @@ extern "C" {
 #define FA_BUFFER_TOO_SMALL 3
 
 FA_NATIVE_EXPORT int fa_get_printers(char* buffer, int buffer_size);
+/* 按模板布局直接打印。options_json 可同时包含 templateFileName、dataSourceName、parameters、printerName、copies 等。
+   printer_name 非空时优先，随后依次取选项、报表及系统默认打印机。 */
+FA_NATIVE_EXPORT int fa_print_report(const char* template_content, const char* data_json, const char* printer_name, const char* options_json);
 FA_NATIVE_EXPORT int fa_print_pdf(const char* pdf_path, const char* printer_name, const char* options_json);
 FA_NATIVE_EXPORT int fa_render_preview_html(const char* template_content, const char* data_json, const char* output_html_path, const char* options_json);
 FA_NATIVE_EXPORT int fa_export_pdf(const char* template_content, const char* data_json, const char* output_pdf_path, const char* options_json);

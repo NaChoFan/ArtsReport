@@ -12,15 +12,28 @@ internal static class PageBandSelection
     internal static ReportPage VisiblePage(ReportPage page, ReportLayoutOptions options)
     {
         if (page.Bands.TrueForAll(b => b.Visible)) return page;
+        // 折叠时仍须读数据计算组头。是否实际输出数据行与组尾由每个组的展开状态决定。
+        var groupData = page.Bands.FirstOrDefault(b => DetailToggle.FindGroupToggle(page, b) != null);
+        var group = groupData == null ? null : page.Bands.First(b => b.Kind == ReportBandKind.GroupHeader);
         var visible = page.Bands.Where(b => b.Visible || b.Kind is ReportBandKind.PageHeader or ReportBandKind.PageFooter
+            || group != null && (b == groupData || b.Kind == ReportBandKind.GroupFooter && b.GroupHeaderName == group.Name)
             || options.PageChildVisibility?.ContainsKey(b) == true).ToList();
         return new ReportPage
         {
             Id = page.Id, Name = page.Name, Settings = page.Settings, Bands = visible,
             Watermark = page.Watermark, OutlineExpression = page.OutlineExpression,
             TitleBeforeHeader = page.TitleBeforeHeader, Visible = page.Visible,
+            PrintOnPreviousPage = page.PrintOnPreviousPage,
         };
     }
+
+    /// <summary>按逻辑页码判断固定带及其子带的奇偶页范围。高度预留和实际绘制使用同一条件。</summary>
+    internal static bool MatchesPage(ReportBand band, int number) => band.PageParity switch
+    {
+        ReportPageParity.Odd => number % 2 != 0,
+        ReportPageParity.Even => number % 2 == 0,
+        _ => true,
+    };
 
     /// <summary>按模板顺序遍历固定带和嵌套子带。显式栈和已访问集合避免循环引用或重复名称重复绘制。</summary>
     /// <param name="page">当前准备的页面。</param>
@@ -32,7 +45,7 @@ internal static class PageBandSelection
     {
         var roots = page.Bands.Where(b => b.Kind == kind);
         if (!page.Bands.Exists(b => b.Kind == ReportBandKind.Child))
-            return roots.Where(b => b.Visible);
+            return roots.Where(b => b.Visible && MatchesPage(b, number));
         return IncludeChildren(page, roots, number, options);
     }
 
@@ -52,7 +65,7 @@ internal static class PageBandSelection
         {
             if (!visited.Add(band)) continue;
             bool show = options.PageChildVisibility?.GetValueOrDefault(band)?.Invoke(number) ?? band.Visible;
-            if (show) yield return band;
+            if (show && MatchesPage(band, number)) yield return band;
             foreach (var child in children[band.Name].Reverse()) pending.Push(child);
         }
     }

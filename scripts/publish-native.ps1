@@ -29,12 +29,11 @@ if (($isWindowsRid -and -not $currentIsWindows) -or ($isLinuxRid -and -not $curr
     throw "Native AOT does not support cross-OS compilation. Run this script on the target OS or the matching CI runner for $RuntimeIdentifier."
 }
 
+# Native 项目自身声明 PublishAot 和 NativeLib，避免向托管依赖传递原生编译选项。
 dotnet publish $project `
     -c $Configuration `
     -r $RuntimeIdentifier `
     -o $output `
-    -p:PublishAot=true `
-    -p:NativeLib=Shared `
     --self-contained true
 
 # PowerShell不会自动把原生命令的非零退出码当作异常；必须先判断，不能用旧DLL存在冒充本次发布成功。

@@ -9,11 +9,14 @@
   <Compile Include="../Desktop.Runtime/Designer/DesignerController.cs" Link="Runtime/Designer/DesignerController.cs" />
   <Compile Include="../Desktop.Runtime/Designer/CloseChoice.cs" Link="Runtime/Designer/CloseChoice.cs" />
   <Compile Include="../Desktop.Runtime/Preview/PreviewSession.cs" Link="Runtime/Preview/PreviewSession.cs" />
+  <Compile Include="../Desktop.Runtime/Preview/PreviewPageItem.cs" Link="Runtime/Preview/PreviewPageItem.cs" />
+  <Compile Include="../Desktop.Runtime/Preview/PreviewPageCache.cs" Link="Runtime/Preview/PreviewPageCache.cs" />
   <Compile Include="../Desktop.Shared/Preview/PreviewRegistry.cs" Link="Shared/Preview/PreviewRegistry.cs" />
   <Compile Include="../Desktop.Shared/Preview/PreviewRegistration.cs" Link="Shared/Preview/PreviewRegistration.cs" />
   <Compile Include="../Desktop.Shared/Preview/PreviewDispatchJob.cs" Link="Shared/Preview/PreviewDispatchJob.cs" />
   <Compile Include="../Desktop.Shared/Preview/IPreviewTarget.cs" Link="Shared/Preview/IPreviewTarget.cs" />
   <Compile Include="../Desktop.Shared/Preview/ContinuationDraft.cs" Link="Shared/Preview/ContinuationDraft.cs" />
+  <EmbeddedResource Include="../Desktop.Shared/Assets/artsreport.ico" LogicalName="ArtsReport.Icon.ico" />
  </ItemGroup>
  <Import Project="../desktop-designer-assets.targets" />
 </Project>

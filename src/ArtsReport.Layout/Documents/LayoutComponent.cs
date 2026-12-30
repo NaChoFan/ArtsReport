@@ -5,8 +5,18 @@ namespace ArtsReport.Layout;
 /// </summary>
 public sealed class LayoutComponent
 {
+    /// <summary>获取该文本是否跨越后续明细行。合并格要在后续各行底色之上绘制。</summary>
+    public bool IsMergedDuplicate { get; internal set; }
+
+    /// <summary>当前地物的显示名称，供预览明细标题引用，不进入准备文件。</summary>
+    [System.Text.Json.Serialization.JsonIgnore, System.Xml.Serialization.XmlIgnore]
+    public string? MapRegionLabel { get; internal set; }
+
     /// <summary>获取或设置普通文本或复选框是否从表格单元格定位而来。电子表格将其作为浮动对象绘制，保留底层合并格和原值。</summary>
     public bool IsTableCellComponent { get; set; }
+
+    /// <summary>获取或设置文本或复选框能否在交互式预览中临时填写。</summary>
+    public bool Editable { get; set; }
 
     /// <summary>
     /// 获取或设置源组件名称。
@@ -42,6 +52,13 @@ public sealed class LayoutComponent
 
     /// <summary>获取或设置条件格式计算后的背景色。</summary>
     public string? Background { get; set; }
+    /// <summary>获取或设置与组件原点对齐的背景位图纹理。</summary>
+    public ArtsReport.Core.ReportTextureFill? TextureFill { get; set; }
+    /// <summary>获取或设置文字笔画内显示的独立位图纹理。</summary>
+    public ArtsReport.Core.ReportTextureFill? TextTextureFill { get; set; }
+
+    /// <summary>获取或设置上半区的玻璃高光混合比例。</summary>
+    public double GlassBlend { get; set; }
 
     /// <summary>获取或设置条件格式计算后的字体大小。</summary>
     public double? FontSize { get; set; }

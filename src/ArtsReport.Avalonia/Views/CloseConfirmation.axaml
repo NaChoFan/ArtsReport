@@ -1,1 +1,60 @@
-<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="ArtsReport.Avalonia.Views.CloseConfirmation" Title="未保存的设计" Width="480" Height="190" WindowStartupLocation="CenterOwner" CanResize="False"><StackPanel Margin="20" Spacing="18"><TextBlock Text="是否保存到当前报表对象后关闭？放弃只丢弃最后一次保存后的修改。" TextWrapping="Wrap"/><StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right"><Button Content="保存并关闭" Click="Save"/><Button Content="放弃未保存修改" Click="Discard"/><Button Content="取消" Click="Cancel"/></StackPanel></StackPanel></Window>
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ArtsReport.Avalonia.Views.CloseConfirmation"
+        Title="关闭报表设计器" Width="416" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" CanResize="False" CanMinimize="False"
+        Background="{DynamicResource DialogSurface}" Foreground="{DynamicResource DialogText}">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="DialogSurface" Color="#FFFFFF"/>
+                    <SolidColorBrush x:Key="DialogText" Color="#1D324E"/>
+                    <SolidColorBrush x:Key="DialogButton" Color="#FFFFFF"/>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="DialogSurface" Color="#1C2533"/>
+                    <SolidColorBrush x:Key="DialogText" Color="#ECF2FC"/>
+                    <SolidColorBrush x:Key="DialogButton" Color="#2B394E"/>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+    <Window.Styles>
+        <Style Selector="Grid.actions > Button">
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Grid.actions > Button:not(.accent)">
+            <Setter Property="Background" Value="{DynamicResource DialogButton}"/>
+            <Setter Property="Foreground" Value="{DynamicResource DialogText}"/>
+            <Setter Property="BorderBrush" Value="#667D96B6"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+    </Window.Styles>
+
+    <StackPanel>
+        <Grid Margin="24,24,24,22" ColumnDefinitions="44,*" ColumnSpacing="16">
+            <Border Width="44" Height="44" CornerRadius="12" Background="#184789E4" VerticalAlignment="Top">
+                <Path Width="26" Height="26" Stroke="#377BD0" StrokeThickness="1.7"
+                      StrokeLineCap="Round" StrokeJoin="Round"
+                      Data="M13 23 H5 Q3 23 3 21 V5 Q3 3 5 3 H14 L20 9 V11
+                            M14 3 V9 H20 M7 12 H13 M7 16 H10
+                            M14 20 L21 13 L24 16 L17 23 L13 24 Z M19 15 L22 18"/>
+            </Border>
+            <StackPanel Grid.Column="1" Spacing="7">
+                <TextBlock Text="要保存对报表的修改吗？" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock Text="选择“不保存”将丢失上次保存后的修改。" Opacity="0.74" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Grid>
+        <Border Background="#0D7891B0" BorderBrush="#307891B0" BorderThickness="0,1,0,0" Padding="24,16">
+            <Grid Classes="actions" ColumnDefinitions="*,*,*" ColumnSpacing="10">
+                <Button Classes="accent" Content="保存并关闭" IsDefault="True" Click="Save"/>
+                <Button Grid.Column="1" Content="不保存" Click="Discard"/>
+                <Button Grid.Column="2" Content="取消" IsCancel="True" Click="Cancel"/>
+            </Grid>
+        </Border>
+    </StackPanel>
+</Window>

@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 
+using ArtsReport.Core;
+
 namespace ArtsReport.Layout;
 
 /// <summary>提供 HTML、RTF 与纯文本统一的安全纯文本提取能力。</summary>
@@ -186,6 +188,10 @@ public static partial class RichTextPlainTextConverter
                     fallbackCharactersToSkip = state.UnicodeSkipCount;
                     break;
                 case "par": AppendText("\n", paragraph: true); break;
+                case "pard": case "ql": state.ParagraphAlignment = TextHorizontalAlignment.Left; break;
+                case "qc": state.ParagraphAlignment = TextHorizontalAlignment.Center; break;
+                case "qr": state.ParagraphAlignment = TextHorizontalAlignment.Right; break;
+                case "qj": state.ParagraphAlignment = TextHorizontalAlignment.Justify; break;
                 case "line": AppendText("\n"); break;
                 case "tab": AppendText("\t"); break;
                 case "emdash": AppendText("\u2014"); break;
@@ -227,14 +233,16 @@ public static partial class RichTextPlainTextConverter
         string? fontFamily = fonts.TryGetValue(state.FontIndex, out var font) ? font.GetFamily() : null;
         RichTextLayoutRun? last = runs.LastOrDefault();
         if (last is not null && last.Bold == state.Bold && last.Italic == state.Italic && last.Underline == state.Underline
-            && last.FontSize == state.FontSize && string.Equals(last.FontFamily, fontFamily, StringComparison.OrdinalIgnoreCase)
+            && last.ParagraphAlignment == state.ParagraphAlignment && last.FontSize == state.FontSize
+            && string.Equals(last.FontFamily, fontFamily, StringComparison.OrdinalIgnoreCase)
             && string.Equals(last.Foreground, color, StringComparison.OrdinalIgnoreCase)
             && string.Equals(last.Background, background, StringComparison.OrdinalIgnoreCase))
         {
             last.Text += text;
             return;
         }
-        runs.Add(new RichTextLayoutRun { Text = text, Bold = state.Bold, Italic = state.Italic, Underline = state.Underline, FontSize = state.FontSize, FontFamily = fontFamily, Foreground = color, Background = background });
+        runs.Add(new RichTextLayoutRun { Text = text, Bold = state.Bold, Italic = state.Italic, Underline = state.Underline,
+            FontSize = state.FontSize, FontFamily = fontFamily, Foreground = color, Background = background, ParagraphAlignment = state.ParagraphAlignment });
     }
 
     [GeneratedRegex(@"<(br|/p|/div|/li|/h[1-6])\s*/?>", RegexOptions.IgnoreCase)]
@@ -256,6 +264,7 @@ public static partial class RichTextPlainTextConverter
         public bool Bold;
         public bool Italic;
         public bool Underline;
+        public TextHorizontalAlignment? ParagraphAlignment;
         public double? FontSize;
         public int FontIndex;
         public int ColorIndex;

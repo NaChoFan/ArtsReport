@@ -7,6 +7,8 @@ public sealed record FpxReportInfo
 {
     /// <summary>准备结果标题，缺失时为空，不从当前模板补写。</summary>
     public string Name { get; init; } = string.Empty;
+    /// <summary>本批准备时记录的模板默认打印机。仅供本地提交使用，不写入 FPX 或导出文件，加载 FPX 时为空。</summary>
+    public string? DefaultPrinterName { get; init; }
     /// <summary>作者；null表示未声明，空字符串保留显式清空。</summary>
     public string? Author { get; init; }
     /// <summary>报表说明，可映射为导出文档主题。</summary>

@@ -46,11 +46,11 @@ public partial class Report
     }
 
     /// <summary>清除模板、运行绑定/参数、脚本引用、表身份和准备结果，实例可重用；保留注入窗口/打印适配器。</summary>
-    /// <remarks>不删除外部文件；此前打印的临时PDF仍保留到Dispose，避免外部Shell读取被打断。</remarks>
+    /// <remarks>不删除外部文件，不撤回已经提交到打印队列的作业。</remarks>
     public void Clear()
     {
         ThrowIfDisposed(); EnsurePreparationIdle(); ClearGraphRegistrations(); ReplaceDocument(new());
-        _data.Parameters = new(); _data.ObjectSources.Clear(); _data.InlineJsonSources.Clear();
+        _data.Parameters = new(); _data.ObjectSources.Clear(); _data.InlineJsonSources.Clear(); _data.RequiredFields.Clear();
         _assemblies.Clear(); _prepared = null; _preparedInfo = new(); _preparedHasUnmappedMetadata = false; Volatile.Write(ref _aborted, false);
         _unloadedMaxPages = 0;
     }

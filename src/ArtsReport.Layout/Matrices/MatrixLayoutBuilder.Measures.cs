@@ -25,8 +25,9 @@ internal static partial class MatrixLayoutBuilder
     /// <summary>将各指标的实值行按分组交错排列。仅保留一次重复表头，行标题的跨度随指标数扩展。</summary>
     /// <param name="tables">共用有序轴的指标表，首表已合并标题，其余表仍为未压缩的逻辑表格。</param>
     /// <param name="measures">与输入表一一对应的指标定义。</param>
+    /// <param name="matrix">提供指标标题及列宽的原模板，不修改其角色样式。</param>
     /// <param name="token">逐行检查取消。</param>
-    private static void InterleaveMeasures(TableLayoutContent[] tables, MatrixMeasureDefinition?[] measures, CancellationToken token)
+    private static void InterleaveMeasures(TableLayoutContent[] tables, MatrixMeasureDefinition?[] measures, MatrixObject matrix, CancellationToken token)
     {
         var result = tables[0];
         int left = result.HeaderColumnCount;
@@ -37,13 +38,18 @@ internal static partial class MatrixLayoutBuilder
         // 左上角可能横向合并，插入位置由实际占用列数决定。指标标题跨过所有列轴层级。
         int position = 0, used = 0;
         while (used < left) used += header[position++].ColumnSpan;
-        var title = CreateCell("指标");
+        var title = CreateCell(matrix.MeasureHeaderText);
+        MatrixAppearanceResolver.Apply(title, measures[0]?.Appearance?.Headers.FirstOrDefault()?.RowHeaders.FirstOrDefault()
+            ?? matrix.Appearance?.Headers.FirstOrDefault()?.RowHeaders.LastOrDefault());
         title.RowSpan = top;
-        header.Insert(position, title);
+        if (left == 1 && top == 1 && measures[0]?.Appearance?.Headers.FirstOrDefault()?.RowHeaders.FirstOrDefault()?.ColumnSpan == 2)
+            header[0].ColumnSpan = 2;
+        else header.Insert(position, title);
         // 自动测量通过角色数组确定逻辑总列数，必须与物理列宽和新增标题列同步扩展。
-        result.MatrixColumnSizes.Insert(left, result.MatrixColumnSizes[left - 1]);
+        result.MatrixColumnSizes.Insert(left, matrix.MeasureHeaderSize ?? result.MatrixColumnSizes[left - 1]);
         if (result.ColumnWidths.Count > 0)
-            result.ColumnWidths.Insert(left, result.ColumnWidths[left - 1]);
+            result.ColumnWidths.Insert(left, MatrixColumnWidthResolver.Resolve(matrix.MeasureHeaderSize,
+                result.ColumnWidths[left - 1], matrix.RowHeaderMinWidth));
         result.HeaderColumnCount++;
 
         var rows = result.Rows.Take(top).ToList();
@@ -57,7 +63,9 @@ internal static partial class MatrixLayoutBuilder
                 label.RowSpan *= measures.Length;
                 label.MatrixParentHeader = true;
             }
-            main.Cells.Insert(labelCount, CreateCell(measures[0]!.Title));
+            var heading = CreateCell(measures[0]!.Title);
+            MatrixAppearanceResolver.Apply(heading, main.MatrixAppearance?.RowHeaders.LastOrDefault());
+            main.Cells.Insert(labelCount, heading);
             rows.Add(main);
 
             // 后续表的左侧占位全部由第一项的纵向跨度负责，只取本指标的原生数值格和格式。
@@ -66,7 +74,9 @@ internal static partial class MatrixLayoutBuilder
                 token.ThrowIfCancellationRequested();
                 var row = tables[metric].Rows[index];
                 row.Cells.RemoveRange(0, left);
-                row.Cells.Insert(0, CreateCell(measures[metric]!.Title));
+                var label = CreateCell(measures[metric]!.Title);
+                MatrixAppearanceResolver.Apply(label, row.MatrixAppearance?.RowHeaders.LastOrDefault());
+                row.Cells.Insert(0, label);
                 rows.Add(row);
             }
         }
@@ -96,7 +106,8 @@ internal static partial class MatrixLayoutBuilder
             foreach (var key in keys)
             {
                 token.ThrowIfCancellationRequested();
-                total.Merge(totals[key.Id], kind);
+                // 交互排序可能仅保留一列的有效交叉桶。缺少该列的行仍参加排序，值保持为空。
+                if (totals.TryGetValue(key.Id, out var current)) total.Merge(current, kind);
             }
             return total.GetValue(kind);
         };

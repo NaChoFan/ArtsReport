@@ -80,9 +80,15 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         XElement root = new("Report",
             new XAttribute("ReportInfo.Name", report.Name),
             OptionalAttribute("ReportInfo.Author", report.Author),
+            OptionalAttribute("PrintSettings.CopyNames", report.PrintCopyNames),
             OptionalAttribute("ReportInfo.Description", report.Description),
             OptionalAttribute("ReportInfo.Keywords", report.Keywords),
             OptionalAttribute("ReportInfo.CreatorVersion", report.Creator));
+        if (report.DefaultPrinterName is { } printer)
+        {
+            root.Add(new XAttribute("PrintSettings.SavePrinterWithReport", true));
+            root.Add(new XAttribute("PrintSettings.Printer", printer));
+        }
         if (!string.IsNullOrWhiteSpace(report.ScriptCode)) root.Add(new XElement("ScriptText", report.ScriptCode));
         AddAttribute(root, "StartReportEvent", report.StartReportEvent);
         if (report.MaxPages > 0) root.Add(new XAttribute("MaxPages", report.MaxPages));
@@ -204,6 +210,7 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         }
         root.Add(styles);
         foreach (ReportPage page in report.Pages) root.Add(MapPageElement(page));
+        foreach (var dialog in report.Dialogs) root.Add(WriteDialog(dialog, true));
         NormalizeWrittenLineHeights(root);
         return root;
     }
@@ -216,6 +223,7 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
             new XAttribute("TopMargin", FormatNumber(page.Settings.TopMargin)), new XAttribute("BottomMargin", FormatNumber(page.Settings.BottomMargin)),
             new XAttribute("Landscape", page.Settings.Orientation == PageOrientation.Landscape));
         WritePageCommercialAttributes(element, page);
+        WritePageColumns(page.Settings, element);
         AppendBandElements(element, page.Bands);
         return element;
     }
@@ -272,7 +280,7 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
             && string.Equals(candidate.ParentBandName, parentBand.Name, StringComparison.OrdinalIgnoreCase)))
         {
             if (written.Contains(child)) continue;
-            XElement childElement = MapBandElement(child);
+            XElement childElement = MapBandElement(child, parent);
             parent.Add(childElement);
             written.Add(child);
             AppendNestedBands(childElement, child, bands, written);
@@ -297,7 +305,29 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         }
         return end;
     }
-    private static XElement MapBandElement(ReportBand band)
+    /// <summary>从固定带的 PrintOn 标记读取奇偶页限制。首页和末页标记不会覆盖同组的奇偶页选择。</summary>
+    private static ReportPageParity ReadPageParity(XElement band)
+    {
+        string? printOn = GetString(band, "PrintOn");
+        if (string.IsNullOrWhiteSpace(printOn)) return ReportPageParity.All;
+        string[] flags = printOn.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        bool odd = flags.Contains("OddPages", StringComparer.OrdinalIgnoreCase);
+        bool even = flags.Contains("EvenPages", StringComparer.OrdinalIgnoreCase);
+        if (odd == even) return ReportPageParity.All;
+        return ConvertHeaderParity(odd ? ReportPageParity.Odd : ReportPageParity.Even, band.Name.LocalName, band.Parent);
+    }
+
+    /// <summary>WPF 原版 PreparedPages 的页眉和挂接子带按从零开始的纸张索引选择，设计器显示从一开始的页码。
+    /// 导入和写出共用可逆变换，其他带继续使用原奇偶含义。</summary>
+    private static ReportPageParity ConvertHeaderParity(ReportPageParity parity, string kind, XElement? parent)
+    {
+        if (parity == ReportPageParity.All || (kind != "PageHeaderBand" &&
+            (kind != "ChildBand" || parent?.AncestorsAndSelf().Any(p => p.Name.LocalName == "PageHeaderBand") != true)))
+            return parity;
+        return parity == ReportPageParity.Odd ? ReportPageParity.Even : ReportPageParity.Odd;
+    }
+
+    private static XElement MapBandElement(ReportBand band, XElement? parent = null)
     {
         XElement element = new(MapBandElementName(band.Kind), new XAttribute("Name", band.Name),
             new XAttribute("Height", FormatNumber(ToFastReportUnits(band.Height))), new XAttribute("KeepTogether", band.KeepTogether),
@@ -307,10 +337,22 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
             new XAttribute("PrintOnBottom", band.PrintOnBottom), new XAttribute("CanBreak", band.CanBreak));
         if (band.CanShrink) element.Add(new XAttribute("CanShrink", true));
         if (!band.Visible) element.Add(new XAttribute("Visible", false));
+        if (band.PageParity != ReportPageParity.All)
+            AddAttribute(element, "PrintOn", ConvertHeaderParity(band.PageParity, element.Name.LocalName, parent) == ReportPageParity.Odd
+                ? "FirstPage, LastPage, OddPages" : "FirstPage, LastPage, EvenPages");
         AddAttribute(element, "BeforePrintEvent", band.BeforePrintEvent);
+        AddAttribute(element, "Fill.Color", band.Background);
+        WriteTexture(element, "Fill", band.TextureFill);
+        AddAttribute(element, "EvenStyle", band.EvenStyleName);
+        if (band.BorderLines != ReportBorderLines.None) AddAttribute(element, "Border.Lines", band.BorderLines.ToString());
+        if (band.BorderColor != "#000000") AddAttribute(element, "Border.Color", band.BorderColor);
+        if (band.BorderWidth != 1) AddAttribute(element, "Border.Width", FormatNumber(band.BorderWidth));
+        if (band.BorderStyle != ReportBorderStyle.Solid) AddAttribute(element, "Border.Style", band.BorderStyle.ToString());
         if (band.Kind == ReportBandKind.Data && band.MaxRows > 0) element.Add(new XAttribute("MaxRows", band.MaxRows));
         if (band.Kind == ReportBandKind.Data && band.RowCount > 0) element.Add(new XAttribute("RowCount", band.RowCount));
         if (band.Kind == ReportBandKind.Data && band.PrintIfDataSourceEmpty) element.Add(new XAttribute("PrintIfDatasourceEmpty", true));
+        if (band.Kind == ReportBandKind.Child && band.PrintIfDataBandEmpty) element.Add(new XAttribute("PrintIfDatabandEmpty", true));
+        WriteBandStructure(band, element);
         if (band.Kind == ReportBandKind.Data && band.KeepDetail) element.Add(new XAttribute("KeepDetail", true));
         if (band.Kind == ReportBandKind.Data && band.ColumnCount > 1) element.Add(new XAttribute("Columns.Count", band.ColumnCount));
         if (band.Kind == ReportBandKind.Data && band.ColumnWidth > 0) element.Add(new XAttribute("Columns.Width", FormatNumber(ToFastReportUnits(band.ColumnWidth))));
@@ -320,6 +362,7 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         AddAttribute(element, "Relation", band.RelationName);
         AddAttribute(element, "Filter", ToFrxDataExpression(band.FilterExpression, band.DataSourceName));
         AddAttribute(element, "Condition", ToFrxExpression(band.GroupExpression));
+        AddAttribute(element, "OutlineExpression", ToFrxExpression(band.OutlineExpression));
         if (band.Sorts.Count > 0)
         {
             XElement sortCollection = new("Sort");
@@ -357,6 +400,7 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
             CheckBoxObject checkBox => CreateCheckBoxElement(checkBox, bandDataSourceName),
             RichTextObject richText => CreateRichTextElement(richText, bandDataSourceName),
             SubreportObject subreport => new XElement("SubreportObject", OptionalAttribute("ReportPage", subreport.ReportPageName),
+                subreport.PrintOnParent ? new XAttribute("PrintOnParent", true) : null,
                 string.IsNullOrWhiteSpace(subreport.ReportPageName) ? OptionalAttribute("TemplateReference", subreport.TemplateReference) : null,
                 OptionalAttribute("DataSource", subreport.DataSourceName)),
             ContainerObject container => new XElement("ContainerObject", container.Components
@@ -371,13 +415,18 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
     /// <summary>写出 FastReport RichObject 的商业兼容属性，并保留原始 RTF 控制字。</summary>
     private static XElement CreateRichTextElement(RichTextObject richText, string? bandDataSourceName)
     {
-        return new XElement("RichObject",
+        XElement element = new("RichObject",
             new XAttribute("Text", richText.Content),
             OptionalAttribute("DataColumn", ToFrxDataExpression(richText.Expression, bandDataSourceName)),
             new XAttribute("OldBreakStyle", richText.OldBreakStyle),
             new XAttribute("ConvertRichText", richText.ConvertRichText),
             new XAttribute("KeepExpressionFormat", richText.KeepExpressionFormat),
             new XAttribute("PicturesInParagraph", richText.PicturesInParagraph));
+        if (richText.Formats is null || richText.Formats.Any(item => item is null))
+            throw new ReportTemplateSerializationException("富文本表达式格式集合及其子项不能为空。");
+        if (richText.Formats.Count > 0)
+            element.Add(new XElement("Formats", richText.Formats.Select(WriteFormatItem)));
+        return element;
     }
 
     /// <summary>写出 FastReport ZipCodeObject 的真实属性，并把毫米尺寸恢复为 96 DPI FRX 单位。</summary>
@@ -435,8 +484,16 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
             new XAttribute("ArtsReport.LineHeightRatio", text.LineHeight.ToString("R", CultureInfo.InvariantCulture)),
             text.FixedLineHeight > 0 ? new XAttribute("ArtsReport.FixedLineHeight", text.FixedLineHeight.ToString("R", CultureInfo.InvariantCulture)) : null,
             new XAttribute("Duplicates", text.Duplicates), OptionalAttribute("Format.Format", text.FormatString));
+        if (text.HtmlTags) element.SetAttributeValue("TextRenderType", "HtmlTags");
+        if (text.RowStepX != 0 || text.ScriptEvents.Any(binding => binding.EventName == "BeforePrint"))
+        {
+            if (!double.IsFinite(text.RowStepX)) throw new ReportTemplateSerializationException($"文本 {text.Name} 的横向步长必须为有限数值。");
+            element.SetAttributeValue("ArtsReport.RowStepX", text.RowStepX.ToString("R", CultureInfo.InvariantCulture));
+        }
         if (text is CellularTextObject cellular)
         {
+            if (cellular.CellBorderStyle != ReportBorderStyle.Solid)
+                element.SetAttributeValue("Border.Style", cellular.CellBorderStyle.ToString());
             element.SetAttributeValue("CellWidth", FormatNumber(ToFastReportUnits(cellular.CellWidth)));
             element.SetAttributeValue("CellHeight", FormatNumber(ToFastReportUnits(cellular.CellHeight)));
             element.SetAttributeValue("HorzSpacing", FormatNumber(ToFastReportUnits(cellular.HorizontalSpacing)));
@@ -485,7 +542,8 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
             new XAttribute("Transparency", FormatNumber(transparency)),
             new XAttribute("Tile", picture.Tile),
             new XAttribute("Padding", string.Join(", ", new[] { picture.Padding.Left, picture.Padding.Top, picture.Padding.Right, picture.Padding.Bottom }.Select(value => FormatNumber(ToFastReportUnits(double.IsFinite(value) ? Math.Max(0, value) : 0))))));
-        WritePictureSource(element, picture, bandDataSourceName);
+        if (!TryWriteEmbeddedSvg(element, picture))
+            WritePictureSource(element, picture, bandDataSourceName);
         AddAttribute(element, "ImageSourceExpression", ToFrxDataExpression(picture.ImageSourceExpression, bandDataSourceName));
         AddAttribute(element, "TransparentColor", picture.TransparentColor);
         return element;
@@ -494,7 +552,7 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
     /// <summary>写出 FastReport CheckBoxObject 的状态符号、笔画比例和交互元数据。</summary>
     private static XElement CreateCheckBoxElement(CheckBoxObject checkBox, string? bandDataSourceName)
     {
-        return new XElement("CheckBoxObject",
+        var element = new XElement("CheckBoxObject",
             new XAttribute("Checked", checkBox.IsChecked),
             OptionalAttribute("DataColumn", ToFrxDataExpression(checkBox.Expression, bandDataSourceName)),
             OptionalAttribute("Text", checkBox.Text),
@@ -504,6 +562,16 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
             new XAttribute("CheckWidthRatio", FormatNumber(Math.Clamp(checkBox.CheckWidthRatio, .2, 2))),
             new XAttribute("HideIfUnchecked", checkBox.HideIfUnchecked),
             new XAttribute("Editable", checkBox.Editable));
+        // 准备页只保留已求值的符号，未配置的设计属性不应写入共享的 FPX 叶节点。
+        AddAttribute(element, "ArtsReport.DetailBand", checkBox.DetailBandName);
+        AddAttribute(element, "ArtsReport.DetailKey", checkBox.DetailKeyField);
+        if (checkBox.DetailBandName is { Length: > 0 } && checkBox.DetailKeyField is { Length: > 0 } key &&
+            !string.IsNullOrWhiteSpace(bandDataSourceName) && checkBox.ScriptEvents.Any(item => item.EventName == "Click"))
+        {
+            element.SetAttributeValue("Hyperlink.Kind", "Custom");
+            element.SetAttributeValue("Hyperlink.Expression", $"[{bandDataSourceName}.{key}]");
+        }
+        return element;
     }
 
     private static XElement CreateTableElement(TableObject table, string? bandDataSourceName)
@@ -515,6 +583,7 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         element.SetAttributeValue("ArtsReport.SplitRowSpans", table.CanBreak);
         element.SetAttributeValue("FixedColumns", table.HeaderColumnCount);
         element.SetAttributeValue("Layout", table.PageOrder);
+        if (table.WrappedGap != 0) element.SetAttributeValue("WrappedGap", FormatNumber(ToFastReportUnits(table.WrappedGap)));
         element.SetAttributeValue("ArtsReport.HorizontalPagination", table.HorizontalPagination);
         if (table.HeaderRowCount is null) element.SetAttributeValue("ArtsReport.LegacyHeaderRow", true);
         if (table.HeaderRowCount is { } headerCount)
@@ -542,7 +611,7 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
     }
 
     /// <summary>将统一表格单元格写为 FastReport TableCell，并保留结构化导出所需的常用样式。</summary>
-    private static XElement CreateTableCellElement(TableCell cell, string? bandDataSourceName, TableObject? table = null)
+    private static XElement CreateTableCellElement(TableCell cell, string? bandDataSourceName, TableObject? table = null, bool matrixHeader = false)
     {
         XElement element = new("TableCell", new XAttribute("Text", cell.AllowExpressions
             ? !string.IsNullOrWhiteSpace(cell.Expression) ? ToFrxTextExpression(cell.Expression, bandDataSourceName, "[,]") : ToFrxInlineText(cell.Text, bandDataSourceName, "[,]")
@@ -566,8 +635,8 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         if (cell.BorderWidth is not null) AddAttribute(element, "Border.Width", FormatNumber(cell.BorderWidth.Value));
         foreach (ReportComponent component in cell.Components ?? throw new ReportTemplateSerializationException($"单元格“{cell.Name}”的子对象集合不能为空引用。"))
         {
-            // 矩阵原型也复用此方法，但没有普通表格的子组件布局，不能写出无法读回的对象。
-            if (table is null || !TableCell.SupportsComponent(component))
+            // 单层矩阵标题格可按分组首记录加载字段图片，其他矩阵角色仍不得写出无法布局的对象。
+            if (table is null && !(matrixHeader && component is PictureObject) || !TableCell.SupportsComponent(component))
                 throw new ReportTemplateSerializationException($"单元格“{cell.Name}”不支持此内嵌对象，未写出模板。");
             element.Add(MapComponentElement(component, bandDataSourceName)
                 ?? throw new ReportTemplateSerializationException($"单元格“{cell.Name}”的内嵌对象“{component.Name}”无法写出。"));
@@ -590,6 +659,7 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
     private static XElement CreateChartElement(ChartObject chart)
     {
         XElement element = new("MSChartObject", new XAttribute("Title", chart.Title), new XAttribute("ChartType", chart.Kind),
+            OptionalAttribute("Filter", ToFrxExpression(chart.FilterExpression)),
             OptionalAttribute("DataSource", chart.DataSourceName), OptionalAttribute("CategoryExpression", ToFrxDataExpression(chart.CategoryExpression, chart.DataSourceName)),
             OptionalAttribute("ValueExpression", ToFrxExpression(chart.ValueExpression)), new XAttribute("ShowLegend", chart.ShowLegend),
             new XAttribute("Legend.Position", chart.LegendPosition), OptionalAttribute("CategoryAxis.Title", chart.CategoryAxisTitle),
@@ -598,7 +668,8 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
             OptionalAttribute("ValueAxis.Maximum", chart.ValueAxisMaximum?.ToString("R", CultureInfo.InvariantCulture)), OptionalAttribute("ValueAxis.MajorUnit", chart.ValueAxisMajorUnit?.ToString("R", CultureInfo.InvariantCulture)),
             OptionalAttribute("ValueAxis.MinorUnit", chart.ValueAxisMinorUnit?.ToString("R", CultureInfo.InvariantCulture)), OptionalAttribute("ValueAxis.NumberFormat", chart.ValueAxisNumberFormat));
         XElement seriesData = new("SeriesData");
-        foreach (ChartSeriesDefinition series in chart.Series.Where(series => !string.IsNullOrWhiteSpace(series.ValueExpression)))
+        foreach (ChartSeriesDefinition series in chart.Series.Where(series =>
+            !string.IsNullOrWhiteSpace(series.ValueExpression) || series.FrxOptions.ContainsKey("StaticPoints")))
         {
             // FastReport 商业模板通常把系列放在 SeriesData 容器中；同时写出 ValueColumn 和 Label，便于原生设计器继续编辑绑定。
             string? dataSourceName = string.IsNullOrWhiteSpace(series.DataSourceName) ? chart.DataSourceName : series.DataSourceName;
@@ -647,6 +718,15 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         foreach (MatrixDimensionDefinition column in columns) element.Add(CreateMatrixDimensionElement("MatrixColumn", column));
         element.Add(new XElement("MatrixCell", OptionalAttribute("Expression", ToFrxExpression(matrix.ValueExpression)), new XAttribute("AggregateFunction", matrix.AggregateKind)));
         if (matrix.RowMeasures.Count > 0) element.Add(WriteMatrixRowMeasures(matrix.RowMeasures));
+        WriteMatrixCellActions(element, matrix);
+        if (matrix.MeasuresSideBySide) element.Add(new XAttribute("CellsSideBySide", true));
+        if (matrix.MeasureHeaderText != "指标") element.Add(new XAttribute("ArtsReport.MeasureHeaderText", matrix.MeasureHeaderText));
+        if (matrix.MeasureHeaderSize is { } size) element.Add(WriteMatrixSize("ArtsReport.MeasureHeaderSize", size));
+        if (!string.IsNullOrEmpty(matrix.Title)) element.Add(new XAttribute("ArtsReport.MatrixTitle", matrix.Title));
+        if (matrix.SteppedRows) element.Add(new XAttribute("ArtsReport.SteppedRows", true));
+        if (matrix.ShowChildMonthNames) element.Add(new XAttribute("ArtsReport.ShowChildMonthNames", true));
+        foreach (var comparison in matrix.ColumnComparisons) element.Add(WriteMatrixComparison(comparison));
+        if (matrix.Advanced is { } advanced) element.Add(WriteAdvancedOptions(advanced));
         foreach (MatrixCellStyleRule rule in matrix.CellStyleRules) element.Add(CreateMatrixCellStyleElement(rule));
         if (matrix.ColumnSizes is not null) element.Add(CreateMatrixColumnSizesElement(matrix.ColumnSizes));
         if (matrix.Appearance is not null) element.Add(CreateMatrixAppearanceElement(matrix.Appearance));
@@ -670,7 +750,8 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
     private static XElement CreateMatrixDimensionElement(string elementName, MatrixDimensionDefinition dimension)
     {
         return new XElement(elementName, OptionalAttribute("Expression", ToFrxExpression(dimension.Expression)), OptionalAttribute("Title", dimension.Title),
-            new XAttribute("Sort", dimension.SortDirection), dimension.SortByTotal ? new XAttribute("ArtsReport.SortByTotal", true) : null);
+            new XAttribute("Sort", dimension.SortDirection), dimension.SortByTotal ? new XAttribute("ArtsReport.SortByTotal", true) : null,
+            dimension.DisplayLabels.Select(label => new XElement("ArtsReport.DisplayLabel", label)));
     }
     /// <summary>保留细线和反向线的有效位移，防止极短线保存后退化为两轴都为零。其它组件沿用原有几何精度。</summary>
     /// <param name="component">当前模板组件。</param>
@@ -691,12 +772,23 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
             new XAttribute("ShiftMode", component.ShiftMode), new XAttribute("Anchor", component.Anchor), new XAttribute("Dock", component.Dock),
             new XAttribute("CanBreak", component is TableObject table ? table.VerticalPagination : component.CanBreak), new XAttribute("Visible", component.IsVisible));
         AddAttribute(element, "Style", component.StyleName);
+        if (component.RepeatedBandOnly) AddAttribute(element, "PrintOn", "RepeatedBand");
         if (component.IsLocked) AddAttribute(element, "Restrictions", "DontMove, DontResize, DontDelete");
         AddAttribute(element, "Font", FormatComponentFont(component));
         WriteComponentFontInheritance(element, component);
         AddAttribute(element, "TextFill", component.Foreground is null ? null : $"Solid {component.Foreground}");
         // ShapeObject 的 Fill 由 FillColor 专用映射写出；再次添加通用 Background 会产生重复 XML Attribute。
-        if (component is not ShapeObject) AddAttribute(element, "Fill", component.Background is null ? null : $"Solid {component.Background}");
+        if (component is TextObject { Editable: true }) element.SetAttributeValue("Editable", true);
+        if (component is not ShapeObject && component.GlassBlend > 0 && component.Background is not null)
+        {
+            AddAttribute(element, "Fill", "Glass");
+            AddAttribute(element, "Fill.Color", component.Background);
+            AddAttribute(element, "Fill.Blend", FormatNumber(Math.Clamp(component.GlassBlend, 0, 1)));
+            AddAttribute(element, "Fill.Hatch", "false");
+        }
+        else if (component is not ShapeObject) AddAttribute(element, "Fill", component.Background is null ? null : $"Solid {component.Background}");
+        WriteTexture(element, "Fill", component.TextureFill);
+        WriteTexture(element, "TextFill", component.TextTextureFill);
         // 表格/交叉表和分格字的颜色与线宽也用于独立格框，即使组件没有整体外框也不能省略。
         if (component is not ShapeObject and not LineObject &&
             (component.BorderLines != ReportBorderLines.None || component is TableObject or MatrixObject or CellularTextObject))
@@ -753,8 +845,24 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         ReportBandKind.Child => "ChildBand", _ => "DataBand",
     };
 
-    private static string MapBarcodeName(BarcodeKind kind) => kind switch
+    /// <summary>返回编码类型在原生条码组件中的名称，供模板写出和浏览器扩展编码共用。</summary>
+    /// <param name="kind">当前组件指定的码制。</param>
+    /// <returns>与条码类型一一对应的原生名称。</returns>
+    public static string MapBarcodeName(BarcodeKind kind) => kind switch
     {
+        BarcodeKind.Industrial2Of5 => "2/5 Industrial",
+        BarcodeKind.Matrix2Of5 => "2/5 Matrix",
+        BarcodeKind.DeutscheIdentcode => "Deutsche Identcode",
+        BarcodeKind.DeutscheLeitcode => "Deutsche Leitcode",
+        BarcodeKind.Msi => "MSI",
+        BarcodeKind.Plessey => "Plessey",
+        BarcodeKind.PostNet => "PostNet",
+        BarcodeKind.UspsIntelligentMail => "Intelligent Mail (USPS)",
+        BarcodeKind.JapanPost => "Japan Post 4 State Code",
+        BarcodeKind.MaxiCode => "MaxiCode",
+        BarcodeKind.Aztec => "Aztec",
+        BarcodeKind.Code39Extended => "Code39 Extended",
+        BarcodeKind.Code93Extended => "Code93 Extended",
         BarcodeKind.Code39 => "Code39",
         BarcodeKind.Ean13 => "EAN13",
         BarcodeKind.QrCode => "QR Code",
@@ -831,11 +939,18 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
     private static ReportDocument MapReport(XDocument document, ReportLoadOptions options, CancellationToken cancellationToken)
     {
         XElement root = document.Root ?? throw new ReportTemplateSerializationException("FRX 模板缺少根节点。");
+        if (root.Name == "inherited")
+            throw new ReportTemplateSerializationException("继承报表需要父模板。请在独立设计器中同时选择父子两个 FRX，或先使用 FrxInheritance.Expand 合并。");
         if (root.Name != "Report") throw new ReportTemplateSerializationException("FRX 模板根节点必须为 Report。");
+        // 兼容只写 Printer 的旧模板。关闭保存或标志无效时，不使用文件中残留的队列名。
+        string? savePrinter = GetString(root, "PrintSettings.SavePrinterWithReport")?.Trim();
         ReportDocument report = new()
         {
             Name = GetString(root, "ReportInfo.Name") ?? "FRX 导入报表",
             Author = NormalizeReference(GetString(root, "ReportInfo.Author")),
+            PrintCopyNames = (string?)root.Attribute("PrintSettings.CopyNames"),
+            DefaultPrinterName = savePrinter is null or "1" || string.Equals(savePrinter, "true", StringComparison.OrdinalIgnoreCase)
+                ? GetString(root, "PrintSettings.Printer") : null,
             Description = NormalizeReference(GetString(root, "ReportInfo.Description")),
             Keywords = NormalizeReference(GetString(root, "ReportInfo.Keywords")),
             Creator = NormalizeReference(GetString(root, "ReportInfo.CreatorVersion")),
@@ -861,6 +976,9 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         document.AddAnnotation(report.DataSources.Select(source => source.Name).ToHashSet(StringComparer.OrdinalIgnoreCase));
         foreach (XElement styles in root.Elements("Styles")) MapStyles(styles, report);
         report.ScriptCode = root.Element("ScriptText")?.Value ?? GetString(root, "ScriptText") ?? string.Empty;
+        ProjectDetailToggle(root, report);
+        ProjectGroupToggle(root, report.ScriptCode);
+        ProjectTextRowStep(root, report.ScriptCode, options);
         report.StartReportEvent = GetString(root, "StartReportEvent") ?? string.Empty;
         report.FinishReportEvent = GetString(root, "FinishReportEvent") ?? string.Empty;
         string? references = GetString(root, "ReferencedAssemblies");
@@ -869,6 +987,7 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         foreach (XElement pageElement in root.Elements())
         {
             if (pageElement.Name == "ReportPage") report.Pages.Add(MapPage(pageElement, options));
+            else if (pageElement.Name == "DialogPage") ReadDialog(pageElement, report, options);
             else if (pageElement.Name.LocalName is not ("Dictionary" or "Styles" or "ScriptText"))
                 ReportUnsupported(pageElement, options, "FRX_ELEMENT_SKIPPED", "未支持该报表根级元素，元素及其子内容未进入模型。");
         }
@@ -896,6 +1015,7 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         page.Settings.BottomMargin = GetDouble(pageElement, "BottomMargin", page.Settings.BottomMargin);
         page.Settings.Orientation = GetBool(pageElement, "Landscape", false) ? PageOrientation.Landscape : PageOrientation.Portrait;
         ReadPageCommercialAttributes(pageElement, page);
+        ReadPageColumns(page.Settings, pageElement);
 
         foreach (XElement bandElement in pageElement.Elements())
         {
@@ -936,14 +1056,23 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
             Kind = MapBandKind(bandElement.Name.LocalName),
             Visible = GetBool(bandElement, "Visible", true),
             BeforePrintEvent = GetString(bandElement, "BeforePrintEvent") ?? string.Empty,
+            Background = GetString(bandElement, "Fill") == "Texture" ? null : NormalizeColor(GetString(bandElement, "Fill.Color") ?? GetString(bandElement, "Fill"), null),
+            TextureFill = ReadTexture(bandElement, "Fill"),
+            EvenStyleName = NormalizeReference(GetString(bandElement, "EvenStyle")),
+            BorderLines = ParseBorderLines(GetString(bandElement, "Border.Lines")),
+            BorderColor = NormalizeColor(GetString(bandElement, "Border.Color"), "#000000") ?? "#000000",
+            BorderWidth = ReadBorderWidth(bandElement, "Border.Width", 1),
+            BorderStyle = ReadBorderStyle(bandElement, "Border.Style") ?? ReportBorderStyle.Solid,
             Height = FromFastReportUnits(GetDouble(bandElement, "Height", groupBand ? 0 : 75.6)),
             DataSourceName = NormalizeReference(GetString(bandElement, "DataSource")),
             RelationName = NormalizeReference(GetString(bandElement, "Relation")),
             FilterExpression = NormalizeLocalExpression(bandElement, GetString(bandElement, "Filter")),
             GroupExpression = NormalizeLocalExpression(bandElement, GetString(bandElement, "Condition")),
+            OutlineExpression = NormalizeLocalExpression(bandElement, GetString(bandElement, "OutlineExpression")),
             KeepTogether = GetBool(bandElement, "KeepTogether", false),
             KeepWithData = GetBool(bandElement, "KeepWithData", false),
             RepeatOnEveryPage = GetBool(bandElement, "RepeatOnEveryPage", false),
+            PageParity = ReadPageParity(bandElement),
             StartNewPage = GetBool(bandElement, "StartNewPage", false),
             ResetPageNumber = GetBool(bandElement, "ResetPageNumber", false),
             PrintOnBottom = GetBool(bandElement, "PrintOnBottom", false),
@@ -952,12 +1081,14 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
             MaxRows = Math.Max(0, GetNullableInt(bandElement, "MaxRows") ?? 0),
             RowCount = Math.Max(0, GetNullableInt(bandElement, "RowCount") ?? 0),
             PrintIfDataSourceEmpty = GetBool(bandElement, "PrintIfDatasourceEmpty", false),
+            PrintIfDataBandEmpty = GetBool(bandElement, "PrintIfDatabandEmpty", false),
             KeepDetail = GetBool(bandElement, "KeepDetail", false),
             ColumnCount = Math.Max(1, GetNullableInt(bandElement, "Columns.Count") ?? 1),
             ColumnWidth = Math.Max(0, FromFastReportUnits(GetDouble(bandElement, "Columns.Width", 0))),
             ColumnLayout = Enum.TryParse(GetString(bandElement, "Columns.Layout"), true, out DataBandColumnLayout columnLayout) ? columnLayout : DataBandColumnLayout.AcrossThenDown,
         };
 
+        ReadBandStructure(band, bandElement);
         // FRX 省略零高度的页眉、页脚。它们可能只是嵌套子带的挂接点，不能再占默认的二十毫米。
         if (band.Kind is ReportBandKind.PageHeader or ReportBandKind.PageFooter && bandElement.Attribute("Height") is null)
             band.Height = 0;
@@ -986,6 +1117,17 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
             }
         }
 
+        // 统一模型将跳转锚点保存在组件上。数据带的书签附到最靠上的常显组件，
+        // 让每条记录在最终落页上各自登记，已有组件书签不被覆盖。
+        if (band.Kind == ReportBandKind.Data && NormalizeLocalExpression(bandElement, GetString(bandElement, "Bookmark")) is { } bookmark)
+        {
+            var anchor = band.Components.Where(item => item.IsVisible && item.Printable
+                && string.IsNullOrWhiteSpace(item.VisibleExpression) && string.IsNullOrWhiteSpace(item.PrintableExpression)
+                && string.IsNullOrWhiteSpace(item.Bookmark)).MinBy(item => item.Top);
+            if (anchor is not null) anchor.Bookmark = bookmark;
+            else ReportUnsupported(bandElement, options, "FRX_BAND_BOOKMARK_NO_ANCHOR", "数据带缺少可承载书签的常显组件，未覆盖已有书签。");
+        }
+
         return band;
     }
 
@@ -996,14 +1138,16 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
             "TextObject" or "CellularTextObject" => MapText(componentElement, options),
             "ZipCodeObject" => MapZipCode(componentElement),
             "PictureObject" => ReadFrxPicture(componentElement, options),
+            "SVGObject" => ReadEmbeddedSvg(componentElement, options),
             "TableObject" => MapTable(componentElement, options),
             "BarcodeObject" => MapBarcode(componentElement, options),
             "MapObject" => ReadMapObject(componentElement, options),
             nameof(DigitalSignatureObject) => MapDigitalSignature(componentElement),
-            "MSChartObject" or "ChartObject" => MapChart(componentElement),
+            "MSChartObject" or "ChartObject" or "SparklineObject" => MapChart(componentElement),
             "MatrixObject" => MapMatrix(componentElement, options),
             "AdvMatrixObject" => MapAdvancedMatrix(componentElement, options),
-            "GaugeObject" or "RadialGauge" or "LinearGauge" or "SimpleGauge" => MapGauge(componentElement),
+            "MatrixSortButton" when IsAdvancedSortButton(componentElement) => MapAdvancedSortButton(componentElement),
+            "GaugeObject" or "RadialGauge" or "LinearGauge" or "SimpleGauge" or "SimpleProgressGauge" => MapGauge(componentElement),
             "RFIDLabel" => MapRfid(componentElement),
             "ShapeObject" or "PolyLineObject" or "PolylineObject" or "PolygonObject" => MapShape(componentElement),
             "LineObject" => MapLine(componentElement),
@@ -1078,9 +1222,12 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         text.HorizontalAlignment = MapHorizontalAlignment(GetString(element, "HorzAlign"));
         text.VerticalAlignment = MapVerticalAlignment(GetString(element, "VertAlign"));
         text.WordWrap = GetBool(element, "WordWrap", true);
+        text.HtmlTags = element.Name.LocalName == "TextObject"
+            && string.Equals(GetString(element, "TextRenderType"), "HtmlTags", StringComparison.OrdinalIgnoreCase);
         if (text is not CellularTextObject) text.Padding = ParseTextPadding(element);
         text.AutoWidth = GetBool(element, "AutoWidth", false);
         text.AllowExpressions = allowExpressions;
+        text.Editable = GetBool(element, "Editable", false);
         text.Brackets = brackets;
         text.HideZeros = GetBool(element, "HideZeros", false);
         text.HideValue = GetString(element, "HideValue") ?? string.Empty;
@@ -1101,6 +1248,7 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         text.StyleName = NormalizeReference(GetString(element, "Style"));
         if (text is CellularTextObject cellular)
         {
+            cellular.CellBorderStyle = ReadBorderStyle(element, "Border.Style") ?? ReportBorderStyle.Solid;
             cellular.CellWidth = Math.Max(0, FromFastReportUnits(GetDouble(element, "CellWidth", 0)));
             cellular.CellHeight = Math.Max(0, FromFastReportUnits(GetDouble(element, "CellHeight", 0)));
             cellular.HorizontalSpacing = Math.Max(0, FromFastReportUnits(GetDouble(element, "HorzSpacing", 0)));
@@ -1109,6 +1257,7 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         ApplyCommonProperties(text, element, element.Name.LocalName, 75.6, 18.9);
         DiagnoseHighlights(element, options, true, "FRX_TEXT_HIGHLIGHT_UNSUPPORTED");
         text.ConditionalFormats = ReadHighlights(element);
+        ReadTextRowStyle(element, text);
         MapScriptEvents(element, text, "AfterData");
         return text;
     }
@@ -1133,15 +1282,18 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
             Padding = ParsePicturePadding(GetString(element, "Padding")),
         };
         ApplyCommonProperties(picture, element, "PictureObject", 75.6, 75.6);
-        // 旧桌面模板中的空图片框在打印前才获得图像。原生缺省为等比居中，显式给出的缩放和对齐保持不变。
-        if (picture.Source.Length == 0 && picture.ImageSourceExpression.Length == 0
-            && !string.IsNullOrWhiteSpace(GetString(element, "BeforePrintEvent"))
+        // 原生数据列图片和通过打印前事件填充的空框均默认等比缩放，显式指定 Normal 时才保留像素原尺寸。
+        bool dynamicImage = picture.SourceKind == PictureSourceKind.DataField
+            || picture.Source.Length == 0 && picture.ImageSourceExpression.Length == 0
+                && !string.IsNullOrWhiteSpace(GetString(element, "BeforePrintEvent"));
+        if (dynamicImage
             && element.Attribute("SizeMode") is null && element.Attribute("ArtsReport.SizeMode") is null
             && element.Attribute("Stretch") is null)
-        {
             picture.SizeMode = PictureSizeMode.Contain;
-            if (element.Attribute("ImageAlign") is null) picture.ImageAlign = PictureImageAlign.Center_Center;
-        }
+        // CenterImage 保持原尺寸居中，Zoom 等比居中。指定 ImageAlign 时以对象自己的锚点为准。
+        if (element.Attribute("ImageAlign") is null &&
+            (picture.SizeMode == PictureSizeMode.Contain || GetString(element, "SizeMode") == "CenterImage"))
+            picture.ImageAlign = PictureImageAlign.Center_Center;
         MapScriptEvents(element, picture, "AfterData");
         return picture;
     }
@@ -1162,6 +1314,7 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
             HeaderColumnCount = ReadTableHeaderColumnCount(element),
             HorizontalPagination = GetBool(element, "ArtsReport.HorizontalPagination", true),
             PageOrder = ReadTablePageOrder(element),
+            WrappedGap = FromFastReportUnits(GetDouble(element, "WrappedGap", 0)),
             CanGrow = GetBool(element, "CanGrow", false),
             CanShrink = GetBool(element, "CanShrink", false),
             StyleName = NormalizeReference(GetString(element, "Style")),
@@ -1196,6 +1349,13 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         table.CanBreak = hasSplitMarker ? GetBool(element, "ArtsReport.SplitRowSpans", true)
             : legacyCanBreak ? GetBool(element, "CanBreak", true) : true;
         MapScriptEvents(element, table, "ManualBuild");
+        // 动态列按设计宽度重复，缺省列的实际宽度应由剩余空间确定，避免另存时被通用均分策略改写。
+        if (element.Attribute("ManualBuildEvent") is not null && table.Columns.Count(column => column.Width == 0) is > 0 and var missing)
+        {
+            double fallback = (table.Width - table.Columns.Sum(column => column.Width)) / missing;
+            if (fallback > 0)
+                foreach (var column in table.Columns.Where(column => column.Width == 0)) column.Width = fallback;
+        }
         return table;
     }
 
@@ -1273,9 +1433,27 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
             ShowText = GetBool(element, "ShowText", true),
         };
         ApplyCommonProperties(barcode, element, "BarcodeObject", 151.2, 56.7);
+        bool native = options?.RestoreNativeWebDefaults == true;
+        barcode.Angle = (int)GetDouble(element, "Angle", 0);
+        barcode.ExtendedPharmacode = GetBool(element, "ArtsReport.ExtendedPharmacode", false);
+        barcode.RecalculateCheckDigit = GetBool(element, "ArtsReport.RecalculateCheckDigit", false);
+        if (native)
+        {
+            // 缺省值只作用于原件没有指定内容的静态条码。空字符串、表达式和数据列不得回退为示例数字。
+            if (element.Attribute("Barcode") is null) barcode.Kind = BarcodeKind.Code39;
+            if (element.Attribute("Text") is null && element.Attribute("DataColumn") is null && element.Attribute("Expression") is null)
+            {
+                barcode.Value = barcode.Kind switch
+                {
+                    BarcodeKind.Supplement2 => "12", BarcodeKind.Supplement5 => "12345",
+                    _ => "12345678",
+                };
+                if (barcode.Kind == BarcodeKind.Pharmacode) barcode.ExtendedPharmacode = true;
+            }
+            if (barcode.Kind is BarcodeKind.Ean8 or BarcodeKind.Ean13 or BarcodeKind.UpcA or BarcodeKind.UpcE0 or BarcodeKind.UpcE1 or BarcodeKind.Itf14)
+                barcode.RecalculateCheckDigit = GetBool(element, "Barcode.CalcCheckSum", true);
+        }
         // 原生条码色优先于旧TextFill扩展；缺失或不可解析的值保留旧内联/样式回退。
-        if (options?.RestoreNativeWebDefaults == true && barcode.Kind == BarcodeKind.QrCode && element.Attribute("Text") is null && element.Attribute("DataColumn") is null)
-            barcode.Value = "12345678";
         barcode.Foreground = NormalizeBarcodeColor(GetString(element, "Barcode.Color"), barcode.Foreground);
         barcode.Code39CalculateChecksum = ReadCode39Checksum(element, barcode.Kind);
         barcode.Code39WideBarRatio = ReadCode39Ratio(element, barcode.Kind);
@@ -1288,13 +1466,18 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
     private static ChartObject MapChart(XElement element)
     {
         XElement[] seriesElements = GetChartSeriesElements(element).ToArray();
+        XElement[] nativeSeries = ReadChartStyles(element);
         XElement? firstSeries = seriesElements.FirstOrDefault();
+        var nativeTitle = firstSeries?.Attribute("PieExplode") is null ? null :
+            nativeSeries.FirstOrDefault()?.Parent?.Parent?.Element("Titles")?.Elements("Title")
+                .FirstOrDefault(title => GetBool(title, "Visible", true))?.Attribute("Text")?.Value;
         ChartObject chart = new()
         {
-            Title = GetString(element, "Title") ?? GetString(element, "Name") ?? "图表",
-            Kind = MapChartKind(GetString(element, "ChartType") ?? GetString(element, "SeriesType") ?? (firstSeries is null ? null : GetString(firstSeries, "SeriesType") ?? GetString(firstSeries, "ChartType"))),
+            Title = GetString(element, "Title") ?? nativeTitle ?? GetString(element, "Name") ?? "图表",
+            Kind = MapChartKind(GetString(element, "ChartType") ?? GetString(element, "SeriesType") ?? (firstSeries is null ? null : GetString(firstSeries, "SeriesType") ?? GetString(firstSeries, "ChartType")) ?? (string?)nativeSeries.FirstOrDefault()?.Attribute("ChartType")),
             DataSourceName = NormalizeReference(GetString(element, "DataSource") ?? (firstSeries is null ? null : GetString(firstSeries, "DataSource"))),
-            CategoryExpression = NormalizeLocalExpression(element, GetString(element, "CategoryExpression") ?? GetString(element, "Label") ?? GetSeriesCategoryExpression(firstSeries)),
+            FilterExpression = NormalizeLocalExpression(element, GetString(element, "Filter")),
+            CategoryExpression = NormalizeChartField(element, GetString(element, "CategoryExpression") ?? GetString(element, "Label") ?? GetSeriesCategoryExpression(firstSeries)),
             ValueExpression = NormalizeLocalExpression(element, GetString(element, "ValueExpression") ?? GetString(element, "Value")),
             ShowLegend = GetBool(element, "ShowLegend", GetBool(element, "Legend.Visible", true)),
             LegendPosition = MapLegendPosition(GetString(element, "Legend.Position") ?? GetString(element, "LegendPosition")),
@@ -1310,22 +1493,34 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         };
         foreach (XElement seriesElement in seriesElements)
         {
-            string? expression = NormalizeLocalExpression(seriesElement, GetSeriesValueExpression(seriesElement));
-            if (string.IsNullOrWhiteSpace(expression)) continue;
+            string? expression = NormalizeChartField(seriesElement, GetSeriesValueExpression(seriesElement));
+            if (string.IsNullOrWhiteSpace(expression) && seriesElement.Attribute("StaticPoints") is null) continue;
+            var appearance = nativeSeries.ElementAtOrDefault(chart.Series.Count);
             ChartSeriesDefinition definition = new()
             {
                 Name = GetString(seriesElement, "Name") ?? GetString(seriesElement, "LegendText") ?? GetString(seriesElement, "Title") ?? $"系列 {chart.Series.Count + 1}",
-                Kind = MapOptionalChartKind(GetString(seriesElement, "SeriesType") ?? GetString(seriesElement, "ChartType")),
-                ValueExpression = expression,
+                Kind = MapOptionalChartKind(GetString(seriesElement, "SeriesType") ?? GetString(seriesElement, "ChartType") ?? (string?)appearance?.Attribute("ChartType")),
+                ValueExpression = expression ?? string.Empty,
                 DataSourceName = NormalizeReference(GetString(seriesElement, "DataSource")),
-                CategoryExpression = NormalizeLocalExpression(seriesElement, GetSeriesCategoryExpression(seriesElement)),
+                CategoryExpression = NormalizeChartField(seriesElement, GetSeriesCategoryExpression(seriesElement)),
                 Color = NormalizeColor(GetString(seriesElement, "Color") ?? GetString(seriesElement, "BorderColor"), null),
-                MarkerStyle = NormalizeReference(GetString(seriesElement, "MarkerStyle")),
+                MarkerStyle = NormalizeReference(GetString(seriesElement, "MarkerStyle") ?? (string?)appearance?.Attribute("MarkerStyle")),
                 FrxOptions = seriesElement.Attributes()
                     .Where(attribute => !attribute.IsNamespaceDeclaration && !KnownChartSeriesAttributes.Contains(attribute.Name.LocalName))
                     .ToDictionary(attribute => attribute.Name.LocalName, attribute => attribute.Value, StringComparer.OrdinalIgnoreCase),
             };
+            ReadBoundChartStyle(chart, element, definition, appearance);
             chart.Series.Add(definition);
+        }
+        if (chart.Series.Count == 0 && string.IsNullOrWhiteSpace(chart.DataSourceName) &&
+            string.IsNullOrWhiteSpace(chart.ValueExpression) && string.IsNullOrWhiteSpace(chart.CategoryExpression)
+            && seriesElements.All(item => item.Attribute("DataSource") is null && GetSeriesValueExpression(item) is null))
+            ReadStaticChartSeries(chart, element, nativeSeries);
+        if (element.Name == "SparklineObject")
+        {
+            chart.Kind = ChartKind.Line;
+            chart.Title = string.Empty;
+            chart.ShowLegend = chart.ShowMajorGridLines = chart.ShowMinorGridLines = false;
         }
         ApplyCommonProperties(chart, element, "ChartObject", 302.4, 151.2);
         return chart;
@@ -1354,11 +1549,21 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
     /// <summary>统一读取历史扁平节点与商业Matrix描述符集合；原生表格模板未完整恢复时返回可定位诊断。</summary>
     private static MatrixObject MapMatrix(XElement element, ReportLoadOptions options)
     {
+        element = ProjectMatrixCellActions(element);
         XElement[] rows = GetMatrixDescriptors(element, "MatrixRow", "MatrixRows", "Header");
         XElement[] columns = GetMatrixDescriptors(element, "MatrixColumn", "MatrixColumns", "Header");
         XElement[] cells = GetMatrixDescriptors(element, "MatrixCell", "MatrixCells", "Cell");
+        ResolveNativeSingleAxis(element, ref rows, ref columns);
         MatrixObject matrix = new()
         {
+            Title = GetString(element, "ArtsReport.MatrixTitle"),
+            SteppedRows = GetBool(element, "ArtsReport.SteppedRows", false),
+            ShowChildMonthNames = GetBool(element, "ArtsReport.ShowChildMonthNames", false),
+            ColumnComparisons = element.Elements("ArtsReport.ColumnComparison").Select(ReadMatrixComparison).ToList(),
+            Advanced = element.Element("ArtsReport.Advanced") is { } advanced ? ReadAdvancedOptions(advanced) : null,
+            MeasuresSideBySide = GetBool(element, "CellsSideBySide", false),
+            MeasureHeaderText = GetString(element, "ArtsReport.MeasureHeaderText") ?? "指标",
+            MeasureHeaderSize = element.Element("ArtsReport.MeasureHeaderSize") is { } size ? ReadMatrixSize(size, false) : null,
             DataSourceName = NormalizeReference(GetString(element, "DataSource")),
             FilterExpression = NormalizeLocalExpression(element, GetString(element, "Filter")),
             RowExpression = NormalizeLocalExpression(element, GetString(element, "RowExpression") ?? rows.Select(item => GetString(item, "Expression")).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))),
@@ -1369,7 +1574,9 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
             ExcelNumberFormat = GetString(element, "ArtsReport.ExcelNumberFormat"),
             RowHeaderMinWidth = GetDouble(element, "ArtsReport.RowHeaderMinWidth", 0),
             DataColumnMinWidth = GetDouble(element, "ArtsReport.DataColumnMinWidth", 0),
-            HorizontalPagination = GetBool(element, "ArtsReport.HorizontalPagination", false),
+            // 原生固定宽度的矩阵应按展开后的明细列切成多张纸；显式的项目设置优先。
+            HorizontalPagination = GetBool(element, "ArtsReport.HorizontalPagination", HasMeasuredMatrixTextGrid(element) ||
+                !GetBool(element, "AutoSize", true) && element.Element("TableColumn") != null),
             AutoSize = GetBool(element, "ArtsReport.AutoSize", rows.FirstOrDefault()?.Name.LocalName == "Header" && GetBool(element, "AutoSize", true)),
             MergeRowHeaders = GetBool(element, "ArtsReport.MergeRowHeaders", false),
             ShowRowTotals = GetBool(element, "ShowRowTotal", true),
@@ -1381,14 +1588,19 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         };
         matrix.RowDimensions = rows.Select(MapMatrixDimension).Where(dimension => !string.IsNullOrWhiteSpace(dimension.Expression)).ToList();
         matrix.ColumnDimensions = columns.Select(MapMatrixDimension).Where(dimension => !string.IsNullOrWhiteSpace(dimension.Expression)).ToList();
+        ReadMatrixCellActions(element, matrix, options);
         if (element.Element("ArtsReport.RowMeasures") is { } measures)
             matrix.RowMeasures = ReadMatrixRowMeasures(measures, options);
         ApplyNativeMatrixTotals(matrix, element, rows, columns, options);
         DiagnoseNativeMatrixValues(element, cells, options);
-        if (cells.Length > 1)
+        XElement grid = ProjectNativeMatrixGrid(ResolveNativeMatrixDefaultHeights(element), matrix, cells, options);
+        if (cells.Length > 1 && matrix.RowMeasures.Count != cells.Length)
             ReportUnsupported(cells[1], options, "FRX_MATRIX_MULTIPLE_MEASURES_UNSUPPORTED", "多指标Matrix暂只映射首个指标，请保留原模板；其余指标及排列方式不能恢复。");
-        matrix.ColumnSizes = ReadMatrixColumnSizes(element, rows, columns);
-        matrix.Appearance = ReadMatrixAppearance(element, rows, columns, options.RestoreNativeCellPadding);
+        matrix.ColumnSizes = ReadMatrixColumnSizes(grid, rows, columns);
+        matrix.Appearance = ReadMatrixAppearance(grid, rows, columns, options.RestoreNativeCellPadding);
+        if (matrix.Title is { Length: > 0 } && matrix.Appearance is not null && GetBool(element, "ShowTitle", false)
+            && element.Element("TableRow")?.Elements("TableCell").Skip(1).Any() == true)
+            matrix.Appearance.Title = ReadMatrixTitleAppearance(element, options);
         bool nativeRowHeaders = matrix.Appearance is not null && element.Element("ArtsReport.MatrixAppearance") is null
             && rows.FirstOrDefault()?.Name.LocalName == "Header" && columns.FirstOrDefault()?.Name.LocalName == "Header";
         matrix.UseNativeRowHeaders = GetBool(element, "ArtsReport.NativeRowHeaders", nativeRowHeaders);
@@ -1396,7 +1608,7 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         matrix.UseNativeCorner = GetBool(element, "ArtsReport.NativeCorner", nativeRowHeaders);
         matrix.MergeRowHeaders = GetBool(element, "ArtsReport.MergeRowHeaders", nativeRowHeaders && !GetBool(element, "SplitRows", false));
         if (HasUnverifiedNativeMatrixAutoSize(element) || HasUnsupportedNativeMatrixZeroMaximum(element)
-            || (element.Element("TableRow") is not null && !HasSupportedMatrixAppearance(element, matrix.Appearance)) || (element.Element("TableColumn") is not null && matrix.ColumnSizes is null))
+            || (grid.Element("TableRow") is not null && !HasSupportedMatrixAppearance(grid, matrix.Appearance)) || (element.Element("TableColumn") is not null && matrix.ColumnSizes is null))
             ReportUnsupported(element, options, "FRX_MATRIX_TEMPLATE_UNSUPPORTED", "Matrix原生模板仍含未支持的完整自动测量、跨度、格式、子对象或交互；已恢复可识别的维度、首个指标及尺寸策略/外观，请保留原模板。");
         matrix.CornerText = GetString(element, "CornerText") ?? "项目";
         matrix.NullDimensionText = GetString(element, "NullText") ?? "(空)";
@@ -1432,20 +1644,23 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
             Expression = NormalizeLocalExpression(element, GetString(element, "Expression")) ?? string.Empty,
             Title = GetString(element, "Title") ?? string.Empty,
             SortByTotal = GetBool(element, "ArtsReport.SortByTotal", false),
+            DisplayLabels = element.Elements("ArtsReport.DisplayLabel").Select(label => label.Value).ToList(),
             SortDirection = Enum.TryParse(GetString(element, "Sort"), true, out ReportSortDirection direction) ? direction
                 : element.Name.LocalName == "Header" ? ReportSortDirection.Ascending : ReportSortDirection.None,
         };
     }
     private static ShapeObject MapShape(XElement element)
     {
-        ShapeObject shape = new() { Kind = ParseShapeKind(GetString(element, "Shape")), StrokeColor = GetString(element, "Border.Color") ?? "#000000", FillColor = NormalizeColor(GetString(element, "Fill"), null), StrokeWidth = MapStrokePointWidth(element) };
+        ShapeObject shape = new() { Kind = ParseShapeKind(GetString(element, "Shape")), StrokeColor = GetString(element, "Border.Color") ?? "#000000", StrokeWidth = MapStrokePointWidth(element) };
         ApplyCommonProperties(shape, element, "ShapeObject", 75.6, 37.8);
         if (element.Name.LocalName is "PolyLineObject" or "PolylineObject") shape.Kind = ShapeKind.Polyline;
         if (element.Name.LocalName == "PolygonObject") shape.Kind = ShapeKind.Polygon;
+        // 原生 Fill 和 Fill.Color 都描述轮廓内部。若留在通用背景，菱形四角会被外接矩形填满。
+        shape.FillColor = shape.Kind == ShapeKind.Polyline ? null : shape.Background;
+        if (shape.Kind != ShapeKind.Polyline) ReadShapeBrush(element, shape);
+        shape.Background = null;
         if (shape.Kind is ShapeKind.Polyline or ShapeKind.Polygon)
         {
-            shape.Background = null;
-            if (shape.Kind == ShapeKind.Polyline) shape.FillColor = null;
             ReadVertices(element, shape);
         }
         return shape;
@@ -1463,7 +1678,7 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         _ => ShapeKind.Rectangle,
     };
 
-    /// <summary>写出 FastReport 商业版识别的形状名称。</summary>
+    /// <summary>按 FRX 格式写出形状名称。</summary>
     private static string MapShapeName(ShapeKind kind) => kind == ShapeKind.RoundedRectangle ? "RoundRectangle" : kind.ToString();
 
     private static LineObject MapLine(XElement element)
@@ -1567,6 +1782,8 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         CheckBoxObject checkBox = new()
         {
             IsChecked = GetBool(element, "Checked", true),
+            DetailBandName = GetString(element, "ArtsReport.DetailBand"),
+            DetailKeyField = GetString(element, "ArtsReport.DetailKey"),
             Expression = NormalizeExpression(GetString(element, "DataColumn") ?? GetString(element, "Expression"), element),
             Text = GetString(element, "Text") ?? string.Empty,
             CheckColor = GetString(element, "CheckColor") ?? "#000000",
@@ -1594,7 +1811,8 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
             IsRtf = isRtf,
             OldBreakStyle = GetBool(element, "OldBreakStyle", false),
             ConvertRichText = GetBool(element, "ConvertRichText", true),
-            KeepExpressionFormat = GetBool(element, "KeepExpressionFormat", false),
+            KeepExpressionFormat = GetBool(element, "KeepExpressionFormat", true),
+            Formats = ReadRichTextFormats(element),
             PicturesInParagraph = GetBool(element, "PicturesInParagraph", false),
         };
         ApplyCommonProperties(richText, element, "RichObject", 151.2, 75.6);
@@ -1608,6 +1826,7 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         SubreportObject subreport = new()
         {
             ReportPageName = reportPageName,
+            PrintOnParent = GetBool(element, "PrintOnParent", false),
             TemplateReference = GetString(element, "TemplateReference") ?? reportPageName ?? string.Empty,
             DataSourceName = NormalizeReference(GetString(element, "DataSource")),
         };
@@ -1636,6 +1855,7 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
             : ReportDockStyle.None;
         component.CanBreak = GetBool(element, "CanBreak", false);
         component.IsVisible = GetBool(element, "Visible", true);
+        component.RepeatedBandOnly = string.Equals(GetString(element, "PrintOn"), "RepeatedBand", StringComparison.OrdinalIgnoreCase);
         component.IsLocked = (GetString(element, "Restrictions") ?? string.Empty)
             .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             .Any(item => item is "DontMove" or "DontResize" or "DontDelete");
@@ -1661,7 +1881,13 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         }
         ReadComponentFontInheritance(element, component);
         component.Foreground = NormalizeColor(GetString(element, "TextFill") ?? GetString(element, "TextFill.Color"), null);
-        component.Background = NormalizeColor(GetString(element, "Fill") ?? GetString(element, "Fill.Color"), null);
+        component.Background = NormalizeColor(GetString(element, "Fill.Color") ?? GetString(element, "Fill"), null);
+        component.TextureFill = ReadTexture(element, "Fill");
+        component.TextTextureFill = ReadTexture(element, "TextFill");
+        if (component.TextureFill is not null) component.Background = null;
+        if (component.TextTextureFill is not null) component.Foreground = null;
+        if (GetString(element, "Fill") == "Glass")
+            component.GlassBlend = Math.Clamp(GetDouble(element, "Fill.Blend", .2), 0, 1);
         component.BorderLines = ParseBorderLines(GetString(element, "Border.Lines"));
         component.BorderColor = NormalizeColor(GetString(element, "Border.Color"), "#000000") ?? "#000000";
         component.BorderWidth = Math.Max(0, GetDouble(element, "Border.Width", 1));
@@ -1764,6 +1990,29 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         try { System.Xml.XmlConvert.VerifyName(value); return true; }
         catch (System.Xml.XmlException) { return false; }
     }
+    /// <summary>将 FRX 允许引用的唯一计算列别名归到模型内部字段名，保留显示别名。重名、嵌套路径和普通列优先按真实结构解析。</summary>
+    /// <param name="source">正在导入的字典数据源，仅检查它直接拥有的列。</param>
+    /// <param name="name">内部数据源名，用于限定解析范围。</param>
+    private static void RegisterCalculatedAliases(XElement source, string name)
+    {
+        if (source.Document is not { } document) return;
+        var columns = source.Elements().Where(item => item.Name.LocalName is "Column" or "CalculatedColumn").ToArray();
+        var names = columns.Select(column => (string?)column.Attribute("Name")).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var group in columns.Where(column => column.Attribute("Alias") is not null)
+            .GroupBy(column => column.Attribute("Alias")!.Value, StringComparer.OrdinalIgnoreCase))
+        {
+            string alias = group.Key;
+            if (string.IsNullOrWhiteSpace(alias) || alias.Contains('.') || names.Contains(alias) || group.Count() != 1) continue;
+            var column = group.Single();
+            if (column.Name != "CalculatedColumn" && !GetBool(column, "Calculated", false) ||
+                string.IsNullOrWhiteSpace((string?)column.Attribute("Expression")) ||
+                (string?)column.Attribute("Name") is not { Length: > 0 } field) continue;
+            var aliases = document.Annotation<Dictionary<string, string>>();
+            if (aliases is null) document.AddAnnotation(aliases = new(StringComparer.OrdinalIgnoreCase));
+            aliases.TryAdd($"{name}.{alias}", $"{name}.{field}");
+        }
+    }
+
     private static void MapDataSources(XElement root, ReportDocument report)
     {
         foreach (XElement source in root.Descendants().Where(element => element.Name.LocalName.EndsWith("DataSource", StringComparison.Ordinal) && element.Name.LocalName != "Dictionary"))
@@ -1796,6 +2045,7 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
                 TableName = GetString(source, "TableName"),
                 IsStoredProcedure = string.Equals(GetString(source, "CommandType"), "StoredProcedure", StringComparison.OrdinalIgnoreCase) || !string.IsNullOrWhiteSpace(GetString(source, "ProcedureName")),
             };
+            RegisterCalculatedAliases(source, name);
             foreach ((XElement Column, string Path) columnInfo in EnumerateColumns(source, null))
             {
                 string? columnName = GetString(columnInfo.Column, "Name");
@@ -1913,7 +2163,7 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
                 FontFamily = font.Split(',').FirstOrDefault()?.Trim() is { Length: > 0 } family ? family : "Arial",
                 FontSize = ParseFontSize(font, 10),
                 Foreground = NormalizeColor(GetString(style, "TextFill"), "#000000") ?? "#000000",
-                Background = NormalizeColor(GetString(style, "Fill"), null),
+                Background = NormalizeColor(GetString(style, "Fill") ?? GetString(style, "Fill.Color"), null),
                 Bold = flags.Bold,
                 Italic = flags.Italic,
                 Underline = flags.Underline,
@@ -1998,8 +2248,16 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
         string expression = value.Trim();
+        if (owner?.Document?.Annotation<Dictionary<string, string>>() is { Count: > 0 } aliases)
+        {
+            expression = ReportTextExpressionParser.RewriteCode(expression, code =>
+                System.Text.RegularExpressions.Regex.Replace(code, @"\[([^\[\]]+)\]", match =>
+                    aliases.TryGetValue(match.Groups[1].Value, out var path) ? $"[{path}]" : match.Value,
+                    System.Text.RegularExpressions.RegexOptions.CultureInvariant));
+        }
         if (owner?.Document?.Annotation<FrxReportTemplateSerializer>() is { UseQualifiedFieldNames: true }) return expression;
         var sources = owner?.Document?.Annotation<HashSet<string>>();
+        var dialogMembers = owner?.Document?.Root?.Elements("DialogPage").SelectMany(page => page.Elements());
         if (local) owner = null;
         // 仅当前带字段省略表名，避免跨表字段另存时被错误改绑。
         string? current = (string?)owner?.Ancestors("DataBand").FirstOrDefault()?.Attribute("DataSource");
@@ -2010,6 +2268,7 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         return ReportTextExpressionParser.RewriteCode(expression, code => System.Text.RegularExpressions.Regex.Replace(code, @"\[([^\[\].]+)\.([^\[\]]+)\]", match =>
         {
             string root = match.Groups[1].Value;
+            if (dialogMembers?.Any(control => (string?)control.Attribute("Name") == root) == true) return match.Value;
             if (!ReportFieldReference.CanQualifySource(root) || root.Contains('(') && match.Groups[2].Value.Contains(')')) return match.Value;
             string field = match.Value[1..^1];
             string? source = sources is null ? null : ReportFieldReference.FindSource(field, sources, static name => name);
@@ -2056,7 +2315,8 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
 
     private static TextHorizontalAlignment MapHorizontalAlignment(string? value) => value?.ToLowerInvariant() switch
     {
-        "center" => TextHorizontalAlignment.Center, "right" => TextHorizontalAlignment.Right, _ => TextHorizontalAlignment.Left,
+        "center" => TextHorizontalAlignment.Center, "right" => TextHorizontalAlignment.Right,
+        "justify" => TextHorizontalAlignment.Justify, _ => TextHorizontalAlignment.Left,
     };
 
     private static TextVerticalAlignment MapVerticalAlignment(string? value) => value?.ToLowerInvariant() switch
@@ -2070,6 +2330,19 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         // 必须先识别完整名称，避免通用 UPC 和 ITF 分支把不同码制静默降级。
         switch (normalized.Replace("-", "").Replace(" ", "").ToUpperInvariant())
         {
+            case "2/5INDUSTRIAL": return BarcodeKind.Industrial2Of5;
+            case "2/5MATRIX": return BarcodeKind.Matrix2Of5;
+            case "DEUTSCHEIDENTCODE": return BarcodeKind.DeutscheIdentcode;
+            case "DEUTSCHELEITCODE": return BarcodeKind.DeutscheLeitcode;
+            case "MSI": return BarcodeKind.Msi;
+            case "PLESSEY": return BarcodeKind.Plessey;
+            case "POSTNET": return BarcodeKind.PostNet;
+            case "INTELLIGENTMAIL(USPS)": return BarcodeKind.UspsIntelligentMail;
+            case "JAPANPOST4STATECODE": return BarcodeKind.JapanPost;
+            case "MAXICODE": return BarcodeKind.MaxiCode;
+            case "AZTEC": return BarcodeKind.Aztec;
+            case "CODE39EXTENDED": return BarcodeKind.Code39Extended;
+            case "CODE93EXTENDED": return BarcodeKind.Code93Extended;
             case "UPCE0": return BarcodeKind.UpcE0;
             case "UPCE1": return BarcodeKind.UpcE1;
             case "SUPPLEMENT2" or "2DIGITSUPPLEMENT": return BarcodeKind.Supplement2;
@@ -2122,7 +2395,7 @@ public sealed partial class FrxReportTemplateSerializer : IReportTemplateSeriali
         if (value?.Contains("Area", StringComparison.OrdinalIgnoreCase) == true) return ChartKind.Area;
         if (value?.Contains("Stacked", StringComparison.OrdinalIgnoreCase) == true) return ChartKind.StackedBar;
         if (value?.Contains("HorizontalBar", StringComparison.OrdinalIgnoreCase) == true) return ChartKind.HorizontalBar;
-        if (value?.Contains("Line", StringComparison.OrdinalIgnoreCase) == true) return ChartKind.Line;
+        if (value?.Contains("Line", StringComparison.OrdinalIgnoreCase) == true || string.Equals(value, "Spline", StringComparison.OrdinalIgnoreCase)) return ChartKind.Line;
         return ChartKind.Bar;
     }
 
