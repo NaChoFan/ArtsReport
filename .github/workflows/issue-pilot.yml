@@ -1,5 +1,6 @@
 name: Issue pilot
 on:
+  workflow_dispatch: {}
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
@@ -18,7 +19,7 @@ env:
 
 jobs:
   self-test:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -47,6 +48,8 @@ jobs:
       sha: ${{ steps.context.outputs.sha }}
       previous: ${{ steps.context.outputs.previous }}
       decision: ${{ steps.collect.outputs.decision }}
+      model_status: ${{ steps.model.outcome }}
+      collect_status: ${{ steps.collect.outcome }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -66,6 +69,7 @@ jobs:
           mkdir proposal
           cp request.json project/.issue-request.json
       - if: steps.context.outputs.number
+        id: model
         uses: openai/codex-action@7c536bb5d85a1862fb9196883f1e73ac7f857114 # v1
         with:
           openai-api-key: ${{ secrets.OPENAI_API_KEY }}
@@ -94,7 +98,7 @@ jobs:
     needs: propose
     if: needs.propose.outputs.decision == 'change'
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 45
     permissions:
       contents: read
     env:
@@ -104,6 +108,10 @@ jobs:
       artifact: ${{ steps.package.outputs.artifact-url }}
       tree: ${{ steps.verify.outputs.tree }}
       tests: ${{ steps.test.outputs.tests }}
+      blocked: ${{ steps.verify.outputs.blocked }}
+      verify_status: ${{ steps.verify.outcome }}
+      test_status: ${{ steps.test.outcome }}
+      package_status: ${{ steps.package.outcome }}
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -125,6 +133,9 @@ jobs:
           dotnet-version: |
             8.0.x
             9.0.315
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
       - name: Test and publish Windows x64
         id: test
         env:
@@ -195,4 +206,12 @@ jobs:
           persist-credentials: false
       - env:
           GH_TOKEN: ${{ github.token }}
+          PROPOSE: ${{ needs.propose.result }}
+          MODEL: ${{ needs.propose.outputs.model_status }}
+          COLLECT: ${{ needs.propose.outputs.collect_status }}
+          BUILD: ${{ needs.build.result }}
+          VERIFY: ${{ needs.build.outputs.verify_status }}
+          BLOCKED: ${{ needs.build.outputs.blocked }}
+          TEST: ${{ needs.build.outputs.test_status }}
+          PACKAGE: ${{ needs.build.outputs.package_status }}
         run: python .github/issue-pilot/pilot.py failed
