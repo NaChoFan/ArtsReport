@@ -77,7 +77,10 @@ public sealed class NativeNumberFormatTests
         CultureInfo old = CultureInfo.CurrentCulture;
         try
         {
-            CultureInfo custom = new("en-US"); custom.NumberFormat.NegativeSign = "minus"; CultureInfo.CurrentCulture = custom;
+            CultureInfo custom = new("en-US");
+            custom.NumberFormat.NegativeSign = "minus";
+            custom.NumberFormat.CurrencyNegativePattern = 1;
+            CultureInfo.CurrentCulture = custom;
             ReportNumberFormat format = new() { Currency = true, UseLocale = false, DecimalDigits = 2, CurrencySymbol = "USD", NegativePattern = 1 };
             Assert.Equal("-USD1,234.50", ReportNumberFormatResolver.Format(-1234.5d, format));
             Assert.NotNull(ReportNumberFormatResolver.ExcelFormat(format));
