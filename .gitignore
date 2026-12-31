@@ -38,6 +38,7 @@ tmp/
 !/docs/releases/
 /docs/releases/*
 !/docs/assets/quickstart.png
+!/docs/assets/designer-preview.png
 !/docs/dataset-registration.md
 !/docs/desktop-dll-integration.md
 !/docs/integration-guide.md
