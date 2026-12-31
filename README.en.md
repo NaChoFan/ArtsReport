@@ -1,11 +1,11 @@
 <div align="center">
 <h1>ArtsReport</h1>
-<h3>MIT-licensed, full-stack .NET 8 reporting engine</h3>
+<h3>Full-stack .NET 8 reporting engine</h3>
 <p><strong>Custom Layout &amp; Export Engine · 18 Business Components · Desktop &amp; Web · C ABI Polyglot SDK</strong><br />Zero headless browsers or commercial library lock-in. One WebAssembly visual designer for Avalonia, WPF, WinForms &amp; ASP.NET Core, 30+ export formats, and Native AOT C ABI integration.</p>
 <p>
   <a href="https://www.nuget.org/packages/ArtsReport.Integration"><img src="https://img.shields.io/nuget/vpre/ArtsReport.Integration?style=flat-square&logo=nuget&label=NuGet" alt="NuGet" /></a>
   <a href="https://dotnet.microsoft.com/"><img src="https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square&logo=dotnet" alt=".NET 8" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-10B981?style=flat-square" alt="License: MIT" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MITNC--1.0-10B981?style=flat-square" alt="MIT + NO CLAUDE (MITNC-1.0)" /></a>
 </p>
 <p><a href="README.md">简体中文</a> · English</p>
 <p><img src="docs/assets/designer-preview.png" alt="ArtsReport Visual Designer" width="900" /></p>
@@ -15,7 +15,7 @@
 
 ## Highlights
 
-- **Full-Stack Custom Layout & Export Engine**: Built directly on `SkiaSharp` + `HarfBuzzSharp` with custom font metrics, line breaking, `DoublePass` pagination, and table border resolution. All 30+ export formats are implemented in-house — zero Chromium/wkhtmltopdf processes and zero commercial or copyleft dependencies, cleanly MIT-licensed.
+- **Full-Stack Custom Layout & Export Engine**: Built directly on `SkiaSharp` + `HarfBuzzSharp` with custom font metrics, line breaking, `DoublePass` pagination, and table border resolution. All 30+ export formats are implemented in-house — zero Chromium/wkhtmltopdf processes and zero commercial or copyleft dependencies.
 - **18 Professional Business Components**: Built for real-world invoices, healthcare forms, manufacturing, and logistics — from cellular text and pivot matrices to charts, gauges, vector maps, PDF signature fields, RFID labels, and 40 barcode symbologies.
 - **One Designer for Desktop & Web**: Avalonia, WPF, WinForms, and ASP.NET Core share the same Blazor WebAssembly visual designer with `F5` live preview and a C# script editor featuring autocomplete and live diagnostics. Avalonia hosts designer assets in-process with no ASP.NET Core runtime required.
 - **C ABI Polyglot Integration**: Native AOT library (`ArtsReport.NativeSdk` / `ArtsReportPrint`) exposing a standard **C ABI**, allowing C/C++, Go, Rust, Python, and Delphi apps to call rendering and printing via FFI without shipping a .NET runtime.
@@ -157,4 +157,4 @@ ArtsReport is built on top of these great open-source projects (in no particular
 
 ## License
 
-ArtsReport is released under the [MIT License](LICENSE).
+ArtsReport is source-available under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE). Section 2 excludes Anthropic and other specified parties. See the full license for the terms of use, modification and redistribution. Third-party code and samples retain their own licenses.

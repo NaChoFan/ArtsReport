@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "ArtsReport Native C ABI Node.js SDK",
   "main": "index.js",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "dependencies": {
     "koffi": "3.6.0"
   }

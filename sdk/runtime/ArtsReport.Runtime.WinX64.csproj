@@ -13,8 +13,8 @@
     <None Include="../java/artsreport/*.java" Pack="true" PackagePath="tools/sdk/java/artsreport/" />
     <None Include="../java/README.md" Pack="true" PackagePath="tools/sdk/java/" />
     <None Include="../python/artsreport_native/*.py" Pack="true" PackagePath="tools/sdk/python/artsreport_native/" />
-    <None Include="../python/pyproject.toml;../python/README.md" Pack="true" PackagePath="tools/sdk/python/" />
-    <None Include="../node/package.json;../node/index.js;../node/runtime.js;../node/README.md" Pack="true" PackagePath="tools/sdk/node/" />
+    <None Include="../python/LICENSE;../python/pyproject.toml;../python/README.md" Pack="true" PackagePath="tools/sdk/python/" />
+    <None Include="../node/LICENSE;../node/package.json;../node/index.js;../node/runtime.js;../node/README.md" Pack="true" PackagePath="tools/sdk/node/" />
     <None Include="../rust/Runtime.rs" Pack="true" PackagePath="tools/sdk/rust/" />
     <None Include="../../scripts/notices/Host.txt" Pack="true" PackagePath="notices/" />
   </ItemGroup>

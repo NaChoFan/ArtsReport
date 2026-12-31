@@ -43,7 +43,12 @@ function Compress-Directory {
         throw "Directory not found: $SourceDirectory"
     }
 
-    Compress-Archive -Path (Join-Path $SourceDirectory "*") -DestinationPath $DestinationPath -Force
+    # 独立 SDK 自带许可，其他发行包从仓库根目录补入许可文件。
+    $entries = @(Join-Path $SourceDirectory "*")
+    if (-not (Test-Path -LiteralPath (Join-Path $SourceDirectory "LICENSE") -PathType Leaf)) {
+        $entries += Join-Path $repoRoot "LICENSE"
+    }
+    Compress-Archive -Path $entries -DestinationPath $DestinationPath -Force
 }
 
 & (Join-Path $PSScriptRoot 'pack-nuget.ps1') -Configuration $Configuration -Version $Version -OutputDirectory $nugetOutput

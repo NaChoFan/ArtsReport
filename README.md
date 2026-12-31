@@ -1,11 +1,11 @@
 <div align="center">
 <h1>ArtsReport</h1>
-<h3>MIT 开源的全栈自研 .NET 8 报表引擎</h3>
+<h3>全栈自研 .NET 8 报表引擎</h3>
 <p><strong>全栈自研排版与导出 · 18 种专业业务组件 · 通吃桌面与 Web · C ABI 多语言集成</strong><br />不依赖浏览器进程与商业授权库，一套 WebAssembly 设计器覆盖 Avalonia / WPF / WinForms / ASP.NET Core，支持 30+ 种格式导出与原生 C ABI 调用。</p>
 <p>
   <a href="https://www.nuget.org/packages/ArtsReport.Integration"><img src="https://img.shields.io/nuget/vpre/ArtsReport.Integration?style=flat-square&logo=nuget&label=NuGet" alt="NuGet" /></a>
   <a href="https://dotnet.microsoft.com/"><img src="https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square&logo=dotnet" alt=".NET 8" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-10B981?style=flat-square" alt="License: MIT" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MITNC--1.0-10B981?style=flat-square" alt="MIT + NO CLAUDE (MITNC-1.0)" /></a>
 </p>
 <p>简体中文 · <a href="README.en.md">English</a></p>
 <p><img src="docs/assets/designer-preview.png" alt="ArtsReport 报表设计器" width="900" /></p>
@@ -15,7 +15,7 @@
 
 ## 项目特点
 
-- **全栈自研排版与导出引擎**：基于 `SkiaSharp` + `HarfBuzzSharp` 自主实现字体度量、自动换行、双遍渲染与复杂表格边框裁决；30+ 种导出格式全部自研，不依赖 Chromium / wkhtmltopdf 或商业/传染性开源库，MIT 协议可放心商用。
+- **全栈自研排版与导出引擎**：基于 `SkiaSharp` + `HarfBuzzSharp` 自主实现字体度量、自动换行、双遍渲染与复杂表格边框裁决；30+ 种导出格式全部自研，不依赖 Chromium / wkhtmltopdf 或商业/传染性开源库。
 - **18 种专业业务组件**：覆盖票据、医疗、财务、制造与物流高频需求，从分格文本、交叉透视表到图表、仪表盘、矢量地图、PDF 签名域、RFID 标签及 40 种条码一应俱全。
 - **一套设计器通吃桌面与 Web**：Avalonia、WPF、WinForms 与 ASP.NET Core 共用同一套 Blazor WebAssembly 设计器，内置支持自动补全与实时诊断的 C# 脚本编辑器和 `F5` 即时预览；Avalonia 端进程内托管，无需 ASP.NET Core 运行时。
 - **C ABI 多语言集成**：通过 Native AOT 原生库（`ArtsReport.NativeSdk` / `ArtsReportPrint`）暴露标准 **C ABI**，C/C++、Go、Rust、Python、Delphi 等技术栈可直接通过 FFI 调用，无需部署 .NET 运行时。
@@ -155,6 +155,6 @@ ArtsReport 的实现离不开以下优秀的开源项目与社区（排名不分
 
 ---
 
-## 开源协议
+## 许可证
 
-本项目基于 [MIT License](LICENSE) 开源。
+本项目采用 [MIT + NO CLAUDE（MITNC-1.0）](LICENSE) 许可公开源码。第 2 条对 Anthropic 等特定主体作出限制。使用、修改或分发时请遵守完整许可条款。第三方代码与示例保留各自的许可证。

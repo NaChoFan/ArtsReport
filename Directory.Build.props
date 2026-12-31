@@ -16,12 +16,13 @@
     <PackageProjectUrl>https://github.com/NaChoFan/ArtsReport</PackageProjectUrl>
     <RepositoryUrl>https://github.com/NaChoFan/ArtsReport</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
     <PackageReadmeFile>NUGET.md</PackageReadmeFile>
     <PackageReleaseNotes>Embed the report designer, preview and export in ASP.NET Core MVC or Minimal APIs with ArtsReport.AspNetCore. Share the designer assets and validated preview snapshots with desktop hosts.</PackageReleaseNotes>
     <Version>0.1.0</Version>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)LICENSE" Pack="true" PackagePath="\" Visible="false" />
     <None Include="$(MSBuildProjectDirectory)/NUGET.md" Pack="true" PackagePath="\" Visible="false" Condition="Exists('$(MSBuildProjectDirectory)/NUGET.md')" />
   </ItemGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ArtsReport.Core'">
