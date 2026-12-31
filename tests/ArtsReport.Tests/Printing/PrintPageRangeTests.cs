@@ -24,6 +24,7 @@ public sealed class PrintPageRangeTests
     [InlineData("1-3", new[] { 0, 1, 2 })]
     [InlineData(" 01 - 03 , 2 ", new[] { 0, 1, 2, 1 })]
     [InlineData("3,1-2,3", new[] { 2, 0, 1, 2 })]
+    [InlineData("2-3,1-2", new[] { 1, 2, 0, 1 })]
     [InlineData("2-2,2", new[] { 1, 1 })]
     public void ValidRange_PreservesOrderAndRepeatedPages(string range, int[] expected)
     {
